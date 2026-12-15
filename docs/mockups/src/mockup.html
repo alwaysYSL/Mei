@@ -159,6 +159,73 @@
   [data-theme="c"] .phone::before { content: ""; position: absolute; width: 420px; height: 420px; top: -140px; right: -160px; pointer-events: none;
     background: radial-gradient(circle, rgba(255,158,122,.20), transparent 65%); }
   [data-theme="c"] .greet .hl { color: var(--accent); }
+
+  /* ---------- Variasi netral D/E/F (Plus Jakarta Sans) ---------- */
+  .neutral {
+    --font-body: "Plus Jakarta Sans", sans-serif; --font-display: "Plus Jakarta Sans", sans-serif;
+    --font-display-alt: "Plus Jakarta Sans", sans-serif; --font-label: "Plus Jakarta Sans", sans-serif;
+    --greet-size: 28px; --greet-weight: 600; --greet-track: -0.02em; --h-size: 18px; --h-weight: 700;
+  }
+  .neutral .hello { margin-top: 0; position: absolute; left: 20px; right: 20px; top: 34%; text-align: center; }
+  .neutral .mark { margin: 0 auto 18px; width: 44px; height: 44px; }
+  .neutral .greet-sub { font-size: 15px; margin-top: 8px; }
+  .neutral .chip { background: transparent; border-color: transparent; font-size: 15px; font-weight: 600; padding-left: 6px; }
+  .neutral .badge { letter-spacing: .03em; }
+
+  /* D · Netral Terang (ala ChatGPT): putih bersih, aksen hitam, tanpa warna. */
+  [data-theme="d"] {
+    --bg: #FFFFFF; --fg: #0D0D0D; --muted: #6B6B6B; --surface: #F7F7F7; --surface-2: #EFEFEF; --line: #E6E6E6;
+    --sheet-bg: #FFFFFF; --accent: #0D0D0D; --accent-soft: #F0F0F0; --accent-ink: #0D0D0D; --on-accent: #FFFFFF;
+    --user-bg: #F2F2F2; --user-fg: #0D0D0D; --code-bg: #F9F9F9; --code-fg: #1F1F1F;
+    --syn-k: #A626A4; --syn-s: #50A14F; --syn-f: #4078F2;
+    --warn: #B45309; --warn-bg: #FFF8EB; --warn-line: #F6DDB0;
+    --r-pill: 999px; --r-lg: 26px; --r-md: 16px; --r-sm: 12px; --r-bubble: 22px; --r-send: 999px;
+  }
+  [data-theme="d-inv"] {
+    --bg: #212121; --fg: #ECECEC; --muted: #A3A3A3; --surface: #2F2F2F; --surface-2: #383838; --line: #3A3A3A;
+    --sheet-bg: #262626; --accent: #ECECEC; --accent-soft: #383838; --accent-ink: #ECECEC; --on-accent: #0D0D0D;
+    --user-bg: #303030; --user-fg: #ECECEC; --code-bg: #1A1A1A; --code-fg: #E3E3E3;
+    --syn-k: #D68FD6; --syn-s: #98C379; --syn-f: #7FA8F5;
+    --warn: #F5B547; --warn-bg: rgba(245,181,71,.08); --warn-line: rgba(245,181,71,.3);
+    --r-pill: 999px; --r-lg: 26px; --r-md: 16px; --r-sm: 12px; --r-bubble: 22px; --r-send: 999px;
+  }
+  /* E · Netral Gelap (ala Grok): hitam pekat, kontras tinggi, aksen putih. */
+  [data-theme="e"] {
+    --bg: #000000; --fg: #F5F5F5; --muted: #8E8E8E; --surface: #121212; --surface-2: #1B1B1B; --line: #232323;
+    --sheet-bg: #0C0C0C; --accent: #F5F5F5; --accent-soft: #1E1E1E; --accent-ink: #F5F5F5; --on-accent: #000000;
+    --user-bg: #1A1A1A; --user-fg: #F5F5F5; --code-bg: #0B0B0B; --code-fg: #E0E0E0;
+    --syn-k: #C792EA; --syn-s: #A5D6A7; --syn-f: #82AAFF;
+    --warn: #F5B547; --warn-bg: rgba(245,181,71,.07); --warn-line: rgba(245,181,71,.28);
+    --r-pill: 999px; --r-lg: 30px; --r-md: 18px; --r-sm: 12px; --r-bubble: 24px 24px 6px 24px; --r-send: 999px;
+  }
+  [data-theme="e-inv"] {
+    --bg: #FAFAFA; --fg: #0A0A0A; --muted: #737373; --surface: #FFFFFF; --surface-2: #F0F0F0; --line: #E5E5E5;
+    --sheet-bg: #FFFFFF; --accent: #0A0A0A; --accent-soft: #EFEFEF; --accent-ink: #0A0A0A; --on-accent: #FFFFFF;
+    --user-bg: #EDEDED; --user-fg: #0A0A0A; --code-bg: #FFFFFF; --code-fg: #1F1F1F;
+    --syn-k: #A626A4; --syn-s: #50A14F; --syn-f: #4078F2;
+    --warn: #B45309; --warn-bg: #FFF8EB; --warn-line: #F6DDB0;
+    --r-pill: 999px; --r-lg: 30px; --r-md: 18px; --r-sm: 12px; --r-bubble: 24px 24px 6px 24px; --r-send: 999px;
+  }
+  /* F · Netral Hangat (ala Claude): krem lembut, aksen terakota hanya di tanda Mei dan tombol kirim. */
+  [data-theme="f"] {
+    --bg: #FAF9F5; --fg: #1F1E1B; --muted: #73706A; --surface: #FFFFFF; --surface-2: #F0EEE7; --line: #E8E5DC;
+    --sheet-bg: #FFFFFF; --accent: #C2603F; --accent-soft: #F3EEE6; --accent-ink: #1F1E1B; --on-accent: #FFFFFF;
+    --user-bg: #EFECE3; --user-fg: #1F1E1B; --code-bg: #FDFCF9; --code-fg: #2A2925;
+    --syn-k: #9A4C8F; --syn-s: #4F7A3A; --syn-f: #B0573A;
+    --warn: #A3570F; --warn-bg: #FCF3E6; --warn-line: #EDD8B8;
+    --r-pill: 999px; --r-lg: 22px; --r-md: 14px; --r-sm: 10px; --r-bubble: 18px; --r-send: 12px;
+  }
+  [data-theme="f-inv"] {
+    --bg: #262624; --fg: #ECEAE4; --muted: #A19E96; --surface: #30302D; --surface-2: #393935; --line: #3D3C38;
+    --sheet-bg: #2B2B28; --accent: #D97756; --accent-soft: #393935; --accent-ink: #ECEAE4; --on-accent: #1F1209;
+    --user-bg: #1E1E1C; --user-fg: #ECEAE4; --code-bg: #1F1F1D; --code-fg: #E2DFD8;
+    --syn-k: #D3A0CC; --syn-s: #A6C98F; --syn-f: #E89A7C;
+    --warn: #F0B45A; --warn-bg: rgba(240,180,90,.08); --warn-line: rgba(240,180,90,.3);
+    --r-pill: 999px; --r-lg: 22px; --r-md: 14px; --r-sm: 10px; --r-bubble: 18px; --r-send: 12px;
+  }
+  /* Di variasi netral, badge GRATIS tetap dibedakan dengan isi solid agar mudah ditemukan. */
+  .neutral .badge:not(.alt) { background: var(--fg); color: var(--bg); }
+  [data-theme^="f"] .badge:not(.alt) { background: var(--accent); color: var(--on-accent); }
 </style>
 </head>
 <body>
@@ -187,17 +254,28 @@ const MARK = {
   a: (s) => `<svg class="${s}" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="none" stroke="var(--accent)" stroke-width="1.5"/><circle cx="26" cy="26" r="9" fill="var(--accent)"/></svg>`,
   b: (s) => `<svg class="${s}" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="none" stroke="var(--accent)" stroke-opacity=".25" stroke-width="1"/><circle cx="26" cy="26" r="17" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="70 10 8 10"/><circle cx="26" cy="26" r="7" fill="var(--accent)"/><circle cx="26" cy="26" r="11" fill="none" stroke="var(--accent)" stroke-opacity=".5" stroke-width="1"/></svg>`,
   c: (s) => `<svg class="${s}" viewBox="0 0 52 52"><defs><radialGradient id="g${s}" cx="35%" cy="30%"><stop offset="0" stop-color="#FFD3BF"/><stop offset=".55" stop-color="#FF9E7A"/><stop offset="1" stop-color="#C65C8A"/></radialGradient></defs><path d="M26 3c13 0 23 9 23 22s-10 24-23 24S3 39 3 26 13 3 26 3Z" fill="url(#g${s})"/></svg>`,
+  // Netral: tanda monokrom sederhana, lingkaran dengan satu titik orbit.
+  d: (s) => `<svg class="${s}" viewBox="0 0 52 52"><circle cx="26" cy="26" r="15" fill="var(--fg)"/><circle cx="26" cy="26" r="23" fill="none" stroke="var(--fg)" stroke-opacity=".18" stroke-width="2"/><circle cx="44" cy="12" r="4" fill="var(--fg)"/></svg>`,
+  e: (s) => `<svg class="${s}" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="none" stroke="var(--fg)" stroke-width="3"/><circle cx="26" cy="26" r="10" fill="var(--fg)"/></svg>`,
+  f: (s) => `<svg class="${s}" viewBox="0 0 52 52"><rect x="4" y="4" width="44" height="44" rx="14" fill="var(--accent)"/><circle cx="26" cy="26" r="9" fill="var(--on-accent)"/></svg>`,
 };
 
-const NAMES = { a: "A · Tenang", b: "B · Instrumen", c: "C · Hangat" };
+const NAMES = { a: "A · Tenang", b: "B · Instrumen", c: "C · Hangat", d: "D · Netral Terang", e: "E · Netral Gelap", f: "F · Netral Hangat" };
 const DESC = {
   a: "Terang, hangat seperti kertas. Serif untuk suara Mei, satu aksen hijau tua. Fokus pada bacaan.",
   b: "Gelap, garis tipis, label monospace, aksen cyan. Penghormatan halus untuk JARVIS tanpa jadi HUD penuh.",
   c: "Gelap hangat dengan aksen koral. Font Plus Jakarta Sans (buatan Indonesia), sudut bulat, terasa personal.",
+  d: "Putih bersih, hitam sebagai aksen, tanpa warna lain. Terinspirasi ChatGPT. Plus Jakarta Sans.",
+  e: "Hitam pekat, kontras tinggi, aksen putih, sudut lebih bulat. Terinspirasi Grok. Plus Jakarta Sans.",
+  f: "Krem lembut, aksen terakota hanya di tanda Mei dan tombol kirim. Terinspirasi Claude. Plus Jakarta Sans.",
 };
+const NEUTRAL = ["d", "e", "f"];
+// Tema yang sedang dirender. Layar mode kebalikan memakai tema "<arah>-inv".
+let THEME = "a";
 
 function frame(t, inner) {
-  return `<div class="phone" data-theme="${t}">
+  const neutral = NEUTRAL.includes(t) ? " neutral" : "";
+  return `<div class="phone${neutral}" data-theme="${THEME}">
     <div class="status"><span>21:04</span><span class="dots"><i></i><i></i><i style="width:22px"></i></span></div>
     ${inner}
     <div class="home-indicator"><i></i></div></div>`;
@@ -303,14 +381,24 @@ function quota(t) {
 }
 
 const t = (location.hash.slice(1) || "a");
+const screens = [
+  ["Layar utama", home],
+  ["Chat · sedang streaming", chat],
+  ["Pilih model", sheet],
+  ["Kuota habis", quota],
+].map(([cap, fn]) => {
+  THEME = t;
+  return `<div class="col"><div class="caption">${cap}</div>${fn(t)}</div>`;
+});
+if (NEUTRAL.includes(t)) {
+  // Satu layar dalam mode kebalikan: D dan F terang → gelap, E gelap → terang.
+  THEME = `${t}-inv`;
+  const label = t === "e" ? "mode terang" : "mode gelap";
+  screens.push(`<div class="col"><div class="caption">Chat · ${label} (kebalikan)</div>${chat(t)}</div>`);
+}
 document.getElementById("app").innerHTML = `
   <div class="title">Arah ${NAMES[t]}<small>${DESC[t]}</small></div>
-  <div class="board">
-    <div class="col"><div class="caption">Layar utama</div>${home(t)}</div>
-    <div class="col"><div class="caption">Chat · sedang streaming</div>${chat(t)}</div>
-    <div class="col"><div class="caption">Pilih model</div>${sheet(t)}</div>
-    <div class="col"><div class="caption">Kuota habis</div>${quota(t)}</div>
-  </div>`;
+  <div class="board">${screens.join("")}</div>`;
 </script>
 </body>
 </html>

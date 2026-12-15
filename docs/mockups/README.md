@@ -1,6 +1,6 @@
 # Mei — Opsi arah visual (Phase 1)
 
-Tiga arah visual untuk dipilih. Isi layar, alur, dan microcopy sama di ketiganya. Yang berbeda hanya tampilan.
+Enam arah visual untuk dipilih: tiga berkarakter (A–C) dan tiga netral (D–F). Isi layar, alur, dan microcopy sama di semuanya. Yang berbeda hanya tampilan.
 
 Setiap arah menampilkan empat layar:
 
@@ -27,7 +27,36 @@ Gelap dengan nuansa ungu tua dan aksen koral. Seluruhnya memakai Plus Jakarta Sa
 
 ![Arah C](arah-c.png)
 
+## Variasi netral
+
+Tiga variasi yang lebih netral, terinspirasi dari ChatGPT, Grok, dan Claude, tetapi tidak meniru tampilan mereka. Semuanya memakai Plus Jakarta Sans. Sapaan diletakkan di tengah layar, dan nama model di header tampil tanpa kotak. Tiap variasi punya satu layar tambahan (paling kanan) yang menunjukkan chat dalam mode kebalikannya.
+
+### D · Netral Terang
+
+Putih bersih dengan hitam sebagai satu-satunya aksen, tanpa warna lain. Terinspirasi ChatGPT. Layar kebalikan: mode gelap abu-abu tua.
+
+![Arah D](arah-d.png)
+
+### E · Netral Gelap
+
+Hitam pekat dengan kontras tinggi, aksen putih, dan sudut lebih bulat. Terinspirasi Grok. Layar kebalikan: mode terang.
+
+![Arah E](arah-e.png)
+
+### F · Netral Hangat
+
+Krem lembut. Aksen terakota hanya muncul di tanda Mei, badge Gratis, dan tombol kirim. Terinspirasi Claude. Layar kebalikan: mode gelap hangat.
+
+![Arah F](arah-f.png)
+
 ## Perbandingan
+
+| | D · Netral Terang | E · Netral Gelap | F · Netral Hangat |
+|---|---|---|---|
+| Kesan | Bersih, seperti alat kerja | Tegas, modern | Tenang, sedikit personal |
+| Mode utama | Terang | Gelap | Terang |
+| Identitas Mei | Lemah, karena tanpa warna | Lemah, karena tanpa warna | Sedang, lewat aksen terakota |
+| Risiko | Terasa generik, sulit dibedakan dari aplikasi lain | Hitam pekat melelahkan untuk bacaan panjang di tempat terang | Paling mirip produk yang menginspirasinya |
 
 | | A · Tenang | B · Instrumen | C · Hangat |
 |---|---|---|---|
@@ -43,4 +72,4 @@ Apa pun pilihannya, mode terang dan gelap tetap dibuat. Arah yang dipilih menent
 - Ini mockup statis untuk memilih arah, bukan desain final. Detail seperti sidebar, settings, dan state error lain dibuat setelah arah dipilih.
 - Microcopy ("Selamat malam, Bos.", pesan kuota) adalah draf suara Mei dan bisa diubah.
 - Di aplikasi, font dibundel di dalam APK agar berjalan offline. Mockup memuatnya dari Google Fonts.
-- Sumber mockup: [`src/mockup.html`](src/mockup.html). Buka dengan `#a`, `#b`, atau `#c` di akhir URL.
+- Sumber mockup: [`src/mockup.html`](src/mockup.html). Buka dengan `#a` sampai `#f` di akhir URL.
