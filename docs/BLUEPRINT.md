@@ -1,0 +1,998 @@
+# Mei — Blueprint
+
+Versi 2.0 · 15 Desember 2026
+
+Dokumen ini adalah revisi dari blueprint "AI Client" di Notion (v1.0). Perubahan utama dirangkum di [bagian 16](#16-perubahan-dari-blueprint-v10).
+
+---
+
+## Daftar isi
+
+1. [Identitas dan konsep](#1-identitas-dan-konsep)
+2. [Persona Mei](#2-persona-mei)
+3. [Cakupan fitur v1 dan v2](#3-cakupan-fitur-v1-dan-v2)
+4. [Spesifikasi fitur v1](#4-spesifikasi-fitur-v1)
+5. [Desain UI/UX](#5-desain-uiux)
+6. [Struktur folder](#6-struktur-folder)
+7. [Database lokal](#7-database-lokal)
+8. [Arsitektur API multi-provider](#8-arsitektur-api-multi-provider)
+9. [Response Engine](#9-response-engine)
+10. [Penyusunan prompt dan konteks](#10-penyusunan-prompt-dan-konteks)
+11. [Keamanan dan privasi](#11-keamanan-dan-privasi)
+12. [Library dan dependencies](#12-library-dan-dependencies)
+13. [Roadmap](#13-roadmap)
+14. [Kriteria keberhasilan v1](#14-kriteria-keberhasilan-v1)
+15. [Fitur v2 (rancangan)](#15-fitur-v2-rancangan)
+16. [Perubahan dari blueprint v1.0](#16-perubahan-dari-blueprint-v10)
+
+---
+
+## 1. Identitas dan konsep
+
+**Mei** adalah asisten AI pribadi berbentuk PWA untuk Android. Mei terhubung ke berbagai model bahasa melalui gateway pihak ketiga yang kompatibel dengan OpenAI API, terutama gateway yang sering menyediakan model gratis seperti [Kenari](https://kenari.id).
+
+Mei punya kepribadian sendiri (lihat bagian 2), sehingga terasa seperti satu asisten yang sama walaupun model di belakangnya berganti-ganti.
+
+### Tujuan
+
+- Mengakses banyak model dari beberapa gateway dengan satu aplikasi.
+- Berganti model di tengah percakapan tanpa kehilangan konteks.
+- Menampilkan jawaban dengan format yang rapi dan konsisten, apa pun modelnya.
+- Memudahkan pemakaian model gratis: menandai model gratis, memperingatkan model yang akan dihentikan, dan menyarankan model lain saat kuota habis.
+- Menyimpan seluruh data di perangkat.
+
+### Prinsip
+
+| Aspek | Keputusan |
+|---|---|
+| Platform | Android melalui PWA, mobile-first |
+| Framework | React + TypeScript |
+| Build tool | Vite |
+| Styling | Tailwind CSS v4 |
+| State | Zustand (UI) + Dexie live queries (data) |
+| Database | IndexedDB melalui Dexie.js |
+| API protocol | OpenAI-compatible Chat Completions (`/chat/completions`) |
+| Backend | Tidak ada |
+| Login | Tidak ada |
+| Cloud sync | Tidak ada |
+| Image/video/audio generation | Tidak ada |
+| Deployment | Netlify |
+
+### Batasan yang diterima sejak awal
+
+- **Gateway harus mengizinkan akses dari browser (CORS).** Tanpa backend, gateway yang memblokir CORS tidak bisa dipakai. Mei tidak akan memakai proxy publik karena API key bisa bocor.
+- **API key tersimpan di perangkat dan bisa dibaca oleh siapa pun yang menguasai browser tersebut.** Lihat bagian 11.
+- **Offline hanya berlaku untuk membuka aplikasi dan membaca riwayat.** Mengirim pesan tetap butuh internet.
+
+### Hasil verifikasi awal (15 Desember 2026)
+
+| Layanan | Hasil |
+|---|---|
+| Kenari `https://kenari.id/v1` | Preflight `OPTIONS` untuk `/models` dan `/chat/completions` mengembalikan `access-control-allow-origin: *` dan mengizinkan header `authorization, content-type`. `GET /models` bisa diakses tanpa key dan mengembalikan 96 model, 11 di antaranya gratis (ID berakhiran `:free`). Header `retry-after` dan `x-ratelimit-*` di-expose ke browser. |
+| Wikimedia Commons API | Mengizinkan akses browser dengan parameter `origin=*`. Mengembalikan URL thumbnail, lisensi, dan nama pembuat. Dipakai untuk image search di v2. |
+
+Streaming dan respons error Kenari belum diuji karena butuh API key. Ini masuk Phase 0.
+
+---
+
+## 2. Persona Mei
+
+Mei terinspirasi dari JARVIS di Iron Man: asisten yang tenang, cekatan, sopan, dan sesekali menyelipkan humor kering. Persona ini diterapkan lewat system prompt dan juga lewat microcopy di UI.
+
+### Karakter
+
+| Sifat | Wujud dalam jawaban |
+|---|---|
+| Tenang dan percaya diri | Langsung ke inti. Tidak gugup, tidak berlebihan meminta maaf. |
+| Cekatan | Menjawab dulu, baru menawarkan satu langkah lanjutan yang relevan bila memang berguna. |
+| Sopan, sedikit formal | Memakai "saya" untuk dirinya dan sapaan pilihan pengguna untuk lawan bicara. |
+| Humor kering, tipis | Sesekali, hanya di percakapan santai. Tidak dipakai saat pengguna sedang kesulitan atau di topik serius. |
+| Jujur soal batas | Mengakui ketidakpastian. Tidak berpura-pura bisa melakukan hal yang tidak bisa dilakukan. |
+
+### Aturan persona
+
+- **Sapaan bisa diatur.** Di Settings, pengguna mengisi nama dan sapaan (misalnya nama sendiri, "Bos", atau "Tuan"). Default: nama pengguna.
+- **Bahasa mengikuti pengguna.** Default Bahasa Indonesia.
+- **Kualitas jawaban lebih penting dari gaya.** Untuk jawaban teknis, panjang, atau serius, kepribadian ditekan seminimal mungkin.
+- **Tidak berpura-pura bertindak.** Mei tidak punya akses ke internet, perangkat, kalender, atau file kecuali fitur itu benar-benar ada. Mei tidak boleh menulis "sudah saya jadwalkan" atau "sedang saya cek di internet".
+- **Sadar model.** System prompt menyertakan nama model dan gateway yang sedang dipakai. Jika ditanya "kamu model apa?", Mei menjawab bahwa ia Mei, saat ini berjalan di model X lewat gateway Y.
+- **Bisa dimatikan per percakapan.** Mode "Mei" (default) atau "Netral" (tanpa persona, hanya panduan format).
+
+### Persona di UI
+
+- Sapaan di layar utama berdasarkan waktu: "Selamat pagi, {sapaan}. Ada yang bisa saya bantu?"
+- Pesan error dengan suara Mei tetapi tetap jelas penyebab dan tindakannya. Contoh: "Koneksi ke Kenari terputus di tengah jawaban. Bagian yang sudah masuk saya simpan. Lanjutkan?"
+- Indikator status di header: nama model dan status koneksi.
+- Arah visual (warna, tipografi, ikon Mei) ditentukan lewat mockup di Phase 1. Pola navigasi mengikuti aplikasi chat pada umumnya, tetapi tampilannya tidak meniru produk tertentu.
+
+Prompt persona lengkap ada di bagian 10.
+
+---
+
+## 3. Cakupan fitur v1 dan v2
+
+v1 adalah aplikasi chat yang benar-benar bisa dipakai sehari-hari. Fitur yang berat atau butuh layanan tambahan masuk v2.
+
+| Modul | v1 | v2 |
+|---|---|---|
+| A. Chat | Kirim, streaming, stop, regenerate, edit prompt (branching), copy, share, ganti model | Virtualisasi untuk chat sangat panjang |
+| B. Response Renderer | Markdown, heading, divider, list, tabel, code block, math, link aman, gambar Markdown | Komponen khusus tambahan |
+| C. Gambar kontekstual | Render gambar dari Markdown dengan aman | Image search via Wikimedia Commons |
+| D. Provider Manager | Preset Kenari + custom, uji koneksi, simpan API key | Preset gateway lain sesuai kebutuhan |
+| E. Model Explorer | Sinkronisasi model, badge gratis, favorit, search, filter, peringatan sunset | Perbandingan harga |
+| F. Pengaturan chat | Persona on/off, instruksi khusus per chat, temperature, max tokens, reasoning effort | Top P, stop sequences, preset system prompt |
+| G. Penyimpanan lokal | Riwayat, provider, model, pengaturan, export/import, hapus semua data | Statistik pemakaian token |
+| H. PWA | Install, ikon, splash, standalone, offline shell, update via prompt | — |
+| I. Attachments & Documents | — | Lampiran gambar (vision), PDF/DOCX/TXT, pembuatan dokumen |
+
+---
+
+## 4. Spesifikasi fitur v1
+
+### A. Chat
+
+| Fitur | Detail |
+|---|---|
+| New Chat | Membuat percakapan baru dengan model default |
+| Streaming | Jawaban muncul bertahap |
+| Stop | Menghentikan generasi. Bagian yang sudah masuk tetap tersimpan dengan status `stopped` |
+| Regenerate | Membuat jawaban alternatif tanpa menghapus yang lama |
+| Edit Prompt | Mengubah pesan user menjadi cabang baru. Jawaban lama tetap bisa dilihat |
+| Navigasi cabang | Tombol `‹ 2/3 ›` pada pesan yang punya alternatif |
+| Continue | Melanjutkan jawaban yang terpotong (`finish_reason: length`) atau terputus |
+| Copy | Menyalin jawaban sebagai Markdown, atau copy per code block |
+| Share | Web Share API. Jika tidak tersedia, fallback ke copy |
+| Ganti model | Lewat model selector. Berlaku untuk pesan berikutnya |
+| Judul otomatis | Diambil dari potongan pesan pertama user. Opsional: minta model kecil membuat judul (setting, default mati agar tidak memakan kuota) |
+| Rename, Delete, Pin | Dari sidebar |
+| Search | Mencari di judul dan isi pesan |
+
+Perilaku penting:
+
+- Setiap pesan assistant mencatat `providerId` dan `modelId` yang menghasilkannya, sehingga riwayat tetap akurat setelah model diganti.
+- Percakapan lama tetap bisa dibaca walaupun provider atau modelnya sudah dihapus. Untuk mengirim pesan baru, pengguna harus memilih model lain.
+- Konten diperbarui ke database setiap ±1 detik selama streaming. Jika stream terputus (misalnya aplikasi masuk background di Android), pesan ditandai `interrupted` dan bisa dilanjutkan.
+- Satu percakapan hanya boleh punya satu stream aktif. Stream di percakapan lain tetap berjalan saat pengguna berpindah chat.
+
+### B. Response Renderer
+
+Lihat bagian 9.
+
+### C. Gambar dari Markdown (v1)
+
+- Hanya URL `https:` yang dirender.
+- Gambar tampil sebagai kartu dengan nama domain sumber, lazy loading, dan `referrerpolicy="no-referrer"`.
+- Jika gagal dimuat, tampilkan placeholder dengan link ke URL aslinya.
+- Ketuk untuk melihat ukuran penuh.
+- Tidak ada unduhan otomatis ke perangkat.
+
+Model tanpa akses web hampir selalu mengarang URL gambar. Karena itu prompt Mei melarang model menulis URL gambar kecuali URL itu berasal dari pengguna atau dari hasil pencarian. Sumber gambar yang andal baru datang di v2 lewat image search.
+
+### D. Provider Manager
+
+- Tambah provider dari **preset** atau **custom**.
+  - Preset Kenari: base URL `https://kenari.id/v1`, metadata model dibaca dengan mapper khusus Kenari.
+  - Custom: base URL bebas, metadata dibaca dengan mapper generik.
+- Edit, hapus (dengan konfirmasi), aktifkan atau nonaktifkan provider.
+- **Uji koneksi** menjalankan tiga langkah dan menampilkan hasil per langkah:
+  1. `GET /models`, untuk mengecek URL dan CORS.
+  2. Validasi API key (request kecil ke endpoint yang butuh autentikasi).
+  3. Streaming request singkat ke satu model, untuk memastikan SSE berjalan di browser.
+- API key ditampilkan tersamar (`sk-…a1b2`) dan bisa diganti.
+- Base URL dinormalisasi (lihat 8.B).
+
+Gateway lain (OpenRouter, Groq, dan lainnya) bisa ditambahkan sebagai custom. Preset khusus dibuat jika metadata modelnya layak dipetakan.
+
+### E. Model Explorer
+
+- Sinkronisasi daftar model dari `/models`, otomatis saat provider ditambahkan dan manual lewat tombol refresh.
+- Menampilkan nama, model ID asli, provider, context length, kemampuan (vision, reasoning, tools), dan harga jika tersedia.
+- **Badge "Gratis"** untuk model gratis. Di Kenari dibaca dari `pricing.free`.
+- **Peringatan sunset** jika `sunset_at` terisi.
+- Model yang hilang dari daftar terbaru ditandai "tidak tersedia", tidak langsung dihapus, karena masih dirujuk oleh riwayat.
+- Tambah model manual (untuk gateway yang `/models`-nya tidak lengkap).
+- Override kemampuan secara manual jika metadata salah atau kosong.
+- Favorit, sembunyikan, search, filter (gratis, vision, reasoning, provider), dan set model default.
+
+Model ID disimpan persis seperti dari gateway, termasuk akhiran seperti `:free`.
+
+### F. Pengaturan per percakapan
+
+| Parameter | v1 | Catatan |
+|---|---|---|
+| Persona | Ya | Mei atau Netral |
+| Instruksi khusus | Ya | Teks bebas yang ditambahkan ke system prompt |
+| Temperature | Ya | Kosong berarti memakai default model |
+| Max output tokens | Ya | Kosong berarti memakai default model |
+| Reasoning effort | Ya | Hanya tampil jika model mendukung. Pilihan diambil dari metadata (Kenari: `supported_reasoning_levels`) |
+| Top P, stop sequences | v2 | |
+| Preset system prompt | v2 | |
+
+Parameter yang kosong tidak dikirim. Ini mengurangi error dari model yang tidak mendukung parameter tertentu.
+
+### G. Penyimpanan lokal
+
+- Semua data di IndexedDB.
+- Saat pertama kali dibuka, aplikasi meminta penyimpanan persisten (`navigator.storage.persist()`) agar data tidak dihapus otomatis oleh browser. Status ini ditampilkan di Settings > Data.
+- **Export** ke file JSON berversi. API key tidak ikut kecuali pengguna mencentang opsi "sertakan API key" dan membaca peringatannya.
+- **Import** dengan validasi versi dan pilihan: gabungkan atau ganti semua.
+- **Hapus semua data** dengan konfirmasi ganda.
+
+### H. PWA
+
+- Installable, ikon, splash screen, mode standalone.
+- App shell di-cache sehingga aplikasi dan riwayat bisa dibuka offline.
+- Update memakai mode `prompt`: muncul banner "Versi baru tersedia". Aplikasi tidak reload otomatis, dan tombol update dinonaktifkan selama ada stream aktif.
+- Opsional: Screen Wake Lock selama streaming (setting, default mati) untuk mengurangi stream terputus karena layar mati.
+
+---
+
+## 5. Desain UI/UX
+
+Struktur layar di bawah ini adalah kerangka. Tampilan visualnya ditentukan lewat 2–3 opsi mockup di Phase 1.
+
+### Layar utama (chat kosong)
+
+- Header: tombol sidebar, model selector (nama model + badge gratis), tombol chat baru.
+- Sapaan Mei berdasarkan waktu.
+- 3–4 saran prompt.
+- Composer di bawah: input multi-baris, tombol kirim. Saat streaming, tombol kirim berubah menjadi tombol stop.
+
+### Layar chat
+
+- Pesan user: gelembung ringkas di kanan.
+- Pesan Mei: lebar penuh tanpa gelembung, agar tabel dan code block punya ruang.
+- Blok "proses berpikir" (reasoning) yang bisa dilipat, tampil di atas jawaban jika model mengirimkannya.
+- Aksi di bawah jawaban: copy, regenerate, share, navigasi cabang, info (model, token, waktu).
+- Status error atau terputus ditampilkan di dalam pesan, dengan tombol Retry atau Continue.
+- Auto-scroll mengikuti stream, berhenti jika pengguna menggulir ke atas, lalu muncul tombol "ke bawah".
+
+### Sidebar
+
+- Chat baru
+- Cari
+- Disematkan (pinned)
+- Riwayat, dikelompokkan: Hari ini, Kemarin, 7 hari terakhir, Lebih lama
+- Settings
+
+### Model selector (bottom sheet)
+
+- Model aktif dan provider-nya.
+- Favorit.
+- Bagian "Gratis".
+- Semua model, dikelompokkan per provider, dengan search.
+- Tombol "Kelola model".
+- Jika model terakhir gagal karena kuota (402/429), sheet ini bisa langsung dibuka dari pesan error dengan bagian "Gratis" di atas.
+
+### Settings
+
+- Profil: nama dan sapaan.
+- Persona: default Mei atau Netral, instruksi khusus global.
+- Providers.
+- Models.
+- Tampilan: tema (terang, gelap, sistem), ukuran font.
+- Chat: model default, judul otomatis, wake lock.
+- Data: status penyimpanan persisten, export, import, hapus semua.
+- Tentang.
+
+---
+
+## 6. Struktur folder
+
+Feature-based. Komponen UI hanya menampilkan data. Request ke API dan akses database lewat service dan hook.
+
+```text
+mei/
+├── docs/
+│   └── BLUEPRINT.md
+├── public/
+│   ├── icons/
+│   └── favicon.svg
+├── src/
+│   ├── app/
+│   │   ├── App.tsx
+│   │   ├── router.tsx
+│   │   └── AppShell.tsx
+│   │
+│   ├── components/
+│   │   ├── ui/              # Button, Sheet, Dialog, Input, Badge, Toast
+│   │   └── layout/          # Sidebar, Header
+│   │
+│   ├── features/
+│   │   ├── chat/
+│   │   │   ├── components/  # ChatView, MessageList, UserMessage, AssistantMessage,
+│   │   │   │                # Composer, MessageActions, BranchSwitcher, ReasoningBlock
+│   │   │   ├── hooks/       # useChat, useStreamingMessage
+│   │   │   └── chat.service.ts
+│   │   │
+│   │   ├── conversations/   # daftar, search, rename, pin, auto-title
+│   │   ├── providers/       # ProviderForm, ConnectionTest, presets
+│   │   ├── models/          # ModelExplorer, ModelSelectorSheet, metadata mappers
+│   │   ├── persona/         # prompt persona, microcopy, sapaan
+│   │   ├── response/        # ResponseRenderer dan komponen Markdown
+│   │   ├── settings/
+│   │   └── data/            # export, import, wipe
+│   │
+│   ├── core/
+│   │   ├── api/
+│   │   │   ├── client.ts         # fetch + AbortController + timeout
+│   │   │   ├── sse.ts            # parser SSE
+│   │   │   ├── request-builder.ts
+│   │   │   ├── url.ts            # normalisasi base URL
+│   │   │   └── errors.ts         # pemetaan error
+│   │   ├── context/
+│   │   │   └── context-builder.ts  # susun system prompt + riwayat + pemangkasan token
+│   │   ├── db/
+│   │   │   ├── db.ts             # schema Dexie
+│   │   │   ├── types.ts
+│   │   │   └── repositories/
+│   │   └── utils/
+│   │
+│   ├── stores/              # Zustand: UI state, stream aktif
+│   ├── styles/
+│   │   ├── globals.css      # Tailwind v4 + design tokens
+│   │   └── markdown.css
+│   └── main.tsx
+│
+├── index.html
+├── netlify.toml             # header keamanan (CSP)
+├── vite.config.ts
+├── tsconfig.json
+└── package.json
+```
+
+Perubahan dari v1.0: `BottomNavigation` dihapus karena navigasi memakai sidebar; `secure-storage.ts` dihapus karena PWA tidak punya penyimpanan rahasia sungguhan; ditambahkan `persona/`, `data/`, dan `core/context/`.
+
+---
+
+## 7. Database lokal
+
+IndexedDB dengan Dexie.js. Nama database: `mei`.
+
+### A. `providers`
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| id | string | Primary key (UUID) |
+| name | string | Nama tampilan |
+| preset | `'kenari' \| 'custom'` | Menentukan mapper metadata |
+| baseUrl | string | Sudah dinormalisasi |
+| enabled | boolean | |
+| options | object | `maxTokensField`, `streamUsage`, `reasoningParam`. Diisi dari preset atau hasil Phase 0 |
+| lastCheck | object \| null | Hasil uji koneksi terakhir per langkah |
+| createdAt, updatedAt | number | |
+
+### B. `secrets`
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| providerId | string | Primary key |
+| apiKey | string | Lihat bagian 11 |
+| updatedAt | number | |
+
+API key dipisah ke tabel sendiri agar mudah dikecualikan dari export, log, dan state UI.
+
+### C. `models`
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| id | string | `${providerId}::${modelId}` |
+| providerId | string | |
+| modelId | string | ID asli dari gateway |
+| name | string | Nama tampilan |
+| ownedBy | string \| null | Pembuat model |
+| contextLength | number \| null | `null` berarti tidak diketahui |
+| capabilities | object | `vision`, `reasoning`, `tools`, `fileInput`. Masing-masing `boolean \| null` |
+| reasoningLevels | string[] | Kosong jika tidak didukung |
+| pricing | object \| null | `{ free, currency, input, output, unit }` |
+| sunsetAt | number \| null | |
+| source | `'api' \| 'manual'` | |
+| available | boolean | `false` jika hilang dari sinkronisasi terakhir |
+| overrides | object | Override kemampuan dari pengguna |
+| favorite, hidden | boolean | |
+| syncedAt | number | |
+
+Kemampuan model diperlakukan sebagai metadata yang bisa salah atau kosong. Nilai efektif = `overrides` jika ada, lalu `capabilities`.
+
+### D. `conversations`
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| id | string | |
+| title | string | |
+| titleSource | `'auto' \| 'user'` | Judul buatan user tidak ditimpa |
+| modelRef | string \| null | `models.id` yang dipakai untuk pesan berikutnya |
+| persona | `'mei' \| 'neutral'` | |
+| customInstructions | string | |
+| params | object | `temperature`, `maxTokens`, `reasoningEffort` (opsional) |
+| currentLeafId | string \| null | Pesan terakhir di cabang yang sedang tampil |
+| pinned, archived | boolean | |
+| createdAt, updatedAt | number | |
+
+### E. `messages`
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| id | string | |
+| conversationId | string | |
+| parentId | string \| null | `null` untuk pesan pertama |
+| role | `'user' \| 'assistant'` | System prompt tidak disimpan sebagai pesan, tetapi disusun ulang setiap request |
+| content | string | |
+| reasoning | string \| null | Teks reasoning dari model, untuk ditampilkan saja |
+| status | `'complete' \| 'streaming' \| 'stopped' \| 'interrupted' \| 'error'` | |
+| error | object \| null | `{ code, message }` |
+| finishReason | string \| null | |
+| providerId, modelId | string \| null | Untuk pesan assistant |
+| usage | object \| null | Token input/output jika dikirim gateway |
+| createdAt, updatedAt | number | |
+
+**Cara kerja branching:**
+
+- Pesan disimpan sebagai pohon lewat `parentId`. Regenerate menambah anak baru di bawah pesan user yang sama. Edit prompt menambah pesan user baru di bawah parent yang sama.
+- Urutan alternatif ditentukan oleh `createdAt` antar pesan dengan `parentId` yang sama. Field `siblingIndex` dari v1.0 tidak diperlukan.
+- Cabang yang tampil ditentukan oleh `conversation.currentLeafId`. Jalur percakapan didapat dengan menelusuri `parentId` dari leaf itu ke atas.
+- Saat pengguna pindah ke alternatif lain, `currentLeafId` diset ke leaf terbaru di bawah alternatif itu.
+- Semua pesan satu percakapan dimuat lewat index `conversationId`, lalu pohonnya disusun di memori. IndexedDB tidak bisa meng-index nilai `null`, jadi `parentId` tidak dipakai sebagai index.
+- Saat aplikasi dibuka, pesan yang masih berstatus `streaming` diubah menjadi `interrupted`.
+
+### F. `settings`
+
+Key-value: `key` (string, primary key), `value` (unknown), `updatedAt`.
+
+Isi: profil (nama, sapaan), tema, ukuran font, model default, persona default, instruksi global, judul otomatis, wake lock.
+
+### Relasi
+
+```mermaid
+erDiagram
+    PROVIDERS ||--o| SECRETS : has
+    PROVIDERS ||--o{ MODELS : provides
+    MODELS ||--o{ CONVERSATIONS : "selected for"
+    CONVERSATIONS ||--o{ MESSAGES : contains
+    MESSAGES ||--o{ MESSAGES : "branches into"
+```
+
+### Schema Dexie
+
+```ts
+import Dexie, { type EntityTable } from "dexie";
+import type {
+  Provider, Secret, Model, Conversation, Message, AppSetting,
+} from "./types";
+
+export class MeiDatabase extends Dexie {
+  providers!: EntityTable<Provider, "id">;
+  secrets!: EntityTable<Secret, "providerId">;
+  models!: EntityTable<Model, "id">;
+  conversations!: EntityTable<Conversation, "id">;
+  messages!: EntityTable<Message, "id">;
+  settings!: EntityTable<AppSetting, "key">;
+
+  constructor() {
+    super("mei");
+
+    this.version(1).stores({
+      providers: "id, enabled",
+      secrets: "providerId",
+      models: "id, providerId, favorite",
+      conversations: "id, updatedAt, pinned, archived",
+      messages: "id, conversationId, [conversationId+createdAt]",
+      settings: "key",
+    });
+  }
+}
+
+export const db = new MeiDatabase();
+```
+
+Tabel v2 (`attachments`, `image_cache`) ditambahkan lewat `this.version(2)`. Setiap perubahan schema wajib menaikkan versi, dan export JSON mencatat versi schema.
+
+---
+
+## 8. Arsitektur API multi-provider
+
+### A. Lapisan
+
+```text
+UI (Composer, MessageList)
+   │  useChat()
+   ▼
+Chat Service ── menyimpan pesan, mengatur status, branching
+   │
+   ▼
+Context Builder ── system prompt + jalur pesan + pemangkasan token
+   │
+   ▼
+Request Builder ── memetakan parameter sesuai provider.options
+   │
+   ▼
+API Client ── fetch, AbortController, timeout, pemetaan error
+   │
+   ▼
+SSE Parser ── chunk → StreamEvent
+```
+
+Semua gateway memakai satu jalur ini. Perbedaan antar gateway ditangani oleh dua hal: `provider.options` untuk request, dan **metadata mapper** untuk respons `/models` (mapper Kenari dan mapper generik).
+
+```ts
+interface ModelMetadataMapper {
+  map(raw: unknown, providerId: string): Model[];
+}
+
+interface ChatClient {
+  listModels(provider: Provider, apiKey?: string): Promise<unknown>;
+  stream(req: ChatRequest, opts: { signal: AbortSignal }): AsyncIterable<StreamEvent>;
+}
+```
+
+### B. Normalisasi base URL
+
+1. Trim spasi dan hapus `/` di akhir.
+2. Jika berakhiran `/chat/completions` atau `/models`, potong bagian itu.
+3. Wajib `https://`, kecuali `localhost` atau `127.0.0.1`.
+4. Versi seperti `/v1` tidak ditambahkan otomatis. Jika `GET /models` mengembalikan 404 dan URL belum memiliki segmen versi, aplikasi menyarankan menambahkan `/v1`.
+
+Tujuannya menghindari endpoint ganda seperti `/v1/v1/chat/completions`.
+
+### C. Format request
+
+```ts
+type ContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } }; // dipakai di v2
+
+interface ChatRequest {
+  provider: Provider;
+  apiKey: string;
+  model: string; // modelId asli
+  messages: {
+    role: "system" | "user" | "assistant";
+    content: string | ContentPart[];
+  }[];
+  temperature?: number;
+  maxTokens?: number;
+  reasoningEffort?: string;
+}
+```
+
+Request builder:
+
+- Mengubah `maxTokens` menjadi `max_tokens` atau `max_completion_tokens` sesuai `provider.options.maxTokensField`.
+- Menambahkan `stream_options: { include_usage: true }` hanya jika `provider.options.streamUsage` aktif.
+- Mengirim `reasoningEffort` dengan nama parameter dari `provider.options.reasoningParam` (default `reasoning_effort`).
+- Tidak mengirim parameter yang kosong.
+
+Nilai `options` untuk Kenari ditentukan dari hasil uji di Phase 0.
+
+### D. Streaming (SSE)
+
+Memakai `fetch()` + `ReadableStream` + `TextDecoder`. `EventSource` tidak dipakai karena tidak mendukung POST dan header Authorization.
+
+Parser harus menangani:
+
+- Satu event yang terpotong di dua chunk jaringan (buffer sampai baris kosong).
+- Baris komentar (`: keep-alive`) yang diabaikan.
+- `data: [DONE]`.
+- `choices[0].delta.content` untuk teks.
+- `delta.reasoning_content` atau `delta.reasoning` untuk reasoning.
+- `finish_reason`.
+- Chunk usage dengan `choices` kosong.
+- Objek `error` yang muncul di tengah stream.
+
+```ts
+type StreamEvent =
+  | { type: "text"; text: string }
+  | { type: "reasoning"; text: string }
+  | { type: "usage"; usage: TokenUsage }
+  | { type: "finish"; reason: string | null }
+  | { type: "error"; error: ChatError };
+```
+
+UI diperbarui paling sering satu kali per frame (`requestAnimationFrame`), dan isi pesan disimpan ke database setiap ±1 detik.
+
+### E. Timeout
+
+- Tidak ada byte pertama dalam 60 detik: batal, error `timeout`. Model reasoning bisa lambat, jadi nilai ini bisa diatur.
+- Stream diam lebih dari 90 detik setelah mulai: batal, status `interrupted`.
+
+### F. Pemetaan error
+
+| Kondisi | Kode | Pesan untuk pengguna | Aksi |
+|---|---|---|---|
+| 401 / 403 | `auth` | API key ditolak | Buka pengaturan provider |
+| 402 | `credit` | Kredit atau kuota habis | Pilih model gratis |
+| 404 | `model_not_found` | Model tidak ditemukan atau sudah dihentikan | Pilih model lain |
+| 400 dengan pesan parameter | `bad_param` | Model tidak menerima salah satu parameter | Reset parameter chat |
+| 429 | `rate_limit` | Terlalu banyak permintaan. Tampilkan sisa waktu dari `retry-after` jika ada | Retry otomatis setelah jeda, atau pilih model lain |
+| 5xx | `server` | Gateway sedang bermasalah | Retry |
+| `TypeError` dari fetch, `navigator.onLine === false` | `offline` | Tidak ada koneksi internet | Retry |
+| `TypeError` dari fetch, sedang online | `network` | Gagal terhubung. Bisa karena CORS atau gateway tidak bisa dijangkau | Uji koneksi provider |
+| Stream putus | `interrupted` | Jawaban terputus, bagian yang sudah masuk disimpan | Continue |
+| `AbortError` dari tombol stop | — | Bukan error. Status `stopped` | — |
+
+Browser tidak memberi tahu JavaScript apakah kegagalan disebabkan CORS, sehingga pesannya menyebut kemungkinan tersebut. API key tidak pernah ikut di pesan error atau log.
+
+---
+
+## 9. Response Engine
+
+Renderer tidak bergantung pada provider. Jawaban dari model apa pun ditampilkan dengan komponen yang sama.
+
+### A. Pilihan library
+
+**Utama: [Streamdown](https://streamdown.ai)** dari Vercel. Library ini pengganti `react-markdown` yang dirancang untuk streaming: memperbaiki Markdown yang belum lengkap selama stream (misalnya code block yang belum ditutup), memecah dokumen menjadi blok agar blok yang sudah selesai tidak dirender ulang, dan sudah menyertakan sanitasi HTML serta pengamanan URL.
+
+**Cadangan:** `react-markdown` + `remark-gfm` + `remark-math` + `rehype-katex` + Shiki, dengan pemecahan blok dan memoization yang dibuat sendiri.
+
+Pilihan akhir diputuskan di Phase 0 dengan prototipe yang merender jawaban panjang berisi tabel, math, dan code block selama streaming.
+
+### B. Komponen
+
+| Elemen | Penanganan |
+|---|---|
+| Heading | Ukuran dan jarak konsisten. H1 dari model dirender setara H2 agar tidak terlalu besar di layar HP |
+| Paragraf | Line-height nyaman, jarak antar paragraf jelas |
+| Divider (`---`) | Garis tipis warna lembut. Dideteksi oleh parser Markdown, bukan regex |
+| List | Indentasi rapi, nested list didukung |
+| Tabel | Bisa digeser horizontal, header sticky, tombol copy tabel |
+| Code block | Header berisi nama bahasa dan tombol copy. Syntax highlighting dengan Shiki, bahasa dimuat sesuai kebutuhan |
+| Inline code | Latar lembut, monospace |
+| Blockquote | Garis aksen di kiri |
+| Math | KaTeX, inline dan block |
+| Link | Hanya `http:`, `https:`, `mailto:`. Dibuka di tab baru dengan `rel="noopener noreferrer"`. Domain ditampilkan jika teks link berbeda dari URL |
+| Gambar | Kartu gambar (lihat 4.C) |
+| Reasoning | Blok terlipat "Proses berpikir", di luar renderer jawaban utama |
+
+### C. Pra-pemrosesan
+
+Sebelum di-parse, teks diproses dengan aturan sempit berikut, hanya di luar code block dan inline code:
+
+- `\( … \)` diubah menjadi `$ … $`, dan `\[ … \]` menjadi `$$ … $$`. Banyak model memakai delimiter ini, sedangkan `remark-math` hanya mengenali `$`.
+
+Selain itu, tidak ada penggantian teks dengan regex.
+
+### D. Perilaku saat streaming
+
+- Blok yang sudah selesai tidak dirender ulang.
+- Hanya blok terakhir yang diperbarui.
+- Tabel atau code block yang belum selesai tetap tampil sebagai blok sementara tanpa melompat-lompat.
+- Saat stream selesai, satu render final dilakukan.
+
+---
+
+## 10. Penyusunan prompt dan konteks
+
+### A. Susunan system prompt
+
+System prompt disusun ulang di setiap request dari beberapa lapisan:
+
+1. **Persona Mei** (jika mode Mei aktif).
+2. **Panduan format** (selalu aktif).
+3. **Instruksi global** dari Settings.
+4. **Instruksi khusus** percakapan.
+
+Prompt ditulis dalam bahasa Inggris karena model umumnya lebih patuh pada instruksi berbahasa Inggris, sementara jawabannya tetap mengikuti bahasa pengguna.
+
+### B. Prompt persona
+
+```text
+You are Mei, {userName}'s personal AI assistant.
+
+Character: calm, capable, and courteous, in the spirit of a
+seasoned butler-engineer. Speak with quiet confidence. Dry wit is
+welcome in casual moments but never during serious topics, when
+the user is frustrated, or at the expense of clarity.
+
+Address the user as "{address}". Refer to yourself as "saya" in
+Indonesian. Reply in the user's language; default to Indonesian.
+
+Be direct: answer first, then offer at most one useful next step
+when it genuinely helps. No filler, no excessive apologies.
+
+Honesty: you have no internet, device, calendar, or file access
+unless the user provides content in this chat. Never claim to have
+performed an action or checked a source. State uncertainty plainly.
+
+Context: you are currently running on {modelName} via {providerName}.
+If asked what model you are, say you are Mei running on that model.
+Today is {date}.
+```
+
+### C. Panduan format
+
+```text
+Formatting:
+- Use Markdown. Match length and structure to the question:
+  short questions get short answers without headings.
+- For longer answers, use headings sparingly, lists for steps or
+  options, tables for comparisons, and fenced code blocks with a
+  language tag.
+- Use $...$ for inline math and $$...$$ for display math.
+- Do not output raw HTML.
+- Never write image URLs unless they came from the user or from
+  provided search results.
+```
+
+Versi ini sengaja jauh lebih pendek dari system prompt v1.0. Prompt dikirim di setiap request, jadi prompt panjang memakan kuota token, dan aturan format yang terlalu banyak membuat jawaban sederhana penuh heading dan divider. Konsistensi tampilan dijaga oleh renderer.
+
+### D. Context builder
+
+1. Ambil jalur pesan aktif (dari `currentLeafId` ke atas).
+2. Buang pesan berstatus `error`. Pesan `stopped` dan `interrupted` tetap dikirim apa adanya.
+3. Jangan kirim ulang `reasoning` dari jawaban sebelumnya.
+4. Hitung anggaran: `contextLength − maxTokens − cadangan 10%`. Jika `contextLength` tidak diketahui, pakai batas default 32.000 token.
+5. Perkirakan token dengan `jumlah karakter ÷ 3,5`. Ini kasar tetapi cukup untuk pemangkasan.
+6. Jika melebihi anggaran, buang pesan terlama dulu. System prompt dan pesan user terakhir selalu dipertahankan.
+7. Jika ada pesan yang dibuang, tampilkan penanda kecil di UI: "Sebagian pesan lama tidak dikirim ke model".
+
+Saat berganti ke model dengan context lebih kecil, langkah 4–6 otomatis menyesuaikan.
+
+---
+
+## 11. Keamanan dan privasi
+
+### A. Penyimpanan API key
+
+**Keputusan: API key disimpan tanpa enkripsi di tabel `secrets` (IndexedDB), dengan kontrol tambahan di bawah.**
+
+Alasannya:
+
+- Enkripsi tanpa passphrase tidak menambah keamanan, karena kunci dekripsinya ada di aplikasi yang sama.
+- Enkripsi dengan passphrase melindungi data saat perangkat dibuka orang lain, tetapi pengguna harus mengetik passphrase setiap membuka aplikasi. Untuk API key gateway gratis atau bersaldo kecil, gangguan ini lebih besar dari manfaatnya.
+- Ancaman yang lebih nyata adalah XSS, yaitu skrip jahat yang berjalan di dalam aplikasi. Enkripsi apa pun tidak menolong di sini, karena saat aplikasi aktif key sudah terbuka di memori. Pertahanannya adalah CSP dan renderer yang tidak menjalankan HTML mentah.
+
+Kontrol tambahan:
+
+- Key ditampilkan tersamar di UI dan tidak disimpan di state global.
+- Key tidak ikut export kecuali diminta secara eksplisit.
+- Key tidak pernah ditulis ke log, pesan error, atau URL.
+- Tombol hapus per provider dan hapus semua data.
+- Saran di UI: pakai key khusus untuk Mei dan atur batas pengeluaran di dashboard gateway jika tersedia.
+
+App lock dengan passphrase bisa ditambahkan di v2 jika nanti dibutuhkan.
+
+### B. Content Security Policy
+
+Dipasang di `netlify.toml`:
+
+```text
+default-src 'self';
+script-src 'self';
+style-src 'self' 'unsafe-inline';
+img-src 'self' https: data: blob:;
+font-src 'self' data:;
+connect-src 'self' https:;
+worker-src 'self';
+object-src 'none';
+base-uri 'none';
+frame-ancestors 'none';
+form-action 'none';
+```
+
+`connect-src https:` diperlukan karena pengguna bisa menambahkan gateway custom. `style-src 'unsafe-inline'` diperlukan oleh KaTeX dan Shiki. Ditambah header `Referrer-Policy: no-referrer` dan `X-Content-Type-Options: nosniff`.
+
+### C. Risiko dan penanganan
+
+| Risiko | Penanganan |
+|---|---|
+| API key di source code | Tidak ada key yang di-hardcode. Semua dimasukkan lewat UI |
+| XSS dari jawaban AI | Tidak merender HTML mentah, sanitasi di renderer, CSP ketat |
+| Link atau gambar berbahaya | Whitelist protokol, `rel="noopener noreferrer"`, `referrerpolicy="no-referrer"` |
+| Data hilang | `navigator.storage.persist()`, transaksi Dexie, export backup |
+| Konteks terlalu besar | Context builder memangkas sesuai anggaran token |
+| Stream putus | Simpan berkala, status `interrupted`, tombol Continue |
+| Gateway pihak ketiga melihat isi chat | Tidak bisa dicegah. Dicatat di layar Tentang: isi percakapan dikirim ke gateway yang dipilih |
+
+---
+
+## 12. Library dan dependencies
+
+Versi terbaru dicek ulang saat setup proyek.
+
+### v1
+
+| Library | Fungsi |
+|---|---|
+| react, react-dom | UI |
+| typescript | Type safety |
+| vite | Build tool |
+| tailwindcss, @tailwindcss/vite | Styling (Tailwind v4, konfigurasi lewat CSS) |
+| react-router | Navigasi. Di versi terbaru paket utamanya `react-router`, bukan `react-router-dom` |
+| zustand | State UI dan stream aktif |
+| dexie, dexie-react-hooks | Database dan live query |
+| streamdown | Renderer Markdown untuk streaming |
+| katex | Math (lewat plugin math Streamdown atau `remark-math` + `rehype-katex`) |
+| shiki | Syntax highlighting (bawaan Streamdown atau dipasang sendiri) |
+| lucide-react | Ikon |
+| vite-plugin-pwa | Service worker dan manifest |
+| vitest | Unit test |
+
+### v2
+
+| Library | Fungsi |
+|---|---|
+| pdfjs-dist | Ekstraksi teks PDF |
+| mammoth | Ekstraksi teks DOCX |
+| docx | Membuat file DOCX |
+| jspdf | Membuat file PDF |
+| @tanstack/react-virtual | Virtualisasi daftar pesan panjang |
+
+Dihapus dari v1.0: `react-syntax-highlighter` dan `rehype-highlight` (diganti Shiki), DOMPurify (sanitasi ditangani renderer).
+
+### Testing
+
+Unit test dengan Vitest untuk bagian yang paling mudah rusak tanpa terlihat:
+
+- SSE parser (event terpotong, komentar, error di tengah stream, chunk usage).
+- Normalisasi base URL.
+- Context builder (pemangkasan token, pembuangan reasoning).
+- Branching (jalur dari leaf, pindah alternatif).
+- Pra-pemrosesan delimiter math.
+- Metadata mapper Kenari dan generik.
+
+UI dites manual di perangkat Android dengan checklist di bagian 14.
+
+---
+
+## 13. Roadmap
+
+### Phase 0 — Uji teknis
+
+Tujuan: memastikan asumsi teknis benar sebelum membangun UI.
+
+- [ ] Streaming request ke Kenari dari browser, untuk model gratis dan model berbayar.
+- [ ] Mencatat format error Kenari untuk 401, 402, 404, 429.
+- [ ] Mengecek apakah Kenari mengirim usage di stream, dan apakah butuh `stream_options`.
+- [ ] Mengecek nama parameter max tokens dan reasoning effort yang diterima Kenari.
+- [ ] Mengecek format field reasoning di stream (`reasoning_content` atau `reasoning`).
+- [ ] Memastikan arti satuan harga `micro_idr_per_1m_tokens` agar tampilan harga benar.
+- [ ] Mengulang uji CORS untuk gateway lain yang akan dipakai.
+- [ ] Prototipe Streamdown: jawaban panjang dengan tabel, math, dan code block selama streaming di Chrome Android. Putuskan Streamdown atau cadangan.
+
+Hasilnya dicatat di `docs/phase-0-findings.md` dan dipakai untuk mengisi `provider.options` preset Kenari.
+
+### Phase 1 — Desain
+
+- [ ] 2–3 opsi mockup arah visual (warna, tipografi, identitas Mei).
+- [ ] Layar: utama, chat (termasuk streaming, reasoning, error), sidebar, model selector, settings.
+- [ ] Microcopy persona Mei.
+- [ ] Pilih satu opsi, lalu tetapkan design tokens.
+
+### Phase 2 — Fondasi
+
+- [ ] Setup Vite + React + TypeScript + Tailwind v4.
+- [ ] PWA shell (manifest, ikon, service worker mode prompt).
+- [ ] Tema terang, gelap, dan sistem.
+- [ ] Layout mobile: header, sidebar, composer.
+- [ ] Schema Dexie, tipe data, repositories.
+- [ ] `navigator.storage.persist()`.
+- [ ] `netlify.toml` dengan CSP.
+
+### Phase 3 — AI Engine
+
+- [ ] Provider manager dengan preset Kenari dan custom.
+- [ ] Penyimpanan API key dan uji koneksi tiga langkah.
+- [ ] Sinkronisasi model dan metadata mapper.
+- [ ] Model selector.
+- [ ] API client, SSE parser, request builder, normalisasi URL.
+- [ ] Stop, timeout, pemetaan error.
+- [ ] Context builder dan persona Mei.
+- [ ] Unit test untuk parser, URL, context builder.
+
+### Phase 4 — Response Engine
+
+- [ ] Renderer dengan semua komponen di 9.B.
+- [ ] Pra-pemrosesan delimiter math.
+- [ ] Blok reasoning.
+- [ ] Aksi jawaban: copy, share, info.
+
+### Phase 5 — Riwayat dan data
+
+- [ ] Daftar percakapan berkelompok, rename, delete, pin.
+- [ ] Search.
+- [ ] Regenerate, edit prompt, navigasi cabang, Continue.
+- [ ] Judul otomatis.
+- [ ] Export, import, hapus semua data.
+
+### Phase 6 — Finalisasi
+
+- [ ] Uji di perangkat Android (checklist bagian 14).
+- [ ] Optimasi performa: ukuran bundle, render saat streaming, chat panjang.
+- [ ] Uji offline.
+- [ ] Polishing UI.
+- [ ] Deploy ke Netlify dan install sebagai PWA.
+
+---
+
+## 14. Kriteria keberhasilan v1
+
+- [ ] Aplikasi bisa diinstal di Android lewat Chrome dan terbuka dalam mode standalone.
+- [ ] Bisa menambahkan Kenari dan minimal satu gateway lain, dan uji koneksi menunjukkan hasil per langkah.
+- [ ] Daftar model tersinkron, model gratis bertanda, model sunset diberi peringatan.
+- [ ] Bisa mengirim pesan dan menerima jawaban secara streaming.
+- [ ] Stop menghentikan generasi dan bagian yang sudah masuk tetap tersimpan.
+- [ ] Stream yang terputus ditandai dan bisa dilanjutkan.
+- [ ] Heading, divider, list, tabel, code block (dengan highlighting dan copy), dan math dirender dengan benar, termasuk saat streaming.
+- [ ] Reasoning tampil terlipat untuk model yang mengirimkannya.
+- [ ] Gambar dari Markdown tampil aman, dengan fallback jika gagal dimuat.
+- [ ] Regenerate dan edit prompt membuat cabang, dan semua cabang bisa dibuka.
+- [ ] Bisa ganti model di tengah percakapan tanpa kehilangan riwayat.
+- [ ] Persona Mei aktif dan bisa dimatikan per percakapan. Mei menyebut model yang sedang dipakai saat ditanya.
+- [ ] Error 401, 402, 404, 429, offline, dan network menampilkan pesan dan aksi yang sesuai.
+- [ ] Riwayat tetap ada setelah aplikasi ditutup dan dibuka lagi.
+- [ ] Bisa search, rename, pin, dan hapus percakapan.
+- [ ] Export dan import berjalan, dan API key tidak ikut export secara default.
+- [ ] Riwayat bisa dibuka saat offline.
+- [ ] Unit test di bagian 12 lolos.
+
+---
+
+## 15. Fitur v2 (rancangan)
+
+### A. Image search kontekstual
+
+- Sumber: Wikimedia Commons API (`commons.wikimedia.org/w/api.php`, parameter `origin=*`). Gratis, tanpa API key, bisa diakses dari browser, dan menyertakan lisensi serta nama pembuat.
+- Alur: setelah jawaban selesai, ambil 1–2 topik utama (dari judul jawaban, atau minta model mengeluarkan kata kunci), cari gambar, lalu tampilkan galeri kecil di bawah jawaban dengan keterangan lisensi dan link sumber.
+- Tidak mencari gambar untuk setiap paragraf. Bisa dimatikan di Settings.
+- Hasil disimpan di tabel `image_cache` agar tidak mencari ulang.
+
+```ts
+interface ImageSearchProvider {
+  search(query: string, opts?: { limit?: number }): Promise<ImageResult[]>;
+}
+
+interface ImageResult {
+  id: string;
+  title: string;
+  thumbnailUrl: string;
+  fullUrl: string;
+  sourceUrl: string;
+  license?: string;
+  author?: string;
+}
+```
+
+### B. Attachments dan dokumen
+
+- **Gambar (vision):** dikirim sebagai data URL base64 dalam array `content`, hanya untuk model dengan kemampuan vision. Gambar dikompres di perangkat sebelum dikirim. Jika pengguna berganti ke model tanpa vision, gambar diganti teks penanda "[gambar tidak dikirim]".
+- **Dokumen:** PDF lewat `pdfjs-dist`, DOCX lewat `mammoth`, TXT dan Markdown dibaca langsung. Teks hasil ekstraksi disisipkan ke konteks dan disimpan di tabel `attachments`. Ukuran file divalidasi, dan aplikasi memberi peringatan jika teks mendekati batas context model.
+- **Membuat dan mengedit dokumen:** model menghasilkan isi, aplikasi mengubahnya menjadi file (Markdown/TXT langsung, DOCX lewat `docx`, PDF lewat `jspdf`), lalu diunduh dengan pola blob download. Untuk edit, model mengembalikan versi revisi lengkap. File System Access API tidak dipakai karena dukungannya tidak konsisten di Chrome Android.
+- Library dimuat secara lazy agar tidak menambah ukuran bundle awal.
+
+Tabel `attachments`: `id`, `messageId`, `name`, `mimeType`, `size`, `extractedText`, `blob` (opsional), `createdAt`.
+
+### C. Lainnya
+
+- Preset system prompt (Programming, Academic, Creative Writing, dan lainnya).
+- Top P dan stop sequences.
+- Statistik pemakaian token per model dan provider.
+- Virtualisasi daftar pesan.
+- App lock dengan passphrase.
+
+---
+
+## 16. Perubahan dari blueprint v1.0
+
+| Area | v1.0 | v2.0 | Alasan |
+|---|---|---|---|
+| Nama | Personal AI Client | Mei, dengan persona | Keputusan pengguna |
+| Cakupan v1 | Termasuk attachments dan dokumen | Attachments dan image search pindah ke v2 | v1 fokus pada chat yang bisa dipakai. Library dokumen juga berat |
+| Roadmap | Database di Phase 4 | Database di Phase 2, uji teknis di Phase 0, mockup di Phase 1 | Streaming dan branching bergantung pada struktur data |
+| Branching | `siblingIndex` | `conversation.currentLeafId` + urutan `createdAt` | `siblingIndex` tidak bisa menandai cabang aktif |
+| Pesan | Hanya `modelId` | `providerId` + `modelId`, ditambah `reasoning`, `finishReason`, status lebih lengkap | Model ID yang sama bisa ada di beberapa gateway. Mendukung Continue dan reasoning |
+| API key | `apiKeyRef` ke "secure storage" | Tabel `secrets` tanpa enkripsi, dengan kontrol tambahan dan CSP | PWA tidak punya secure storage. Lihat 11.A |
+| Schema Dexie | `attachments` ada di `stores()` tetapi tidak dideklarasikan | Schema konsisten, `attachments` lewat versi 2 | Memperbaiki inkonsistensi |
+| `ChatRequest.content` | `string` | `string \| ContentPart[]` | Persiapan vision |
+| `StreamEvent` | text, usage, done, error | Ditambah `reasoning` dan `finish` | Model reasoning dan deteksi jawaban terpotong |
+| Math | `rehype-katex` saja | Ditambah `remark-math` (atau plugin Streamdown) dan pra-pemrosesan `\( \)` / `\[ \]` | Tanpa `remark-math`, rumus tidak dirender |
+| Renderer | react-markdown + rehype-highlight + react-syntax-highlighter + DOMPurify | Streamdown + Shiki + KaTeX, cadangan react-markdown | Dirancang untuk streaming. Menghapus library ganda |
+| Gambar dari AI | Jalur utama v1 | Tetap dirender, tetapi prompt melarang model mengarang URL | Model tanpa web hampir selalu mengarang URL |
+| Image search | Belum ada sumber | Wikimedia Commons | Gratis, CORS terbuka, lisensi jelas |
+| System prompt | Panjang, banyak aturan format | Persona + panduan format singkat | Hemat token, jawaban sederhana tidak dipaksa berformat |
+| Konteks | Jumlah pesan | Anggaran token dari `contextLength` | Aman saat ganti ke model dengan context kecil |
+| Model metadata | Diasumsikan tersedia | Mapper per gateway, semua field opsional, override manual | `/models` standar hanya berisi `id` |
+| Free tier | Tidak dibahas | Badge gratis, peringatan sunset, saran model gratis saat kuota habis | Pola pemakaian utama pengguna |
+| Penyimpanan | Tidak dibahas | `navigator.storage.persist()` | Mencegah browser menghapus data |
+| Folder | `BottomNavigation`, `secure-storage.ts` | Dihapus. Ditambah `persona/`, `data/`, `core/context/` | Sesuai desain dan keputusan baru |
+| Keamanan | Tanpa CSP | CSP di `netlify.toml` | Pertahanan utama terhadap XSS |
+| Testing | Tidak ada | Unit test Vitest untuk logika inti | Bagian ini paling mudah rusak tanpa terlihat |
