@@ -58,15 +58,17 @@ export function RenderTab() {
   const [animating, setAnimating] = useState(false);
   const [speed, setSpeed] = useState(8);
   const [preprocess, setPreprocess] = useState(true);
-  const [singleDollar, setSingleDollar] = useState(false);
+  const [currency, setCurrency] = useState(true);
+  // Build 1: model memakai $…$ untuk rumus inline, dan tanpa opsi ini rumus tampil mentah.
+  const [singleDollar, setSingleDollar] = useState(true);
   const [result, setResult] = useState<unknown>(null);
   const [notes, setNotes] = useState("");
   const pending = useRef("");
   const raf = useRef(0);
 
   const math = useMemo(() => createMathPlugin({ singleDollarTextMath: singleDollar }), [singleDollar]);
-  const shown = preprocess ? preprocessMath(text) : text;
-  const options = { preprocess, singleDollar };
+  const shown = preprocessMath(text, { delimiters: preprocess, currency });
+  const options = { preprocess, currency, singleDollar };
 
   // Perbarui teks paling sering sekali per frame (blueprint 8.D).
   const push = (full: string) => {
@@ -139,6 +141,10 @@ export function RenderTab() {
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={singleDollar} onChange={(e) => setSingleDollar(e.target.checked)} />
               Math dengan $ tunggal
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={currency} onChange={(e) => setCurrency(e.target.checked)} />
+              Lindungi $ mata uang
             </label>
           </div>
         </div>

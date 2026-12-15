@@ -38,7 +38,13 @@ Jika tinggi \(h = 35\) m dan setengah lebar alas \(b = 61{,}5\) m, sudut kemirin
 
 Versi dengan dolar: $$\theta = \arctan\left(\frac{35}{61{,}5}\right)$$ dan inline $\theta \approx 29{,}6^\circ$.
 
-Kasus uang (seharusnya tidak dirender sebagai math): tiket wisatawan asing sekitar $25 dan paket VIP $50.
+Di mana:
+
+$\theta$ = sudut kemiringan (derajat/radian)
+$\Delta h$ = perbedaan ketinggian vertikal (m)
+$\Delta x$ = jarak horizontal (m)
+
+Kasus uang (seharusnya tidak dirender sebagai math): tiket wisatawan asing sekitar $25 dan paket VIP $50. Total $1.500,00. Sedangkan $5$ dan $2^n$ adalah rumus.
 
 ## Contoh kode
 

@@ -1,83 +1,157 @@
 # Phase 0 — Temuan
 
-Status: **berjalan**. Bagian yang bisa diuji tanpa API key dan tanpa perangkat sudah selesai. Sisanya menunggu uji di HP dengan aplikasi uji `spikes/phase0`.
+Status: **berjalan**. Build 1 sudah diuji di HP. Build 2 untuk uji ulang dan uji update sedang disiapkan.
 
 Terakhir diperbarui: 15 Desember 2026.
 
----
-
-## Sudah terverifikasi
-
-### Kenari
-
-| Hal | Hasil |
-|---|---|
-| CORS | Preflight `OPTIONS` untuk `/models` dan `/chat/completions` mengembalikan `access-control-allow-origin: *`, mengizinkan header `authorization, content-type`, `max-age` 86400 |
-| Header yang bisa dibaca JavaScript | `x-request-id`, `request-id`, `retry-after`, `x-ratelimit-limit`, `x-ratelimit-remaining`, `x-ratelimit-reset` |
-| `GET /models` | Bisa diakses tanpa API key. 96 model, 11 gratis (ID berakhiran `:free`) |
-| Field metadata model | `id`, `name`, `owned_by`, `context_length`, `modalities.input/output`, `pricing` (`free`, `currency: IDR`, `input`, `output`, `unit: micro_idr_per_1m_tokens`, `tiers`, `cache_read`, `cache_write`), `reasoning`, `reasoning_options`, `supported_reasoning_levels`, `reasoning_toggle`, `tool_call`, `sunset_at`, `endpoints`, `protocols` |
-| 401 tanpa header Authorization | Status 401, `content-type: text/plain`, body `missing authorization` |
-| 401 dengan key salah | Status 401, `content-type: text/plain`, body `invalid key` |
-
-**Dampak ke desain:** body error Kenari berupa teks biasa, bukan JSON berformat OpenAI (`{"error":{"message":...}}`). Pemetaan error (blueprint 8.F) harus membaca body sebagai teks dulu, lalu mencoba parse JSON, dan menampilkan teksnya jika bukan JSON.
-
-### Capacitor 9
-
-| Hal | Hasil |
-|---|---|
-| Bridge JavaScript | Disuntikkan dengan `WebViewCompat.addDocumentStartJavaScript` jika WebView mendukung `DOCUMENT_START_SCRIPT`. Fallback-nya menyisipkan tag `<script>` inline ke HTML, yang akan diblokir CSP `script-src 'self'`. Pada WebView modern seharusnya jalur pertama yang dipakai. Dipastikan di perangkat (lihat "Menunggu uji di HP") |
-| `CapacitorHttp` | Mengembalikan `Promise<HttpResponse>` berisi respons lengkap. Tidak bisa streaming |
-| Template Android | `minSdk 26`, `compileSdk 37`, `targetSdk 37`, Java 21, Android Gradle Plugin 9.4.1, Gradle 9.8.2 |
-| Build di GitHub Actions | Berhasil pada percobaan pertama di `ubuntu-latest` dengan Node 24 dan Temurin 21. Tidak perlu memasang Android SDK manual |
-| Ukuran APK uji | 8,3 MB. Folder web 13 MB, sebagian besar grammar bahasa Shiki (375 file) |
-
-**Dampak ke desain:** Shiki di aplikasi utama dibatasi ke bahasa yang umum dipakai (misalnya ts, js, tsx, json, bash, python, html, css, sql, md, yaml, kotlin, java, go, rust) agar APK tetap kecil.
-
-### Plugin secure storage (`capacitor-secure-storage-plugin` 0.15.0)
-
-Dari membaca kode sumber Android plugin ini:
-
-- Kunci dibuat di Android Keystore sebagai pasangan kunci **RSA 2048**, dan nilai dienkripsi dengan **`RSA/ECB/PKCS1Padding`**. Ciphertext disimpan di `SharedPreferences`.
-- Konsekuensinya, panjang nilai maksimal sekitar 245 byte. API key umumnya jauh lebih pendek, tetapi batas ini diuji di HP.
-- RSA PKCS#1 v1.5 adalah skema lama. Untuk data lokal yang hanya bisa diakses aplikasi ini, risikonya rendah, tetapi AES-GCM dengan kunci Keystore adalah pilihan yang lebih modern.
-
-**Opsi untuk aplikasi utama** (diputuskan setelah uji di HP):
-
-1. Pakai plugin ini apa adanya, jika uji di HP lancar.
-2. Tulis plugin Capacitor kecil di dalam proyek Mei: kunci AES-256-GCM di Android Keystore, ciphertext di `SharedPreferences`. Sekitar 100 baris Kotlin, tanpa dependensi pihak ketiga, dan bisa diaudit sendiri.
-
-Rekomendasi awal: opsi 2, karena lebih sederhana dikontrol dan tidak bergantung pada pemeliharaan plugin pihak ketiga.
-
-### Streamdown 2.8.3
-
-- `streamdown/core` adalah versi tanpa `rehype-raw`, sehingga HTML dari model ditampilkan sebagai teks. Ini yang dipakai.
-- Math lewat `@streamdown/math` (KaTeX), syntax highlighting lewat `@streamdown/code` (Shiki).
-- `$$…$$` dirender secara default. `$…$` inline hanya jika `singleDollarTextMath: true`. Default-nya mati agar teks seperti "$25" tidak dianggap rumus. Pra-pemrosesan `\( \)` menjadi `$ $` hanya berguna jika opsi ini aktif. Pilihannya diputuskan dari uji visual di HP.
-- Komponen Streamdown memakai token warna gaya shadcn (`--background`, `--muted`, dan lainnya) yang harus didefinisikan sendiri.
-
-### Kode yang bisa dipakai ulang
-
-Diuji manual dengan input sulit:
-
-- `src/lib/sse.ts`: event terpotong di beberapa chunk jaringan, `\r\n`, baris komentar, event dengan beberapa baris `data:`, dan event terakhir tanpa baris kosong penutup. Semua terbaca benar.
-- `src/lib/math-preprocess.ts`: `\( \)` dan `\[ \]` diubah, isi inline code dan code block tidak tersentuh.
+Perangkat uji: Realme RMX2193, Android 11, WebView Chrome 158.
 
 ---
 
-## Menunggu uji di HP
+## Ringkasan
 
-Aplikasi uji: **[rilis pra-terbit `phase0`](https://github.com/alwaysYSL/Mei/releases/tag/phase0)**. Application ID `com.alwaysysl.mei.phase0`, terpisah dari Mei.
-
-| # | Uji | Tab | Pertanyaan |
+| # | Uji | Hasil | Status |
 |---|---|---|---|
-| 1 | Bridge dan CSP | Laporan (entri `startup` dan `csp`) | Apakah `bridgeOk: true` dan tidak ada pelanggaran CSP? |
-| 2 | CORS di WebView | Koneksi → GET /models (fetch) | Apakah daftar model termuat di WebView? |
-| 3 | Streaming | Koneksi → Uji streaming | Apakah teks muncul bertahap? Berapa lama sampai teks pertama? |
-| 4 | Parameter dan error | Parameter → Jalankan semua | Nama parameter max tokens, usage di stream, nama field reasoning, `reasoning_effort`, format error 400 dan 404 |
-| 5 | Renderer | Render → Simulasi, lalu Dari model | Apakah tampilan rapi dan lancar? Catat masalah visual di kolom catatan |
-| 6 | Background | Background, skenario A–D | Apakah stream bertahan saat pindah aplikasi atau layar dikunci? |
-| 7 | Secure storage | Koneksi → Simpan key / Muat key, Storage → Uji panjang | Apakah simpan dan baca berhasil? Di panjang berapa gagal? |
-| 8 | Bertahan setelah update | Storage → Tulis marker, lalu pasang build berikutnya | Apakah marker dan API key masih terbaca? |
-| 9 | Satuan harga | — | Arti `micro_idr_per_1m_tokens`. Akan dicocokkan dengan harga di dashboard Kenari |
+| 1 | Bridge Capacitor dan CSP ketat | `bridgeOk: true`, tidak ada pelanggaran CSP | ✅ Selesai |
+| 2 | CORS di WebView | `GET /models` lewat `fetch()` berhasil (96 model, 1,1 detik). Origin WebView `https://localhost` | ✅ Selesai |
+| 3 | Streaming | Berjalan. Byte pertama ±1,3 detik, teks pertama ±2,3 detik pada model reasoning gratis | ✅ Selesai |
+| 4 | Parameter dan error | Sebagian besar terjawab. Uji `reasoning_effort` kena rate limit, diulang di build 2 | ⏳ Sebagian |
+| 5 | Renderer | Lancar untuk stream sungguhan. Rumus inline `$…$` tidak dirender di build 1 | ⏳ Diulang di build 2 |
+| 6 | Background | Stream terlalu pendek (±20 detik) untuk menguji background, dan event lifecycle tidak tercatat | ⏳ Diulang di build 2 |
+| 7 | Secure storage | Simpan, baca, dan daftar key berhasil. Nilai sampai 4000 karakter berhasil | ✅ Selesai |
+| 8 | Bertahan setelah update | Menunggu build 2 | ⏳ |
+| 9 | Satuan harga | Belum | ⏳ |
 
-Belum bisa diuji: error 402 (kredit habis) dan 429 (rate limit), karena tidak bisa dipicu dengan sengaja. Aplikasi uji mencatat status apa pun yang muncul selama pengujian, jadi jika salah satunya terjadi, formatnya ikut tercatat.
+---
+
+## Kenari
+
+### Rate limit model gratis
+
+- **5 request per jangka waktu** untuk model gratis (`x-ratelimit-limit: 5`). Kode error-nya `free_quota_rpm`, jadi kemungkinan besar per menit.
+- Header `x-ratelimit-remaining` berkurang setiap request, dan `x-ratelimit-reset` berisi waktu reset (Unix detik).
+- Saat habis: status **429**, `retry-after` dalam detik, body JSON:
+  ```json
+  {"error":{"code":"free_quota_rpm","message":"free-model rate limit reached; slow down and retry","param":null,"type":"rate_limit_exceeded"}}
+  ```
+
+**Dampak ke desain:**
+
+- Mei menampilkan sisa kuota dari `x-ratelimit-remaining`, dan hitung mundur dari `retry-after` saat kena 429.
+- Fitur yang memakai request tambahan (judul otomatis lewat model) tetap default mati, karena satu judul memakan 20% kuota per menit.
+- Retry otomatis setelah 429 hanya dilakukan sekali, setelah `retry-after` selesai.
+
+### Format error
+
+| Kondisi | Status | `content-type` | Body |
+|---|---|---|---|
+| Tanpa Authorization | 401 | `text/plain` | `missing authorization` |
+| Key salah | 401 | `text/plain` | `invalid key` |
+| Parameter tidak valid (`temperature: 5`) | 400 | `application/json` | `{"error":{"code":"bad_request","message":"temperature must be in [0, 2]",...}}` |
+| Model tidak ada | **400**, bukan 404 | `application/json` | `{"error":{"code":"model_not_found","message":"model not found: …",...}}` |
+| Rate limit | 429 | `application/json` | `{"error":{"code":"free_quota_rpm",...,"type":"rate_limit_exceeded"}}` |
+| Kredit habis (402) | Belum terlihat | | |
+
+**Dampak ke desain (blueprint 8.F):** pemetaan error memakai `error.code` atau `error.type` dari body JSON lebih dulu, lalu status HTTP sebagai cadangan. Body dibaca sebagai teks, lalu dicoba di-parse sebagai JSON. Contoh: "model tidak ditemukan" harus dikenali dari `code: model_not_found` walaupun statusnya 400.
+
+### Format stream
+
+- Standar OpenAI: `data: {...}` per chunk, diakhiri `data: [DONE]`. Tidak ada baris komentar keep-alive.
+- Chunk pertama: `delta: { content: "", role: "assistant" }`.
+- **Reasoning dikirim di dua field sekaligus dengan isi yang sama:** `delta.reasoning` dan `delta.reasoning_content`. Parser harus mengambil salah satunya saja (utamakan `reasoning_content`), tidak digabung. Di build 1 aplikasi uji keliru menggabungkan keduanya, sehingga `reasoningChars` tercatat dua kali lipat. Sudah diperbaiki di build 2.
+- **Usage selalu dikirim** di chunk terakhir (yang berisi `finish_reason`), **tanpa perlu `stream_options`**. `stream_options.include_usage` juga diterima tanpa error. Untuk preset Kenari: `streamUsage: false`.
+- `finish_reason`: `stop` atau `length`.
+
+### Parameter
+
+| Parameter | Hasil |
+|---|---|
+| `max_tokens` | Dihormati (`finish_reason: length`, `completion_tokens: 20`) |
+| `max_completion_tokens` | Dihormati, hasil sama |
+| `stream_options` | Diterima, tidak mengubah apa-apa |
+| `temperature` | Divalidasi `[0, 2]` |
+| `reasoning_effort` | Belum terjawab (kena rate limit). Diulang di build 2, termasuk nilai `none` |
+
+**Temuan penting:** pada model reasoning, **token reasoning ikut dihitung dalam `max_tokens`**. Dengan `max_tokens: 20`, seluruh kuota habis untuk reasoning dan jawaban kosong. Di uji background skenario B, model reasoning menghabiskan 8000 token untuk berpikir dan tidak menulis jawaban sama sekali (`finish: length`, teks 0 karakter).
+
+**Dampak ke desain:**
+
+- `max_tokens` default **tidak dikirim**. Jika pengguna mengisinya untuk model reasoning, UI menampilkan peringatan bahwa token reasoning ikut terhitung.
+- Jika jawaban berakhir `finish: length` dengan teks kosong, pesannya spesifik: "Model kehabisan token saat berpikir", dengan tombol untuk mengulang tanpa batas token atau dengan reasoning lebih rendah.
+- Hampir semua model gratis Kenari adalah model reasoning (10 dari 11). Pengaturan reasoning effort menjadi penting untuk kecepatan dan kuota.
+
+### Metadata model
+
+- 96 model: 11 gratis, 72 reasoning, 70 vision.
+- `sunset_at` berupa Unix detik (contoh `1797407999`), bukan string tanggal.
+- `supported_reasoning_levels` berbeda per model. Contoh: `none/low/medium/high`, `low/…/max`, `minimal/…/max`, atau kosong. `reasoning_toggle: true` hanya di dua model gratis (`glm-4-6v-flash:free`, `glm-4-7-flash:free`).
+- `reasoning` bisa `null` (contoh `glm-4-6v-flash:free`), jadi harus diperlakukan sebagai "tidak diketahui".
+
+---
+
+## Capacitor dan WebView
+
+- **Bridge** disuntikkan lewat `addDocumentStartJavaScript`. CSP `script-src 'self'` tidak mengganggu, dan tidak ada pelanggaran CSP yang tercatat. CSP blueprint 11.B bisa dipakai apa adanya.
+- **`fetch()` streaming** berjalan normal di WebView. Jeda terbesar antar chunk 172 ms pada stream biasa.
+- **`CapacitorHttp`** juga berhasil (`GET /models`, 0,7 detik), sebagai cadangan untuk gateway tanpa CORS.
+- **Build di GitHub Actions** berhasil pada percobaan pertama. APK 8,3 MB. Folder web 13 MB, sebagian besar grammar bahasa Shiki (375 file).
+
+**Dampak ke desain:** Shiki di aplikasi utama dibatasi ke bahasa yang umum dipakai agar APK tetap kecil.
+
+---
+
+## Renderer (Streamdown)
+
+| Uji | Durasi | Frame lambat (>50 ms) | Frame terburuk | Long task |
+|---|---|---|---|---|
+| Simulasi, 2.225 karakter, 8 karakter per frame | 8,2 detik | 27 dari 320 | 554 ms | 13 (total 1,9 detik) |
+| Stream sungguhan, 4.148 karakter | 25,4 detik | 10 dari 1.454 | 67 ms | 0 |
+
+- **Stream sungguhan lancar.** Kecepatan model jauh lebih lambat dari simulasi, dan tidak ada long task.
+- **Simulasi tersendat**, kemungkinan besar saat Shiki dan KaTeX pertama kali dimuat (lazy load grammar). Ini perlu diperhatikan untuk jawaban pertama setelah aplikasi dibuka. Opsinya: memuat Shiki dan grammar bahasa umum lebih awal di latar belakang.
+- **Rumus inline `$…$` tampil mentah.** Catatan visual pengguna menunjukkan model menulis `$\theta$ = sudut kemiringan`, dan karena `singleDollarTextMath` mati, rumus tidak dirender. Model memang memakai `$…$` untuk rumus inline.
+
+**Build 2 menguji:** `singleDollarTextMath: true` sebagai default, ditambah pra-pemrosesan yang meng-escape `$` mata uang (misalnya `$25`, `$1.500,00`), sementara `$5$`, `$2^n$`, dan `$\theta$` tetap dirender sebagai rumus.
+
+---
+
+## Background
+
+Hasil build 1 belum bisa disimpulkan:
+
+- Stream 1–1500 selesai dalam ±20 detik. Kemungkinan besar stream sudah selesai sebelum aplikasi benar-benar lama di background atau layar terkunci.
+- Event lifecycle (`pause`, `resume`, `visibilitychange`) tidak tercatat di semua skenario.
+- Skenario B gagal karena model menghabiskan token untuk reasoning, bukan karena background.
+
+**Build 2:** stream ±2–3 menit (1–10.000), model dan `reasoning_effort: "none"` bisa dipilih, setiap event lifecycle langsung dicatat ke laporan, dan ada timer detak 1 detik untuk mendeteksi kapan JavaScript dijeda.
+
+---
+
+## Secure storage (`capacitor-secure-storage-plugin` 0.15.0)
+
+- Simpan (±50–120 ms), baca, hapus, dan daftar key berhasil di perangkat.
+- **Koreksi atas temuan sebelumnya:** nilai sampai 4.000 karakter berhasil. Setelah membaca ulang kode sumbernya, plugin ini memecah data menjadi beberapa blok RSA, sehingga tidak ada batas 245 byte. Waktunya naik seiring panjang (4.000 karakter: ±0,9 detik), tetapi API key hanya ±50 karakter.
+- Enkripsinya tetap `RSA/ECB/PKCS1Padding` dengan kunci di Android Keystore. Ini skema lama. Untuk data lokal yang hanya bisa dibaca aplikasi ini, risikonya rendah.
+
+**Opsi untuk aplikasi utama** (diputuskan setelah uji update):
+
+1. Pakai plugin ini apa adanya. Sudah terbukti berjalan.
+2. Tulis plugin Capacitor kecil sendiri: kunci AES-256-GCM di Android Keystore, ciphertext di `SharedPreferences`. Sekitar 100 baris Kotlin, tanpa dependensi pihak ketiga.
+
+---
+
+## Kode yang bisa dipakai ulang
+
+- `src/lib/sse.ts`: diuji dengan event terpotong, `\r\n`, komentar, event multi-baris, dan event tanpa baris kosong penutup. Terbukti di stream Kenari sungguhan.
+- `src/lib/math-preprocess.ts`: konversi `\( \)` dan `\[ \]`, escape `$` mata uang, isi kode tidak tersentuh.
+- `src/lib/chat.ts`: pencatatan rate limit dan penantian kuota (`waitForQuota`).
+
+---
+
+## Belum terjawab
+
+- `reasoning_effort` (termasuk `none`) dan bentuk respons `stream: false`.
+- Perilaku stream di background dan saat layar terkunci.
+- Apakah secure storage dan data tetap ada setelah update APK.
+- Error 402 (kredit habis).
+- Arti satuan harga `micro_idr_per_1m_tokens`.

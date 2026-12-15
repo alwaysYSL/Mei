@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { probeChat, summarize } from "../lib/chat";
+import { probeChat, summarize, waitForQuota, type ChatProbe } from "../lib/chat";
 import { record } from "../lib/report";
 import { useShared } from "../state";
 import { Button, Json, Section } from "../ui";
@@ -25,6 +25,7 @@ const CASES: Case[] = [
   { name: "stream_options.include_usage", goal: "Apakah usage hanya muncul dengan stream_options", body: (m) => ({ model: m, messages: msg("Halo, jawab satu kalimat."), stream: true, stream_options: { include_usage: true } }) },
   { name: "stream=false", goal: "Bentuk respons non-streaming", body: (m) => ({ model: m, messages: msg("Halo, jawab satu kalimat."), stream: false }) },
   { name: "reasoning default", goal: "Nama field reasoning di stream", needsReasoning: true, body: (_, rm) => ({ model: rm, messages: msg("Berapa 17 × 23? Jawab angkanya saja."), stream: true }) },
+  { name: "reasoning_effort=none", goal: "Apakah reasoning bisa dimatikan (hemat waktu dan token)", needsReasoning: true, body: (_, rm) => ({ model: rm, messages: msg("Berapa 17 × 23? Jawab angkanya saja."), stream: true, reasoning_effort: "none" }) },
   { name: "reasoning_effort=low", goal: "Apakah reasoning_effort diterima", needsReasoning: true, body: (_, rm) => ({ model: rm, messages: msg("Berapa 17 × 23? Jawab angkanya saja."), stream: true, reasoning_effort: "low" }) },
   { name: "reasoning_effort=high", goal: "Bandingkan panjang reasoning dengan low", needsReasoning: true, body: (_, rm) => ({ model: rm, messages: msg("Berapa 17 × 23? Jawab angkanya saja."), stream: true, reasoning_effort: "high" }) },
   { name: "reasoning={effort:low}", goal: "Format alternatif ala OpenRouter", needsReasoning: true, body: (_, rm) => ({ model: rm, messages: msg("Berapa 17 × 23? Jawab angkanya saja."), stream: true, reasoning: { effort: "low" } }) },
@@ -39,21 +40,24 @@ export function ParamsTab() {
   const [running, setRunning] = useState("");
   const [detail, setDetail] = useState<unknown>(null);
 
-  const runAll = async () => {
+  const run = async (cases: Case[]) => {
     setRows([]);
-    for (const c of CASES) {
+    for (const c of cases) {
       if (c.needsReasoning && !s.reasoningModel) {
         setRows((r) => [...r, { name: c.name, summary: "dilewati: pilih model reasoning di tab Koneksi" }]);
         continue;
       }
-      setRunning(c.name);
       const body = c.body(s.model, s.reasoningModel);
-      const p = await probeChat({ baseUrl: s.baseUrl, apiKey: c.apiKey ?? s.apiKey, body });
+      let p: ChatProbe | null = null;
+      // Tunggu kuota, kirim, dan ulangi sekali jika tetap kena 429.
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        await waitForQuota((sec) => setRunning(sec ? `${c.name} (menunggu kuota ${sec} dtk)` : c.name));
+        p = await probeChat({ baseUrl: s.baseUrl, apiKey: c.apiKey ?? s.apiKey, body });
+        if (p.status !== 429) break;
+      }
       record("parameter", c.name, { goal: c.goal, request: { ...body, messages: undefined }, result: p });
-      setRows((r) => [...r, { name: c.name, summary: summarize(p) }]);
+      setRows((r) => [...r, { name: c.name, summary: summarize(p!) }]);
       setDetail(p);
-      // Jeda kecil agar tidak memicu rate limit.
-      await new Promise((res) => setTimeout(res, 1500));
     }
     setRunning("");
   };
@@ -64,9 +68,16 @@ export function ParamsTab() {
         title="Uji parameter dan error"
         hint={`${CASES.length} request kecil ke model chat (${s.model}) dan model reasoning (${s.reasoningModel || "belum dipilih"}). Semua hasil masuk laporan.`}
       >
-        <Button disabled={!s.apiKey || !!running} onClick={runAll}>
-          {running ? `Menjalankan: ${running}` : "Jalankan semua"}
-        </Button>
+        <p className="text-xs text-neutral-500">
+          Model gratis Kenari dibatasi 5 request per menit. Aplikasi menunggu otomatis saat kuota habis, jadi satu putaran bisa makan 2–3 menit.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={!s.apiKey || !!running} onClick={() => run(CASES)}>Jalankan semua</Button>
+          <Button disabled={!s.apiKey || !!running} onClick={() => run(CASES.filter((c) => c.needsReasoning || c.name === "stream=false"))}>
+            Hanya reasoning + stream=false
+          </Button>
+        </div>
+        {running && <p className="text-xs">Menjalankan: {running}</p>}
       </Section>
       {rows.map((r) => (
         <div key={r.name} className="rounded-lg border border-neutral-200 p-2 text-xs dark:border-neutral-800">

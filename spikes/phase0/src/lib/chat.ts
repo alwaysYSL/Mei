@@ -107,11 +107,17 @@ export async function probeChat(opts: ProbeOptions): Promise<ChatProbe> {
       if (r.firstTextMs === null) r.firstTextMs = Math.round(performance.now() - t0);
       text += d.content;
     }
+    // Kenari mengirim isi yang sama di `reasoning` dan `reasoning_content`.
+    // Semua field dicatat, tetapi isinya hanya diambil dari satu field.
+    let picked = false;
     for (const f of ["reasoning_content", "reasoning", "thinking"]) {
       const v = d[f];
       if (typeof v === "string" && v) {
         reasoningFields.add(f);
-        reasoning += v;
+        if (!picked) {
+          reasoning += v;
+          picked = true;
+        }
       }
     }
     if (Array.isArray(d.reasoning_details)) reasoningFields.add("reasoning_details");
@@ -184,6 +190,7 @@ export async function probeChat(opts: ProbeOptions): Promise<ChatProbe> {
   }
 
   r.durationMs = Math.round(performance.now() - t0);
+  noteRateLimit(r);
   r.textChars = text.length;
   r.textPreview = text.slice(0, 200);
   r.reasoningChars = reasoning.length;
@@ -192,6 +199,31 @@ export async function probeChat(opts: ProbeOptions): Promise<ChatProbe> {
   r.deltaKeys = [...delta];
   opts.onUpdate?.(text, reasoning);
   return r;
+}
+
+// Kenari membatasi model gratis per menit (x-ratelimit-limit: 5).
+// Waktu tunggu dihitung dari respons terakhir agar uji berikutnya tidak kena 429.
+let waitUntil = 0;
+
+function noteRateLimit(p: ChatProbe) {
+  const retry = Number(p.headers["retry-after"]);
+  if (p.status === 429 && retry > 0) {
+    waitUntil = Date.now() + retry * 1000 + 500;
+    return;
+  }
+  if (p.headers["x-ratelimit-remaining"] === "0") {
+    const reset = Number(p.headers["x-ratelimit-reset"]);
+    if (reset > 0) waitUntil = reset * 1000 + 1000;
+  }
+}
+
+/** Menunggu sampai kuota rate limit tersedia lagi. Memanggil onWait setiap detik. */
+export async function waitForQuota(onWait?: (seconds: number) => void) {
+  while (Date.now() < waitUntil) {
+    onWait?.(Math.ceil((waitUntil - Date.now()) / 1000));
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  onWait?.(0);
 }
 
 /** Ringkasan pendek untuk tabel di layar. */
