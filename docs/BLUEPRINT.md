@@ -1,10 +1,11 @@
 # Mei — Blueprint
 
-Versi 2.1 · 15 Desember 2026
+Versi 2.2 · 15 Desember 2026
 
 Dokumen ini adalah revisi dari blueprint "AI Client" di Notion (v1.0). Perubahan utama dirangkum di [bagian 16](#16-perubahan-dari-blueprint-v10).
 
-v2.1: Mei didistribusikan sebagai APK Android (Capacitor), bukan PWA. Tidak ada hosting.
+- v2.1: Mei didistribusikan sebagai APK Android (Capacitor), bukan PWA. Tidak ada hosting.
+- v2.2: Hasil Phase 0 dimasukkan: Streamdown dipakai, rate limit model gratis, `max_tokens` tidak dikirim secara default, pemetaan error berdasarkan `error.code`, preset Kenari.
 
 ---
 
@@ -83,7 +84,7 @@ Mei punya kepribadian sendiri (lihat bagian 2), sehingga terasa seperti satu asi
 | Kenari `https://kenari.id/v1` | Preflight `OPTIONS` untuk `/models` dan `/chat/completions` mengembalikan `access-control-allow-origin: *` dan mengizinkan header `authorization, content-type`. `GET /models` bisa diakses tanpa key dan mengembalikan 96 model, 11 di antaranya gratis (ID berakhiran `:free`). Header `retry-after` dan `x-ratelimit-*` di-expose ke browser. |
 | Wikimedia Commons API | Mengizinkan akses browser dengan parameter `origin=*`. Mengembalikan URL thumbnail, lisensi, dan nama pembuat. Dipakai untuk image search di v2. |
 | Capacitor | Versi aktif v9 (rilis 30 November 2026). Minimum Android 8.0 (API 26), Node 24, Android Studio 2026.1.4. `CapacitorHttp` tidak mendukung streaming. |
-| Secure storage | Plugin yang sudah mendukung Capacitor 9: `capacitor-secure-storage-plugin` 0.15.0 (peer `@capacitor/core >=9.0.0`). `@aparajita/capacitor-secure-storage` baru sampai Capacitor 8. Pilihan akhir di Phase 0. |
+| Secure storage | `capacitor-secure-storage-plugin` 0.15.0 (mendukung Capacitor 9). Terbukti di perangkat pada Phase 0: simpan, baca, hapus, dan nilai sampai 4.000 karakter. Dipakai di v1. |
 
 Streaming dan respons error Kenari belum diuji karena butuh API key. Ini masuk Phase 0, langsung di WebView pada perangkat Android.
 
@@ -204,7 +205,7 @@ Gateway lain (OpenRouter, Groq, dan lainnya) bisa ditambahkan sebagai custom. Pr
 - Sinkronisasi daftar model dari `/models`, otomatis saat provider ditambahkan dan manual lewat tombol refresh.
 - Menampilkan nama, model ID asli, provider, context length, kemampuan (vision, reasoning, tools), dan harga jika tersedia.
 - **Badge "Gratis"** untuk model gratis. Di Kenari dibaca dari `pricing.free`.
-- **Peringatan sunset** jika `sunset_at` terisi.
+- **Peringatan sunset** jika `sunset_at` terisi. Di Kenari nilainya Unix detik.
 - Model yang hilang dari daftar terbaru ditandai "tidak tersedia", tidak langsung dihapus, karena masih dirujuk oleh riwayat.
 - Tambah model manual (untuk gateway yang `/models`-nya tidak lengkap).
 - Override kemampuan secara manual jika metadata salah atau kosong.
@@ -219,7 +220,7 @@ Model ID disimpan persis seperti dari gateway, termasuk akhiran seperti `:free`.
 | Persona | Ya | Mei atau Netral |
 | Instruksi khusus | Ya | Teks bebas yang ditambahkan ke system prompt |
 | Temperature | Ya | Kosong berarti memakai default model |
-| Max output tokens | Ya | Kosong berarti memakai default model |
+| Max output tokens | Ya | Kosong (default) berarti tidak dikirim. Untuk model reasoning, UI memberi peringatan bahwa token reasoning ikut terhitung |
 | Reasoning effort | Ya | Hanya tampil jika model mendukung. Pilihan diambil dari metadata (Kenari: `supported_reasoning_levels`) |
 | Top P, stop sequences | v2 | |
 | Preset system prompt | v2 | |
@@ -243,7 +244,7 @@ Parameter yang kosong tidak dikirim. Ini mengurangi error dari model yang tidak 
 - **Keyboard** (`@capacitor/keyboard`): composer tetap terlihat saat keyboard muncul, dan daftar pesan tidak melompat.
 - **Link eksternal** dibuka di Custom Tabs (`@capacitor/browser`), bukan di dalam WebView aplikasi.
 - **Status jaringan** (`@capacitor/network`) untuk membedakan offline dan error jaringan lain.
-- **Layar tetap menyala selama streaming** (`@capacitor-community/keep-awake`). Setting, default aktif, karena layar yang mati bisa membuat Android menghentikan aktivitas jaringan aplikasi. Seberapa besar pengaruhnya diukur di Phase 0.
+- **Layar tetap menyala selama streaming** (`@capacitor-community/keep-awake`). Setting, default aktif, karena layar yang mati bisa membuat Android menghentikan aktivitas jaringan aplikasi. Uji background di Phase 0 tidak sampai pada kesimpulan, jadi default ini dipertahankan sebagai langkah aman, dan stream yang terputus tetap ditangani dengan status `interrupted`.
 - **Cek update:** saat aplikasi dibuka (maksimal sekali sehari), Mei membaca `https://api.github.com/repos/alwaysYSL/Mei/releases/latest` dan membandingkan versinya. Jika ada versi baru, muncul banner dengan catatan rilis dan tombol unduh APK. Setting untuk mematikannya tersedia.
 - **Izin Android:** hanya `INTERNET`. Tidak ada izin lain di v1.
 
@@ -586,9 +587,18 @@ Request builder:
 - Mengubah `maxTokens` menjadi `max_tokens` atau `max_completion_tokens` sesuai `provider.options.maxTokensField`.
 - Menambahkan `stream_options: { include_usage: true }` hanya jika `provider.options.streamUsage` aktif.
 - Mengirim `reasoningEffort` dengan nama parameter dari `provider.options.reasoningParam` (default `reasoning_effort`).
-- Tidak mengirim parameter yang kosong.
+- Tidak mengirim parameter yang kosong. **`max_tokens` tidak dikirim secara default**, karena pada model reasoning token reasoning ikut terhitung dan batas kecil bisa menghasilkan jawaban kosong (Phase 0).
+- **Fallback parameter:** jika request ditolak dengan 400 dan pesannya menyebut parameter opsional (`reasoning_effort`, `temperature`, `max_tokens`), Mei mengulang sekali tanpa parameter itu dan mencatat penolakannya di `models.overrides` agar tidak dikirim lagi ke model tersebut.
 
-Nilai `options` untuk Kenari ditentukan dari hasil uji di Phase 0.
+Preset Kenari (hasil Phase 0):
+
+```ts
+const kenariOptions = {
+  maxTokensField: "max_tokens",   // max_completion_tokens juga diterima
+  streamUsage: false,             // usage selalu dikirim di chunk terakhir
+  reasoningParam: "reasoning_effort", // belum terverifikasi, dilindungi fallback di atas
+};
+```
 
 ### D. Streaming (SSE)
 
@@ -600,9 +610,9 @@ Parser harus menangani:
 - Baris komentar (`: keep-alive`) yang diabaikan.
 - `data: [DONE]`.
 - `choices[0].delta.content` untuk teks.
-- `delta.reasoning_content` atau `delta.reasoning` untuk reasoning.
+- `delta.reasoning_content` atau `delta.reasoning` untuk reasoning. **Ambil satu saja**, utamakan `reasoning_content`. Kenari mengirim keduanya dengan isi yang sama (Phase 0).
 - `finish_reason`.
-- Chunk usage dengan `choices` kosong.
+- Usage, baik di chunk terakhir bersama `finish_reason` (Kenari) maupun di chunk terpisah dengan `choices` kosong (OpenAI).
 - Objek `error` yang muncul di tengah stream.
 
 ```ts
@@ -623,18 +633,29 @@ UI diperbarui paling sering satu kali per frame (`requestAnimationFrame`), dan i
 
 ### F. Pemetaan error
 
+Body error dibaca sebagai teks, lalu dicoba di-parse sebagai JSON. **`error.code` dan `error.type` dari body dipakai lebih dulu, status HTTP sebagai cadangan.** Alasannya dari Phase 0: Kenari mengembalikan model yang tidak ada sebagai **400** dengan `code: model_not_found`, bukan 404, dan error 401-nya berupa teks biasa (`invalid key`).
+
 | Kondisi | Kode | Pesan untuk pengguna | Aksi |
 |---|---|---|---|
 | 401 / 403 | `auth` | API key ditolak | Buka pengaturan provider |
 | 402 | `credit` | Kredit atau kuota habis | Pilih model gratis |
-| 404 | `model_not_found` | Model tidak ditemukan atau sudah dihentikan | Pilih model lain |
-| 400 dengan pesan parameter | `bad_param` | Model tidak menerima salah satu parameter | Reset parameter chat |
-| 429 | `rate_limit` | Terlalu banyak permintaan. Tampilkan sisa waktu dari `retry-after` jika ada | Retry otomatis setelah jeda, atau pilih model lain |
+| `code: model_not_found`, atau 404 | `model_not_found` | Model tidak ditemukan atau sudah dihentikan | Pilih model lain |
+| 400 lainnya | `bad_param` | Tampilkan `error.message` dari gateway | Fallback parameter (8.C), atau reset parameter chat |
+| 429 (Kenari: `code: free_quota_rpm`) | `rate_limit` | Kuota model gratis habis. Hitung mundur dari `retry-after` | Retry otomatis sekali setelah hitung mundur, atau pilih model lain |
+| `finish_reason: length` dengan teks kosong | `reasoning_exhausted` | Model kehabisan token saat berpikir | Ulangi tanpa batas token, atau dengan reasoning lebih rendah |
 | 5xx | `server` | Gateway sedang bermasalah | Retry |
 | `TypeError` dari fetch, sedang online | `network` | Gagal terhubung. Bisa karena CORS atau gateway tidak bisa dijangkau | Uji koneksi provider |
 | Offline (dari `@capacitor/network`) | `offline` | Tidak ada koneksi internet | Retry saat koneksi kembali |
 | Stream putus | `interrupted` | Jawaban terputus, bagian yang sudah masuk disimpan | Continue |
 | `AbortError` dari tombol stop | — | Bukan error. Status `stopped` | — |
+
+### G. Rate limit
+
+Model gratis Kenari dibatasi **5 request per menit** (Phase 0). Header `x-ratelimit-limit`, `x-ratelimit-remaining`, dan `x-ratelimit-reset` (Unix detik) bisa dibaca dari JavaScript.
+
+- Sisa kuota disimpan per provider dan model, lalu ditampilkan kecil di dekat model selector (misalnya "4/5"), hanya jika headernya ada.
+- Saat kuota 0, tombol kirim tetap aktif. Pesan diantrekan dengan hitung mundur sampai `x-ratelimit-reset`, dan bisa dibatalkan.
+- Fitur yang menambah request (judul otomatis lewat model, regenerate beruntun) memperhitungkan kuota ini.
 
 WebView tidak memberi tahu JavaScript apakah kegagalan disebabkan CORS, sehingga pesannya menyebut kemungkinan tersebut. Uji koneksi provider bisa memastikannya dengan membandingkan hasil `fetch()` dan `CapacitorHttp`. API key tidak pernah ikut di pesan error atau log.
 
@@ -648,9 +669,15 @@ Renderer tidak bergantung pada provider. Jawaban dari model apa pun ditampilkan 
 
 **Utama: [Streamdown](https://streamdown.ai)** dari Vercel. Library ini pengganti `react-markdown` yang dirancang untuk streaming: memperbaiki Markdown yang belum lengkap selama stream (misalnya code block yang belum ditutup), memecah dokumen menjadi blok agar blok yang sudah selesai tidak dirender ulang, dan sudah menyertakan sanitasi HTML serta pengamanan URL.
 
-**Cadangan:** `react-markdown` + `remark-gfm` + `remark-math` + `rehype-katex` + Shiki, dengan pemecahan blok dan memoization yang dibuat sendiri.
+**Keputusan Phase 0: Streamdown dipakai**, dengan konfigurasi:
 
-Pilihan akhir diputuskan di Phase 0 dengan prototipe yang merender jawaban panjang berisi tabel, math, dan code block selama streaming.
+- Impor dari `streamdown/core` (tanpa `rehype-raw`), sehingga HTML dari model tampil sebagai teks.
+- Plugin `@streamdown/code` (Shiki) dan `@streamdown/math` (KaTeX) dengan `singleDollarTextMath: true`, karena model memakai `$…$` untuk rumus inline.
+- Shiki dibatasi ke bahasa umum (ts, js, tsx, jsx, json, bash, python, html, css, sql, markdown, yaml, kotlin, java, go, rust). Dengan semua bahasa, folder web mencapai 13 MB.
+- Highlighter dan KaTeX dimuat di latar belakang setelah aplikasi terbuka, agar jawaban pertama tidak tersendat. Di Phase 0, render pertama sempat memicu frame 554 ms, sedangkan stream sungguhan setelahnya lancar (frame terburuk 67 ms, tanpa long task).
+- Token warna Streamdown (`--background`, `--muted`, dan lainnya) dipetakan ke design tokens Mei.
+
+**Cadangan** jika nanti bermasalah: `react-markdown` + `remark-gfm` + `remark-math` + `rehype-katex` + Shiki, dengan pemecahan blok dan memoization yang dibuat sendiri.
 
 ### B. Komponen
 
@@ -674,8 +701,9 @@ Pilihan akhir diputuskan di Phase 0 dengan prototipe yang merender jawaban panja
 Sebelum di-parse, teks diproses dengan aturan sempit berikut, hanya di luar code block dan inline code:
 
 - `\( … \)` diubah menjadi `$ … $`, dan `\[ … \]` menjadi `$$ … $$`. Banyak model memakai delimiter ini, sedangkan `remark-math` hanya mengenali `$`.
+- `$` yang diikuti angka murni (`$25`, `$1.500,00`) di-escape menjadi `\$`, agar tidak dibaca sebagai awal rumus. `$5$`, `$2^n$`, dan `$\theta$` tetap rumus.
 
-Selain itu, tidak ada penggantian teks dengan regex.
+Selain itu, tidak ada penggantian teks dengan regex. Implementasi dan contoh kasusnya ada di `spikes/phase0/src/lib/math-preprocess.ts`.
 
 ### D. Perilaku saat streaming
 
@@ -762,7 +790,8 @@ Saat berganti ke model dengan context lebih kecil, langkah 4–6 otomatis menyes
 **Keputusan: API key disimpan di secure storage yang memakai Android Keystore.**
 
 - Key dienkripsi dengan kunci yang dikelola Keystore. Kunci itu tidak bisa diambil keluar dari perangkat, dan data aplikasi lain tidak bisa membacanya.
-- Kandidat plugin: `capacitor-secure-storage-plugin` (sudah mendukung Capacitor 9). Dievaluasi di Phase 0: kompatibilitas, cara kerja enkripsi, dan perilaku setelah update aplikasi.
+- Plugin: `capacitor-secure-storage-plugin`, terbukti berjalan di perangkat pada Phase 0. Plugin ini memakai kunci RSA di Keystore dengan padding `PKCS1` (skema lama, risikonya rendah untuk data lokal). Karena hanya dipanggil lewat `core/platform/secrets.ts`, plugin bisa diganti nanti dengan plugin AES-GCM buatan sendiri tanpa mengubah bagian lain.
+- Jika key gagal dibaca (misalnya setelah update atau restore), Mei menandai provider sebagai "perlu key" dan meminta key dimasukkan ulang. Riwayat chat tidak terpengaruh.
 - Key hanya dibaca dari secure storage tepat sebelum request dikirim, tidak disimpan di state global.
 - Saat development di browser, `core/platform/secrets.ts` menyimpan key hanya di memori (hilang saat reload).
 
@@ -865,7 +894,7 @@ Versi terbaru dicek ulang saat setup proyek.
 | @capacitor/network | Status koneksi |
 | @capacitor/filesystem | Simpan file export |
 | @capacitor-community/keep-awake | Layar tetap menyala saat streaming |
-| capacitor-secure-storage-plugin | API key di Keystore (kandidat, dievaluasi di Phase 0) |
+| capacitor-secure-storage-plugin | API key di Keystore (terbukti di Phase 0) |
 | @capacitor/assets (dev) | Membuat ikon dan splash dari satu gambar sumber |
 
 ### Lingkungan build
@@ -905,23 +934,24 @@ UI dites manual di perangkat Android dengan checklist di bagian 14.
 
 ### Phase 0 — Uji teknis
 
-Tujuan: memastikan asumsi teknis benar sebelum membangun UI.
+Tujuan: memastikan asumsi teknis benar sebelum membangun UI. **Status: selesai** (15 Desember 2026). Detail di `docs/phase-0-findings.md`.
 
-- [ ] Buat signing keystore dan simpan di GitHub Secrets serta cadangan milik pengguna.
-- [ ] Workflow GitHub Actions yang menghasilkan APK debug dari aplikasi uji kecil.
-- [ ] Streaming request ke Kenari dari WebView di perangkat Android, untuk model gratis dan model berbayar.
-- [ ] Mengukur perilaku stream saat aplikasi masuk background dan saat layar mati.
-- [ ] Evaluasi plugin secure storage: simpan, baca, hapus, dan tetap terbaca setelah update APK.
-- [ ] Memastikan CSP meta tidak mengganggu bridge Capacitor.
-- [ ] Mencatat format error Kenari untuk 401, 402, 404, 429.
-- [ ] Mengecek apakah Kenari mengirim usage di stream, dan apakah butuh `stream_options`.
-- [ ] Mengecek nama parameter max tokens dan reasoning effort yang diterima Kenari.
-- [ ] Mengecek format field reasoning di stream (`reasoning_content` atau `reasoning`).
-- [ ] Memastikan arti satuan harga `micro_idr_per_1m_tokens` agar tampilan harga benar.
-- [ ] Mengulang uji CORS untuk gateway lain yang akan dipakai.
-- [ ] Prototipe Streamdown: jawaban panjang dengan tabel, math, dan code block selama streaming di WebView Android. Putuskan Streamdown atau cadangan.
-
-Hasilnya dicatat di `docs/phase-0-findings.md` dan dipakai untuk mengisi `provider.options` preset Kenari.
+- [x] Workflow GitHub Actions yang menghasilkan APK debug dari aplikasi uji kecil.
+- [x] Streaming request ke Kenari dari WebView di perangkat Android.
+- [x] Evaluasi plugin secure storage: simpan, baca, hapus.
+- [x] Memastikan CSP meta tidak mengganggu bridge Capacitor.
+- [x] Mencatat format error Kenari untuk 400, 401, 429.
+- [x] Mengecek apakah Kenari mengirim usage di stream, dan apakah butuh `stream_options`.
+- [x] Mengecek nama parameter max tokens.
+- [x] Mengecek format field reasoning di stream.
+- [x] Prototipe Streamdown di WebView Android. Keputusan: Streamdown.
+- Ditunda, karena desain sudah menangani risikonya (lihat temuan):
+  - Perilaku stream di background → ditangani status `interrupted`, keep-awake default aktif.
+  - `reasoning_effort` → ditangani fallback parameter (8.C).
+  - Secure storage setelah update APK → jika gagal dibaca, Mei meminta key dimasukkan ulang. Terbukti saat update pertama.
+  - Error 402 → dipetakan dari status dan `error.code` saat pertama muncul.
+  - Satuan harga `micro_idr_per_1m_tokens` → v1 hanya menampilkan badge "Gratis".
+- Dipindah ke Phase 2: signing keystore rilis (dibuat saat workflow rilis disiapkan).
 
 ### Phase 1 — Desain
 

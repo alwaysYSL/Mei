@@ -1,6 +1,36 @@
 # Phase 0 — Temuan
 
-Status: **berjalan**. Build 1 sudah diuji di HP. Build 2 untuk uji ulang dan uji update sedang disiapkan.
+Status: **selesai**. Build 1 diuji di HP. Uji lanjutan dengan build 2 ditunda atas keputusan pengguna, karena desain Mei sudah menangani semua risiko yang tersisa (lihat "Keputusan akhir").
+
+## Keputusan akhir
+
+| Area | Keputusan | Dasar |
+|---|---|---|
+| Renderer | Streamdown (`streamdown/core`) + `@streamdown/code` + `@streamdown/math` dengan `singleDollarTextMath: true` dan escape `$` mata uang | Lancar di stream sungguhan. Model memakai `$…$` untuk rumus inline |
+| Shiki | Dibatasi ke bahasa umum, dimuat di latar belakang setelah aplikasi terbuka | APK 8,3 MB dengan semua bahasa. Render pertama sempat tersendat 554 ms |
+| CSP | Dipakai apa adanya (blueprint 11.B) | Bridge berjalan, tidak ada pelanggaran |
+| Streaming | `fetch()` + parser `sse.ts` | Berjalan di WebView |
+| Secure storage | `capacitor-secure-storage-plugin`, lewat `core/platform/secrets.ts` | Simpan, baca, hapus berhasil |
+| Preset Kenari | `maxTokensField: "max_tokens"`, `streamUsage: false`, `reasoningParam: "reasoning_effort"` | Uji parameter |
+| `max_tokens` | Tidak dikirim secara default | Token reasoning ikut terhitung |
+| Reasoning | Ambil `reasoning_content`, atau `reasoning` jika tidak ada. Jangan digabung | Kenari mengirim keduanya dengan isi sama |
+| Error | `error.code`/`error.type` dulu, status HTTP sebagai cadangan. Body dibaca sebagai teks | 401 berupa teks, model tidak ada berupa 400 |
+| Rate limit | Tampilkan sisa kuota, antrean dengan hitung mundur saat habis | Model gratis 5 request per menit |
+| Keep-awake | Default aktif | Uji background tidak sampai pada kesimpulan, jadi dipilih opsi aman |
+
+## Ditunda
+
+| Uji | Penanganan di desain |
+|---|---|
+| Stream di background dan layar terkunci | Isi disimpan berkala, status `interrupted`, tombol Lanjutkan |
+| `reasoning_effort` diterima atau tidak | Fallback: jika ditolak 400, ulangi tanpa parameter dan ingat per model |
+| Secure storage setelah update APK | Jika gagal dibaca, minta key dimasukkan ulang. Terbukti saat update pertama Mei |
+| Error 402 | Dipetakan dari status dan `error.code` |
+| Satuan harga | v1 hanya menampilkan badge "Gratis" |
+
+Build 2 aplikasi uji (`mei-phase0-build-2.apk`) tetap tersedia jika ingin menjalankan uji di atas nanti.
+
+---
 
 Terakhir diperbarui: 15 Desember 2026.
 
