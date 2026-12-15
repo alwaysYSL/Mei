@@ -1,6 +1,16 @@
 # Mei — Opsi arah visual (Phase 1)
 
-Enam arah visual untuk dipilih: tiga berkarakter (A–C) dan tiga netral (D–F). Isi layar, alur, dan microcopy sama di semuanya. Yang berbeda hanya tampilan.
+> **Terpilih: E · Netral Gelap**, dengan hitam lembut `#141414` (bukan hitam pekat). Token warna, tipografi, komponen, dan microcopy ada di [docs/DESIGN.md](../DESIGN.md).
+
+## Arah E · layar lanjutan
+
+Sidebar dan pengaturan, dalam mode gelap dan terang.
+
+![Arah E, layar lanjutan](arah-e-lanjut.png)
+
+---
+
+Di bawah ini semua opsi yang dipertimbangkan. Enam arah visual: tiga berkarakter (A–C) dan tiga netral (D–F). Isi layar, alur, dan microcopy sama di semuanya. Yang berbeda hanya tampilan.
 
 Setiap arah menampilkan empat layar:
 
@@ -39,7 +49,7 @@ Putih bersih dengan hitam sebagai satu-satunya aksen, tanpa warna lain. Terinspi
 
 ### E · Netral Gelap
 
-Hitam pekat dengan kontras tinggi, aksen putih, dan sudut lebih bulat. Terinspirasi Grok. Layar kebalikan: mode terang.
+Hitam lembut (`#141414`, direvisi dari hitam pekat) dengan aksen putih dan sudut lebih bulat. Terinspirasi Grok. Layar kebalikan: mode terang.
 
 ![Arah E](arah-e.png)
 
@@ -72,4 +82,4 @@ Apa pun pilihannya, mode terang dan gelap tetap dibuat. Arah yang dipilih menent
 - Ini mockup statis untuk memilih arah, bukan desain final. Detail seperti sidebar, settings, dan state error lain dibuat setelah arah dipilih.
 - Microcopy ("Selamat malam, Bos.", pesan kuota) adalah draf suara Mei dan bisa diubah.
 - Di aplikasi, font dibundel di dalam APK agar berjalan offline. Mockup memuatnya dari Google Fonts.
-- Sumber mockup: [`src/mockup.html`](src/mockup.html). Buka dengan `#a` sampai `#f` di akhir URL.
+- Sumber mockup: [`src/mockup.html`](src/mockup.html). Buka dengan `#a` sampai `#f`, atau `#e-lanjut`, di akhir URL.

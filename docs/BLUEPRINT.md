@@ -252,7 +252,7 @@ Parameter yang kosong tidak dikirim. Ini mengurangi error dari model yang tidak 
 
 ## 5. Desain UI/UX
 
-Struktur layar di bawah ini adalah kerangka. Tampilan visualnya ditentukan lewat 2–3 opsi mockup di Phase 1.
+Struktur layar di bawah ini adalah kerangka. Tampilan visualnya sudah ditetapkan di Phase 1: arah **E · Netral Gelap**, dengan spesifikasi di [`docs/DESIGN.md`](DESIGN.md).
 
 ### Layar utama (chat kosong)
 
@@ -955,10 +955,12 @@ Tujuan: memastikan asumsi teknis benar sebelum membangun UI. **Status: selesai**
 
 ### Phase 1 — Desain
 
-- [ ] 2–3 opsi mockup arah visual (warna, tipografi, identitas Mei).
-- [ ] Layar: utama, chat (termasuk streaming, reasoning, error), sidebar, model selector, settings.
-- [ ] Microcopy persona Mei.
-- [ ] Pilih satu opsi, lalu tetapkan design tokens.
+**Status: selesai** (15 Desember 2026). Arah terpilih: **E · Netral Gelap** dengan hitam lembut `#141414`. Spesifikasi lengkap di `docs/DESIGN.md`, mockup di `docs/mockups/`.
+
+- [x] Opsi mockup arah visual: enam arah (A–F).
+- [x] Layar: utama, chat (streaming, reasoning, kuota habis), sidebar, model selector, settings, dalam mode gelap dan terang.
+- [x] Microcopy persona Mei, termasuk semua pesan error.
+- [x] Design tokens: warna (dengan cek kontras WCAG), tipografi (Plus Jakarta Sans, JetBrains Mono, dibundel di APK), bentuk, jarak, komponen.
 
 ### Phase 2 — Fondasi
 

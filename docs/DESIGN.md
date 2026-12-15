@@ -1,0 +1,211 @@
+# Mei — Sistem desain
+
+Arah visual terpilih: **E · Netral Gelap**, dengan revisi hitam lembut (`#141414`), bukan hitam pekat. Mockup: [docs/mockups](mockups/README.md).
+
+Versi 1.0 · 15 Desember 2026
+
+---
+
+## 1. Prinsip
+
+- **Netral dan tenang.** Warna hanya dipakai untuk makna (peringatan, bahaya, terhubung). Aksen utama adalah warna teks itu sendiri (putih di mode gelap, hitam di mode terang).
+- **Isi jawaban paling penting.** Pesan Mei tampil lebar penuh tanpa gelembung. Pesan pengguna berupa gelembung ringkas di kanan.
+- **Gelap sebagai mode utama.** Mode terang tetap dibuat lengkap. Default tema mengikuti sistem.
+
+---
+
+## 2. Warna
+
+### Mode gelap (utama)
+
+| Token | Nilai | Dipakai untuk |
+|---|---|---|
+| `--bg` | `#141414` | Latar aplikasi |
+| `--surface` | `#1E1E1E` | Composer, kartu, saran prompt, header tabel |
+| `--surface-2` | `#262626` | Item aktif di sidebar, segmented control, header code block |
+| `--sheet` | `#1A1A1A` | Bottom sheet dan sidebar |
+| `--line` | `#2C2C2C` | Garis tepi dan pemisah |
+| `--fg` | `#EDEDED` | Teks utama, sekaligus aksen (tombol kirim, badge Gratis, toggle aktif) |
+| `--muted` | `#9A9A9A` | Teks sekunder, label, ikon aksi |
+| `--on-accent` | `#141414` | Teks dan ikon di atas aksen |
+| `--user-bg` | `#262626` | Gelembung pesan pengguna |
+| `--code-bg` | `#1A1A1A` | Isi code block |
+| `--warn` | `#F5B547` | Kuota habis, model akan berakhir |
+| `--warn-bg` | `rgba(245,181,71,.07)` | Latar kotak peringatan |
+| `--warn-line` | `rgba(245,181,71,.28)` | Garis kotak peringatan |
+| `--danger` | `#E5484D` | Aksi berbahaya (hapus data), error |
+| `--ok` | `#3FB950` | Status terhubung |
+| `--scrim` | `rgba(0,0,0,.5)` | Latar di belakang sheet dan sidebar |
+
+### Mode terang
+
+| Token | Nilai |
+|---|---|
+| `--bg` | `#FAFAFA` |
+| `--surface` | `#FFFFFF` |
+| `--surface-2` | `#F0F0F0` |
+| `--sheet` | `#FFFFFF` |
+| `--line` | `#E5E5E5` |
+| `--fg` | `#0A0A0A` |
+| `--muted` | `#737373` |
+| `--on-accent` | `#FFFFFF` |
+| `--user-bg` | `#EDEDED` |
+| `--code-bg` | `#FFFFFF` |
+| `--warn` | `#B45309` |
+| `--warn-bg` | `#FFF8EB` |
+| `--warn-line` | `#F6DDB0` |
+| `--danger` | `#D93036` |
+| `--ok` | `#2DA44E` |
+| `--scrim` | `rgba(0,0,0,.35)` |
+
+### Kontras
+
+| Pasangan | Rasio | WCAG |
+|---|---|---|
+| `--fg` di atas `--bg` (gelap) | 15,7:1 | AAA |
+| `--muted` di atas `--bg` (gelap) | 6,6:1 | AA |
+| `--muted` di atas `--surface` (gelap) | 5,9:1 | AA |
+| `--warn` di atas `--bg` (gelap) | 10,2:1 | AAA |
+| `--danger` di atas `--bg` (gelap) | 4,7:1 | AA |
+| `--fg` di atas `--bg` (terang) | 19,0:1 | AAA |
+| `--muted` di atas `--bg` (terang) | 4,5:1 | AA, batas bawah. Jangan dipakai untuk teks di bawah 12 px |
+| `--warn` di atas `--bg` (terang) | 4,8:1 | AA |
+| `--danger` di atas `--surface` (terang) | 4,7:1 | AA |
+
+Dihitung dengan rumus luminans relatif WCAG 2.x.
+
+### Syntax highlighting
+
+Tema Shiki: `github-dark-default` untuk mode gelap dan `github-light-default` untuk mode terang, dengan latar diganti `--code-bg`. Dipilih karena netral dan sudah tersedia di Shiki.
+
+---
+
+## 3. Tipografi
+
+| Peran | Font | Ukuran / tinggi baris | Tebal |
+|---|---|---|---|
+| Sapaan layar utama | Plus Jakarta Sans | 28 / 1.15, tracking −0.02em | 600 |
+| Judul layar (Pengaturan) | Plus Jakarta Sans | 18 | 700 |
+| Heading di jawaban (H1–H2) | Plus Jakarta Sans | 18 / 1.3 | 700 |
+| Heading di jawaban (H3–H6) | Plus Jakarta Sans | 16 / 1.3 | 700 |
+| Isi pesan | Plus Jakarta Sans | 15 / 1.6 | 400 |
+| Item daftar, baris pengaturan | Plus Jakarta Sans | 14.5 | 400–600 |
+| Teks sekunder | Plus Jakarta Sans | 12–13.5 | 400 |
+| Label bagian (HARI INI, DATA) | Plus Jakarta Sans | 11.5–12, kapital, tracking 0.02–0.08em | 500–600 |
+| Badge (GRATIS, PIKIR) | Plus Jakarta Sans | 10.5, kapital | 600 |
+| Kode | JetBrains Mono | 12.5 / 1.55 | 400 |
+
+- Kedua font berlisensi SIL Open Font License dan **dibundel di dalam APK** (format `woff2`, hanya bobot yang dipakai), tanpa Google Fonts.
+- Ukuran teks bisa diatur di pengaturan (90%, 100%, 115%). Semua ukuran di atas berskala dari nilai dasar `15px`.
+
+---
+
+## 4. Bentuk dan jarak
+
+| Token | Nilai | Dipakai untuk |
+|---|---|---|
+| `--r-pill` | `999px` | Chip, badge, tombol, segmented control, tombol kirim |
+| `--r-lg` | `30px` | Composer |
+| `--r-md` | `18px` | Kartu, saran prompt, baris model, kotak peringatan |
+| `--r-sm` | `12px` | Tabel, code block |
+| `--r-bubble` | `24px 24px 6px 24px` | Gelembung pengguna (sudut kanan bawah lancip) |
+| `--r-sheet` | `26px 26px 0 0` | Bottom sheet |
+
+- Satuan jarak dasar 4 px. Padding horizontal layar 20 px, jarak antar pesan 18 px.
+- Target sentuh minimal 40 × 40 px (ikon aksi di bawah jawaban 32 px, dengan area sentuh diperluas ke 40 px).
+- Header 56 px. Composer menempel di bawah, di atas keyboard.
+
+---
+
+## 5. Komponen
+
+| Komponen | Spesifikasi |
+|---|---|
+| Header | Ikon menu (kiri), pemilih model di tengah tanpa kotak (nama + badge + kuota + panah), ikon chat baru (kanan) |
+| Pemilih model | Bottom sheet tinggi ±75% layar, kolom cari, bagian Gratis · {provider}, Favorit, lalu Semua model per provider. Item terpilih berlatar `--surface-2` dengan tanda centang |
+| Composer | `--surface`, sudut `--r-lg`. Tombol kirim lingkaran 40 px berwarna `--fg`. Saat streaming berubah menjadi tombol stop (kotak) |
+| Pesan pengguna | Gelembung `--user-bg`, maksimal 82% lebar, rata kanan |
+| Pesan Mei | Lebar penuh, tanpa gelembung. Di atasnya: blok "Berpikir · {n} dtk" yang bisa dilipat. Di bawahnya: salin, ulangi, bagikan, dan navigasi cabang `‹ 2/2 ›` di kanan |
+| Kursor stream | Balok 8 × 16 px warna `--fg` di akhir teks |
+| Tabel | Garis `--line`, header `--surface`, bisa digeser horizontal |
+| Code block | Header `--surface-2` berisi nama bahasa dan "Salin", isi `--code-bg` |
+| Kotak peringatan | `--warn-bg` dengan garis `--warn-line`, ikon dan hitung mundur berwarna `--warn` |
+| Sidebar | Lebar 320 px dari kiri di atas scrim. Logo Mei + tutup, Chat baru, Cari chat, Disematkan, riwayat per tanggal, baris profil di bawah dengan ikon pengaturan |
+| Pengaturan | Grup berlabel kapital, isi dalam kartu `--surface`. Baris: label + keterangan kecil di kiri, nilai/kontrol di kanan |
+| Toggle | 42 × 25 px. Aktif: latar `--fg`, kenop `--bg` |
+| Badge Gratis | Latar `--fg`, teks `--bg`. Badge lain (PIKIR, VISI): latar `--surface-2`, teks `--muted` |
+
+### Tanda Mei
+
+Lingkaran luar bergaris tebal dengan titik penuh di tengah, satu warna `--fg`. Dipakai di layar utama (44 px), header pesan dan chip (18 px), sidebar (28 px), dan ikon aplikasi (versi adaptif: tanda putih di atas `#141414`).
+
+Saat Mei sedang menjawab, titik tengah berdenyut pelan (skala 1 → 0.85, 1,2 detik). Animasi ini dimatikan jika pengaturan aksesibilitas Android meminta gerakan dikurangi.
+
+---
+
+## 6. Microcopy
+
+Suara Mei: tenang, sopan, langsung. Memakai "saya" untuk diri sendiri dan `{sapaan}` (default "Bos") untuk pengguna. Pesan error menyebut penyebab dan tindakannya dalam satu atau dua kalimat.
+
+### Sapaan layar utama
+
+| Waktu | Teks |
+|---|---|
+| 04.00–10.59 | Selamat pagi, {sapaan}. |
+| 11.00–14.59 | Selamat siang, {sapaan}. |
+| 15.00–17.59 | Selamat sore, {sapaan}. |
+| 18.00–03.59 | Selamat malam, {sapaan}. |
+
+Subjudul: "Ada yang bisa saya bantu?"
+
+### Teks tetap
+
+| Tempat | Teks |
+|---|---|
+| Placeholder composer | Tanya Mei… |
+| Composer saat streaming | Mei sedang menjawab… |
+| Blok reasoning | Berpikir · {n} dtk |
+| Jawaban dihentikan | Dihentikan |
+| Pesan diantrekan | Menunggu giliran · terkirim setelah pesan sebelumnya |
+| Riwayat kosong | Belum ada percakapan. Mulai dari layar utama. |
+| Pencarian tanpa hasil | Tidak ada chat yang cocok dengan "{kata}". |
+| Konfirmasi hapus chat | Hapus "{judul}"? Percakapan ini tidak bisa dikembalikan. |
+| Konfirmasi hapus semua data | Semua chat, provider, dan pengaturan akan dihapus dari perangkat ini. Ketik HAPUS untuk melanjutkan. |
+| Pengingat export | Data terakhir di-export {n} hari lalu. Export sekarang? |
+| Banner update | Versi {v} tersedia. Unduh |
+| Penanda konteks dipangkas | Sebagian pesan lama tidak dikirim ke model agar muat. |
+
+### Pesan error
+
+| Kode | Judul | Isi | Tombol |
+|---|---|---|---|
+| `auth` | API key ditolak | {provider} menolak API key yang tersimpan. Periksa atau ganti key-nya. | Buka provider |
+| `credit` | Kredit habis | Saldo di {provider} tidak cukup untuk model ini. Model gratis tetap bisa dipakai. | Pilih model gratis |
+| `model_not_found` | Model tidak tersedia | {model} tidak ditemukan di {provider}, mungkin sudah dihentikan. | Pilih model lain |
+| `bad_param` | Permintaan ditolak | {pesan dari gateway} | Ulangi tanpa pengaturan khusus |
+| `rate_limit` | Kuota model gratis habis | {model} hanya menerima {n} permintaan per menit. Pesan {sapaan} sudah saya antrekan dan akan terkirim otomatis. | Pakai {model gratis lain} · Model lain · Batal |
+| `reasoning_exhausted` | Kehabisan token saat berpikir | Model memakai seluruh batas token untuk berpikir sebelum sempat menjawab. | Ulangi tanpa batas · Kurangi reasoning |
+| `network` | Tidak bisa terhubung | Saya tidak bisa menghubungi {provider}. Gateway mungkin sedang bermasalah atau memblokir akses dari aplikasi. | Coba lagi · Uji koneksi |
+| `offline` | Tidak ada internet | Pesan akan terkirim setelah koneksi kembali. | Batal |
+| `interrupted` | Jawaban terputus | Koneksi terputus di tengah jawaban. Bagian yang sudah masuk saya simpan. | Lanjutkan · Ulangi |
+| `timeout` | Tidak ada respons | {model} belum merespons setelah {n} detik. | Tunggu lagi · Batal |
+| Key hilang | API key perlu dimasukkan ulang | Saya tidak bisa membaca API key {provider} dari penyimpanan aman. Riwayat chat tetap utuh. | Masukkan key |
+
+### Saran prompt di layar utama
+
+Empat kartu, judul tebal dan contoh di bawahnya:
+
+1. Jelaskan konsep · Cara kerja Keystore Android
+2. Bantu menulis kode · Parser SSE di TypeScript
+3. Rangkum · Tempel teks panjang di sini
+4. Susun rencana · Liburan 3 hari di Yogyakarta
+
+Contoh di bawah judul diganti acak dari daftar kecil setiap kali layar utama dibuka, agar tidak terasa statis.
+
+---
+
+## 7. Implementasi
+
+- Token di atas didefinisikan sebagai CSS custom properties di `src/styles/globals.css`, dengan `:root` untuk mode terang dan `[data-theme="dark"]` untuk mode gelap. Tailwind v4 membacanya lewat `@theme inline`.
+- Token Streamdown (`--background`, `--foreground`, `--muted`, `--border`, dan lainnya) dipetakan ke token Mei, sehingga tabel dan code block bawaan Streamdown otomatis mengikuti tema.
+- Warna status bar dan navigation bar Android mengikuti `--bg` lewat `@capacitor/status-bar`.

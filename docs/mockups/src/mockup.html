@@ -190,10 +190,11 @@
     --r-pill: 999px; --r-lg: 26px; --r-md: 16px; --r-sm: 12px; --r-bubble: 22px; --r-send: 999px;
   }
   /* E · Netral Gelap (ala Grok): hitam pekat, kontras tinggi, aksen putih. */
+  /* Revisi: hitam lembut (#141414), bukan #000, agar tidak terlalu pekat dan kontras teks lebih nyaman. */
   [data-theme="e"] {
-    --bg: #000000; --fg: #F5F5F5; --muted: #8E8E8E; --surface: #121212; --surface-2: #1B1B1B; --line: #232323;
-    --sheet-bg: #0C0C0C; --accent: #F5F5F5; --accent-soft: #1E1E1E; --accent-ink: #F5F5F5; --on-accent: #000000;
-    --user-bg: #1A1A1A; --user-fg: #F5F5F5; --code-bg: #0B0B0B; --code-fg: #E0E0E0;
+    --bg: #141414; --fg: #EDEDED; --muted: #9A9A9A; --surface: #1E1E1E; --surface-2: #262626; --line: #2C2C2C;
+    --sheet-bg: #1A1A1A; --accent: #EDEDED; --accent-soft: #2A2A2A; --accent-ink: #EDEDED; --on-accent: #141414;
+    --user-bg: #262626; --user-fg: #EDEDED; --code-bg: #1A1A1A; --code-fg: #DEDEDE;
     --syn-k: #C792EA; --syn-s: #A5D6A7; --syn-f: #82AAFF;
     --warn: #F5B547; --warn-bg: rgba(245,181,71,.07); --warn-line: rgba(245,181,71,.28);
     --r-pill: 999px; --r-lg: 30px; --r-md: 18px; --r-sm: 12px; --r-bubble: 24px 24px 6px 24px; --r-send: 999px;
@@ -223,6 +224,45 @@
     --warn: #F0B45A; --warn-bg: rgba(240,180,90,.08); --warn-line: rgba(240,180,90,.3);
     --r-pill: 999px; --r-lg: 22px; --r-md: 14px; --r-sm: 10px; --r-bubble: 18px; --r-send: 12px;
   }
+  /* Sidebar */
+  .drawer { position: absolute; top: 0; bottom: 0; left: 0; width: 320px; background: var(--sheet-bg); display: flex; flex-direction: column;
+    padding: 36px 14px 30px; border-right: 1px solid var(--line); }
+  .drawer .brand { display: flex; align-items: center; gap: 10px; padding: 12px 6px 16px; font-weight: 700; font-size: 18px; }
+  .drawer .brand svg { width: 28px; height: 28px; }
+  .drawer .brand .iconbtn { margin-left: auto; width: 34px; height: 34px; }
+  .newchat { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 14.5px; margin-bottom: 10px; }
+  .newchat svg { width: 18px; height: 18px; }
+  .drawer .search { margin-bottom: 10px; }
+  .conv { padding: 9px 12px; border-radius: 12px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conv.on { background: var(--surface-2); font-weight: 600; }
+  .conv .pin { color: var(--muted); font-size: 11px; margin-right: 6px; }
+  .drawer .sec { padding: 0 12px; margin-top: 12px; }
+  .me { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 14px 8px 8px; border-top: 1px solid var(--line); }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .me .who { flex: 1; font-size: 14px; font-weight: 600; } .me .who span { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+  .me svg { width: 20px; height: 20px; color: var(--muted); }
+
+  /* Settings */
+  .stitle { display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 8px; font-weight: 700; font-size: 18px; }
+  .group { margin: 0 16px 10px; }
+  .group .srow { padding: 10px 14px; }
+  .group .gl { font-size: 12px; color: var(--muted); font-weight: 600; margin: 0 4px 6px; letter-spacing: .02em; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+  .srow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+  .srow:last-child { border-bottom: 0; }
+  .srow .lbl { flex: 1; } .srow .lbl span { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .srow .val { color: var(--muted); font-size: 13.5px; display: flex; align-items: center; gap: 4px; }
+  .srow .val svg { width: 16px; height: 16px; }
+  .srow.danger { color: #E5484D; }
+  .seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 3px; gap: 2px; }
+  .seg span { padding: 5px 11px; border-radius: 999px; font-size: 12.5px; color: var(--muted); font-weight: 500; }
+  .seg span.on { background: var(--bg); color: var(--fg); font-weight: 600; }
+  .toggle { width: 42px; height: 25px; border-radius: 999px; background: var(--surface-2); position: relative; border: 1px solid var(--line); }
+  .toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 19px; height: 19px; border-radius: 50%; background: var(--muted); }
+  .toggle.on { background: var(--fg); border-color: var(--fg); }
+  .toggle.on::after { left: 19px; background: var(--bg); }
+  .dot-ok { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3FB950; margin-right: 2px; }
+
   /* Di variasi netral, badge GRATIS tetap dibedakan dengan isi solid agar mudah ditemukan. */
   .neutral .badge:not(.alt) { background: var(--fg); color: var(--bg); }
   [data-theme^="f"] .badge:not(.alt) { background: var(--accent); color: var(--on-accent); }
@@ -246,6 +286,9 @@ const I = {
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
   spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
 };
 
@@ -266,7 +309,7 @@ const DESC = {
   b: "Gelap, garis tipis, label monospace, aksen cyan. Penghormatan halus untuk JARVIS tanpa jadi HUD penuh.",
   c: "Gelap hangat dengan aksen koral. Font Plus Jakarta Sans (buatan Indonesia), sudut bulat, terasa personal.",
   d: "Putih bersih, hitam sebagai aksen, tanpa warna lain. Terinspirasi ChatGPT. Plus Jakarta Sans.",
-  e: "Hitam pekat, kontras tinggi, aksen putih, sudut lebih bulat. Terinspirasi Grok. Plus Jakarta Sans.",
+  e: "Hitam lembut (#141414), aksen putih, sudut lebih bulat. Terinspirasi Grok. Plus Jakarta Sans.",
   f: "Krem lembut, aksen terakota hanya di tanda Mei dan tombol kirim. Terinspirasi Claude. Plus Jakarta Sans.",
 };
 const NEUTRAL = ["d", "e", "f"];
@@ -380,7 +423,76 @@ function quota(t) {
     </div></main>${composer()}`);
 }
 
+function sidebar(t) {
+  const c = (title, on) => `<div class="conv ${on ? "on" : ""}">${title}</div>`;
+  return frame(t, `${header(t)}<main></main>${composer()}
+    <div class="scrim"></div>
+    <div class="drawer">
+      <div class="brand">${MARK[t]("")} Mei <div class="iconbtn">${I.close}</div></div>
+      <div class="newchat">${I.edit} Chat baru</div>
+      <div class="search">${I.search} Cari chat</div>
+      <div class="sec">Disematkan</div>
+      ${c("Rencana arsitektur Mei", false)}
+      <div class="sec">Hari ini</div>
+      ${c("React vs Vue untuk Capacitor", true)}
+      ${c("Ringkasan bab 3 Sejarah Islam", false)}
+      <div class="sec">Kemarin</div>
+      ${c("Resep rendang tanpa santan", false)}
+      ${c("Rumus kemiringan Borobudur", false)}
+      <div class="sec">7 hari terakhir</div>
+      ${c("Liburan 3 hari di Yogyakarta", false)}
+      ${c("Cara kerja Android Keystore", false)}
+      ${c("Parser SSE di TypeScript", false)}
+      <div class="me"><div class="avatar">B</div><div class="who">Bos<span>Kenari · kuota 4/5</span></div>${I.gear}</div>
+    </div>`);
+}
+
+function settings(t) {
+  const row = (lbl, val, sub = "") => `<div class="srow"><div class="lbl">${lbl}${sub ? `<span>${sub}</span>` : ""}</div>${val}</div>`;
+  const go = (v) => `<div class="val">${v}${I.right}</div>`;
+  return frame(t, `<div class="stitle"><div class="iconbtn">${I.back}</div>Pengaturan</div>
+    <main style="padding:0;overflow:hidden">
+      <div class="group"><div class="gl">MEI DAN KAMU</div><div class="card">
+        ${row("Sapaan", go("Bos"), "Cara Mei memanggilmu")}
+        ${row("Persona", `<div class="seg"><span class="on">Mei</span><span>Netral</span></div>`, "Default untuk chat baru")}
+      </div></div>
+      <div class="group"><div class="gl">AI</div><div class="card">
+        ${row("Provider", go('<i class="dot-ok"></i> Kenari'), "1 terhubung")}
+        ${row("Model default", go("GLM 4.7 Flash"))}
+      </div></div>
+      <div class="group"><div class="gl">TAMPILAN</div><div class="card">
+        ${row("Tema", `<div class="seg"><span class="${THEME.endsWith("inv") ? "on" : ""}">Terang</span><span class="${THEME.endsWith("inv") ? "" : "on"}">Gelap</span><span>Sistem</span></div>`)}
+      </div></div>
+      <div class="group"><div class="gl">CHAT</div><div class="card">
+        ${row("Layar tetap menyala", '<div class="toggle on"></div>', "Selama Mei menjawab")}
+        ${row("Judul otomatis", '<div class="toggle"></div>', "Memakai 1 request kuota")}
+      </div></div>
+      <div class="group"><div class="gl">DATA</div><div class="card">
+        ${row("Export dan import", go(""), "Terakhir export 3 hari lalu")}
+        ${row('<span style="color:#E5484D">Hapus semua data</span>', "")}
+      </div></div>
+      <div class="group"><div class="gl">TENTANG</div><div class="card">
+        ${row("Versi 1.0.0", '<div class="val">Cek update</div>')}
+      </div></div>
+    </main>`);
+}
+
 const t = (location.hash.slice(1) || "a");
+if (t === "e-lanjut") {
+  const cols = [];
+  for (const [theme, mode] of [["e", "gelap"], ["e-inv", "terang"]]) {
+    THEME = theme;
+    cols.push(`<div class="col"><div class="caption">Sidebar · ${mode}</div>${sidebar("e")}</div>`);
+    cols.push(`<div class="col"><div class="caption">Pengaturan · ${mode}</div>${settings("e")}</div>`);
+  }
+  document.getElementById("app").innerHTML = `
+    <div class="title">Arah E · layar lanjutan<small>Sidebar dan pengaturan, mode gelap dan terang.</small></div>
+    <div class="board">${cols.join("")}</div>`;
+} else {
+  renderBoard();
+}
+
+function renderBoard() {
 const screens = [
   ["Layar utama", home],
   ["Chat · sedang streaming", chat],
@@ -399,6 +511,7 @@ if (NEUTRAL.includes(t)) {
 document.getElementById("app").innerHTML = `
   <div class="title">Arah ${NAMES[t]}<small>${DESC[t]}</small></div>
   <div class="board">${screens.join("")}</div>`;
+}
 </script>
 </body>
 </html>
