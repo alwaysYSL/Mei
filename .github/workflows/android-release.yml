@@ -1,0 +1,95 @@
+name: Mei Release APK
+
+# Membangun APK rilis "Mei" (com.alwaysysl.mei) saat tag v* di-push, misalnya v1.0.0.
+#
+# Butuh GitHub Secrets berikut (Settings → Secrets and variables → Actions):
+#   MEI_KEYSTORE_BASE64   keystore rilis dalam base64
+#   MEI_KEYSTORE_PASSWORD password keystore
+#   MEI_KEY_ALIAS         alias kunci
+#   MEI_KEY_PASSWORD      password kunci
+#
+# PENTING: jika keystore rilis hilang, versi baru tidak bisa dipasang sebagai update.
+# Simpan salinannya di luar GitHub (docs/BLUEPRINT.md 11.D).
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      MEI_CHANNEL: release
+    steps:
+      - name: Periksa secrets signing
+        env:
+          KS: ${{ secrets.MEI_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.MEI_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.MEI_KEY_ALIAS }}
+          KP: ${{ secrets.MEI_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$KS" ] && missing="$missing MEI_KEYSTORE_BASE64"
+          [ -z "$KSP" ] && missing="$missing MEI_KEYSTORE_PASSWORD"
+          [ -z "$KA" ] && missing="$missing MEI_KEY_ALIAS"
+          [ -z "$KP" ] && missing="$missing MEI_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Secrets signing belum diatur:$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: npm ci
+
+      - name: Build web
+        run: |
+          npx oxlint src
+          npm run build
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Build APK rilis
+        working-directory: android
+        env:
+          MEI_KEYSTORE_PASSWORD: ${{ secrets.MEI_KEYSTORE_PASSWORD }}
+          MEI_KEY_ALIAS: ${{ secrets.MEI_KEY_ALIAS }}
+          MEI_KEY_PASSWORD: ${{ secrets.MEI_KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.MEI_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export MEI_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            export MEI_VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            export MEI_VERSION_NAME="$(node -p "require('../package.json').version")"
+          fi
+          ./gradlew assembleRelease --no-daemon
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Terbitkan rilis
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="mei-${GITHUB_REF_NAME}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          gh release create "$GITHUB_REF_NAME" "$APK" --title "Mei ${GITHUB_REF_NAME}" --generate-notes

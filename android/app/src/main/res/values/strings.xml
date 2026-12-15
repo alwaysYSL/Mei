@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- app_name dan title_activity_main diatur di app/build.gradle (resValue): "Mei" atau "Mei Dev". -->
+    <string name="package_name">com.alwaysysl.mei</string>
+    <string name="custom_url_scheme">com.alwaysysl.mei</string>
+</resources>

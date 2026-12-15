@@ -1,0 +1,86 @@
+name: Mei Dev APK
+
+# Setiap push yang mengubah kode aplikasi membangun "Mei Dev" (com.alwaysysl.mei.dev),
+# ditandatangani kunci dev yang ada di repo, lalu diunggah ke rilis pra-terbit "dev".
+# Mei Dev terpisah dari Mei rilis: bisa dipasang berdampingan, dengan data sendiri.
+
+on:
+  push:
+    paths-ignore:
+      - "docs/**"
+      - "spikes/**"
+      - "**.md"
+      - ".github/workflows/phase0-apk.yml"
+      - ".github/workflows/android-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-dev
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      MEI_CHANNEL: dev
+      MEI_WEBVIEW_DEBUG: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: npm ci
+
+      - name: Lint dan build web
+        run: |
+          npx oxlint src
+          npm run build
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Build APK (Mei Dev)
+        working-directory: android
+        run: |
+          export MEI_VERSION_NAME="$(node -p "require('../package.json').version")"
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Siapkan APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/mei-dev-build-${VERSION_CODE}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mei-dev-build-${{ github.run_number }}
+          path: out/*.apk
+
+      - name: Terbitkan ke rilis "dev"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="out/mei-dev-build-${VERSION_CODE}.apk"
+          NOTES="Mei Dev, build ${VERSION_CODE} dari commit ${GITHUB_SHA::7}. Build pengembangan, bukan rilis. Bisa dipasang sebagai update di atas build dev sebelumnya."
+          if ! gh release view dev >/dev/null 2>&1; then
+            gh release create dev --prerelease --target "$GITHUB_SHA" --title "Mei Dev (build pengembangan)" --notes "$NOTES"
+          else
+            gh release edit dev --notes "$NOTES"
+          fi
+          for a in $(gh release view dev --json assets --jq '.assets[].name'); do
+            gh release delete-asset dev "$a" --yes
+          done
+          gh release upload dev "$APK"
