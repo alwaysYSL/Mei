@@ -986,14 +986,20 @@ Keystore rilis dibuat pada 15 Desember 2026 dan diberikan ke pengguna untuk disi
 
 ### Phase 3 — AI Engine
 
-- [ ] Provider manager dengan preset Kenari dan custom.
-- [ ] Penyimpanan API key di secure storage dan uji koneksi tiga langkah.
-- [ ] Sinkronisasi model dan metadata mapper.
-- [ ] Model selector.
-- [ ] API client, SSE parser, request builder, normalisasi URL.
-- [ ] Stop, timeout, pemetaan error.
-- [ ] Context builder dan persona Mei.
-- [ ] Unit test untuk parser, URL, context builder.
+**Status: selesai di kode, menunggu uji di HP** (15 Desember 2026).
+
+- [x] Provider manager dengan preset Kenari dan custom (tambah, ubah, nonaktifkan, hapus).
+- [x] Penyimpanan API key di secure storage dan uji koneksi tiga langkah (termasuk deteksi CORS lewat `CapacitorHttp`).
+- [x] Sinkronisasi model dan metadata mapper (Kenari dan generik/OpenRouter). Model default pertama otomatis dipilih dari model gratis.
+- [x] Model selector (Gratis per provider, Favorit, Semua model, sisa kuota, peringatan sunset) dan layar Model (cari, filter, favorit, sembunyikan, model default).
+- [x] API client, SSE parser, request builder, normalisasi URL.
+- [x] Stop, timeout (60 detik byte pertama, 90 detik stream diam), pemetaan error dengan teks dan tombol dari DESIGN.md.
+- [x] Rate limit: antrean dengan hitung mundur dan kirim ulang otomatis sekali, tombol "Pakai {model gratis lain}".
+- [x] Fallback parameter: parameter yang ditolak (400) dihapus, request diulang sekali, dan diingat per model.
+- [x] Context builder dan persona Mei. Pengaturan per chat: persona, reasoning, temperature, maks token, instruksi khusus.
+- [x] Unit test (Vitest, 44 test): SSE parser, URL, error, request builder, client streaming, context builder, mapper, jalur branching. Dijalankan di CI sebelum build APK.
+
+Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit prompt, navigasi cabang, Continue, dan judul otomatis lewat model (Phase 5); tambah model manual dan override kemampuan di layar Model (menyusul).
 
 ### Phase 4 — Response Engine
 

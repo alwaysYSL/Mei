@@ -52,11 +52,14 @@ export function activePath(messages: Message[], leafId: string | null): Message[
   return path.reverse();
 }
 
-/** Pesan berstatus "streaming" saat aplikasi dibuka berarti stream sebelumnya terputus. */
+/**
+ * Pesan berstatus "streaming" atau "queued" saat aplikasi dibuka berarti stream atau antrean
+ * sebelumnya terputus (aplikasi ditutup). Ditandai "interrupted" agar bisa diulang.
+ */
 export async function markStaleStreamsInterrupted() {
   await db.messages
-    .filter((m) => m.status === "streaming")
-    .modify({ status: "interrupted", updatedAt: Date.now() });
+    .filter((m) => m.status === "streaming" || m.status === "queued")
+    .modify({ status: "interrupted", error: { code: "interrupted", message: "" }, updatedAt: Date.now() });
 }
 
 // ---- Data contoh untuk Mei Dev (alat pengembang di pengaturan) ----

@@ -96,7 +96,8 @@ export interface Conversation {
   updatedAt: number;
 }
 
-export type MessageStatus = "complete" | "streaming" | "stopped" | "interrupted" | "error";
+/** "queued": menunggu kuota rate limit sebelum dikirim (blueprint 8.G). */
+export type MessageStatus = "complete" | "streaming" | "queued" | "stopped" | "interrupted" | "error";
 
 export interface TokenUsage {
   promptTokens?: number;
@@ -107,6 +108,9 @@ export interface TokenUsage {
 export interface MessageError {
   code: string;
   message: string;
+  status?: number;
+  /** Epoch ms: kapan pesan yang diantrekan dikirim ulang. */
+  retryAt?: number;
 }
 
 export interface Message {
@@ -123,6 +127,10 @@ export interface Message {
   providerId: string | null;
   modelId: string | null;
   usage: TokenUsage | null;
+  /** Lama model berpikir sebelum teks jawaban pertama, dalam ms. */
+  reasoningMs?: number | null;
+  /** True jika sebagian pesan lama tidak dikirim agar muat di konteks model. */
+  contextTrimmed?: boolean;
   createdAt: number;
   updatedAt: number;
 }

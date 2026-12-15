@@ -4,6 +4,7 @@ import { Sidebar } from "../components/layout/Sidebar";
 import { Toast } from "../components/ui/Toast";
 import { useSettings } from "../core/db/repositories/settings";
 import { installBackButton } from "../core/platform/back-button";
+import { ChatSettingsSheet } from "../features/chat/ChatSettingsSheet";
 import { ModelSheet } from "../features/models/ModelSheet";
 import { COPY } from "../features/persona/microcopy";
 import { useUi } from "../stores/ui";
@@ -38,6 +39,7 @@ export function AppShell() {
       <Outlet />
       <Sidebar />
       <ModelSheet />
+      <ChatSettingsSheet />
       <Toast />
     </div>
   );

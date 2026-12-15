@@ -60,9 +60,10 @@ jobs:
 
       - run: npm ci
 
-      - name: Build web
+      - name: Lint, test, dan build web
         run: |
           npx oxlint src
+          npm test
           npm run build
 
       - name: Sync Capacitor
