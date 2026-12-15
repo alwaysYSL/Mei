@@ -837,7 +837,7 @@ form-action 'none';
 
 APK rilis ditandatangani dengan keystore milik pengguna. **Jika keystore ini hilang, APK baru tidak bisa diinstal sebagai update.** Aplikasi lama harus di-uninstall, dan semua data ikut terhapus kecuali sudah di-export.
 
-- Keystore dibuat sekali di Phase 6, sebelum rilis v1.0. Sampai saat itu, build dipasang sebagai Mei Dev dengan kunci dev terpisah (lihat Phase 2).
+- Keystore dibuat sekali (15 Desember 2026): RSA 4096, alias `mei-release`, berlaku sampai 2056. Sidik jarinya dicatat di Phase 2. Sampai v1.0, build harian dipasang sebagai Mei Dev dengan kunci dev terpisah.
 - Disimpan sebagai GitHub Secrets (base64 keystore, password, alias) untuk workflow rilis.
 - Salinan cadangan disimpan pengguna di password manager atau penyimpanan aman lain. Tidak pernah di-commit ke repo.
 
@@ -976,7 +976,13 @@ Tujuan: memastikan asumsi teknis benar sebelum membangun UI. **Status: selesai**
 - [x] CSP meta di `index.html`.
 - [x] Workflow APK: `android-dev.yml` (Mei Dev, setiap push) dan `android-release.yml` (tag `v*`, butuh secrets signing).
 
-**Mei Dev dan kunci rilis.** API GitHub Secrets tidak bisa diakses dari lingkungan pengembangan, jadi keystore rilis belum dibuat. Sampai v1.0, build dipasang sebagai **Mei Dev** (`com.alwaysysl.mei.dev`), ditandatangani kunci dev yang ada di repo (`android/keystore/mei-dev.jks`), sehingga setiap build bisa dipasang sebagai update. Mei Dev dan Mei rilis adalah dua aplikasi terpisah dengan data masing-masing. Saat v1.0 (Phase 6), keystore rilis dibuat bersama pengguna, disimpan sebagai GitHub Secrets dan di password manager pengguna, lalu data dipindahkan dari Mei Dev lewat export/import.
+**Mei Dev dan kunci rilis.** API GitHub Secrets tidak bisa diakses dari lingkungan pengembangan, jadi keystore rilis belum dibuat. Sampai v1.0, build dipasang sebagai **Mei Dev** (`com.alwaysysl.mei.dev`), ditandatangani kunci dev yang ada di repo (`android/keystore/mei-dev.jks`), sehingga setiap build bisa dipasang sebagai update. Mei Dev dan Mei rilis adalah dua aplikasi terpisah dengan data masing-masing. Saat v1.0 (Phase 6), data dipindahkan dari Mei Dev ke Mei rilis lewat export/import.
+
+Keystore rilis dibuat pada 15 Desember 2026 dan diberikan ke pengguna untuk disimpan sebagai GitHub Secrets dan di password manager. Keystore tidak pernah masuk repo. Sidik jari SHA-256 sertifikatnya (bukan rahasia):
+
+```text
+44:0A:C2:92:ED:B0:B3:25:BE:66:AB:44:1E:E3:40:72:F9:C2:FD:48:57:56:20:50:90:91:7B:1D:5C:D5:0C:D6
+```
 
 ### Phase 3 — AI Engine
 
