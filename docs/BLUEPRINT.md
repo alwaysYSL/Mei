@@ -837,7 +837,7 @@ form-action 'none';
 
 APK rilis ditandatangani dengan keystore milik pengguna. **Jika keystore ini hilang, APK baru tidak bisa diinstal sebagai update.** Aplikasi lama harus di-uninstall, dan semua data ikut terhapus kecuali sudah di-export.
 
-- Keystore dibuat sekali di Phase 0.
+- Keystore dibuat sekali di Phase 6, sebelum rilis v1.0. Sampai saat itu, build dipasang sebagai Mei Dev dengan kunci dev terpisah (lihat Phase 2).
 - Disimpan sebagai GitHub Secrets (base64 keystore, password, alias) untuk workflow rilis.
 - Salinan cadangan disimpan pengguna di password manager atau penyimpanan aman lain. Tidak pernah di-commit ke repo.
 
@@ -964,15 +964,19 @@ Tujuan: memastikan asumsi teknis benar sebelum membangun UI. **Status: selesai**
 
 ### Phase 2 — Fondasi
 
-- [ ] Setup Vite + React + TypeScript + Tailwind v4.
-- [ ] Setup Capacitor 9 dan proyek `android/` (application ID, `allowBackup=false`, ikon, splash).
-- [ ] Lapisan `core/platform/` dengan fallback browser.
-- [ ] Tombol back, status bar, keyboard.
-- [ ] Tema terang, gelap, dan sistem.
-- [ ] Layout mobile: header, sidebar, composer.
-- [ ] Schema Dexie, tipe data, repositories.
-- [ ] CSP meta di `index.html`.
-- [ ] Workflow APK debug dan rilis.
+**Status: selesai di kode, menunggu uji di HP** (15 Desember 2026). APK: rilis pra-terbit `dev` di GitHub.
+
+- [x] Setup Vite + React + TypeScript + Tailwind v4.
+- [x] Setup Capacitor 9 dan proyek `android/` (application ID, `allowBackup=false`, ikon adaptif, splash terang dan gelap).
+- [x] Lapisan `core/platform/` dengan fallback browser (secrets, tombol back, system bars).
+- [x] Tombol back, system bars (`SystemBars` bawaan Capacitor 9), keyboard (`resize: native`).
+- [x] Tema terang, gelap, dan sistem, plus ukuran teks.
+- [x] Layout mobile: header, sidebar (cari, sematkan, ganti nama, hapus), composer, pengaturan.
+- [x] Schema Dexie, tipe data, repositories (settings, conversations).
+- [x] CSP meta di `index.html`.
+- [x] Workflow APK: `android-dev.yml` (Mei Dev, setiap push) dan `android-release.yml` (tag `v*`, butuh secrets signing).
+
+**Mei Dev dan kunci rilis.** API GitHub Secrets tidak bisa diakses dari lingkungan pengembangan, jadi keystore rilis belum dibuat. Sampai v1.0, build dipasang sebagai **Mei Dev** (`com.alwaysysl.mei.dev`), ditandatangani kunci dev yang ada di repo (`android/keystore/mei-dev.jks`), sehingga setiap build bisa dipasang sebagai update. Mei Dev dan Mei rilis adalah dua aplikasi terpisah dengan data masing-masing. Saat v1.0 (Phase 6), keystore rilis dibuat bersama pengguna, disimpan sebagai GitHub Secrets dan di password manager pengguna, lalu data dipindahkan dari Mei Dev lewat export/import.
 
 ### Phase 3 — AI Engine
 

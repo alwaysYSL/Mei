@@ -2,6 +2,48 @@
 
 Asisten AI pribadi berbentuk aplikasi Android (APK, dibangun dengan Capacitor). Mei terhubung ke berbagai model lewat gateway yang kompatibel dengan OpenAI API, seperti [Kenari](https://kenari.id), dan menyimpan semua data di perangkat.
 
-Status: tahap perancangan.
+Status: Phase 2 (fondasi) selesai. Lihat roadmap di [docs/BLUEPRINT.md](docs/BLUEPRINT.md#13-roadmap).
 
-Rancangan lengkap ada di [docs/BLUEPRINT.md](docs/BLUEPRINT.md).
+## Dokumen
+
+- [docs/BLUEPRINT.md](docs/BLUEPRINT.md): rancangan lengkap
+- [docs/DESIGN.md](docs/DESIGN.md): sistem desain (token, tipografi, komponen, microcopy)
+- [docs/mockups](docs/mockups/README.md): mockup arah visual
+- [docs/phase-0-findings.md](docs/phase-0-findings.md): hasil uji teknis
+
+## Unduh
+
+- **Mei Dev** (build pengembangan, diperbarui setiap push): [rilis `dev`](https://github.com/alwaysYSL/Mei/releases/tag/dev). Application ID `com.alwaysysl.mei.dev`. Build berikutnya bisa dipasang sebagai update tanpa uninstall.
+
+## Development
+
+Butuh Node 24.
+
+```bash
+npm install
+npm run dev        # jalankan di browser
+npm run build      # typecheck + build web ke dist/
+npx oxlint src     # lint
+```
+
+Di browser, plugin native tidak tersedia. API key hanya disimpan di memori dan tombol back Android tidak aktif. Itu normal.
+
+APK dibangun di GitHub Actions, jadi Android Studio tidak wajib. Untuk build lokal: `npm run build && npx cap sync android && cd android && ./gradlew assembleDebug` (butuh JDK 21 dan Android SDK).
+
+## Struktur
+
+```text
+src/
+  app/            router, kerangka aplikasi, tema
+  components/     komponen UI umum dan layout (header, sidebar)
+  core/
+    db/           schema Dexie, tipe data, repositories
+    platform/     pembungkus plugin Capacitor dengan fallback browser
+    utils/
+  features/       chat, models, persona, settings
+  stores/         state UI (Zustand)
+  styles/         token desain dan CSS global
+android/          proyek Android (Capacitor)
+resources/        sumber ikon dan splash (@capacitor/assets)
+spikes/phase0/    aplikasi uji Phase 0, dihapus setelah kodenya dipindahkan
+```
