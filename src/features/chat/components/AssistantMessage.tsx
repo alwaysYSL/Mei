@@ -1,19 +1,20 @@
-import { ChevronDown, Clock, Sparkles, TriangleAlert } from "lucide-react";
+import { ChevronDown, Clock, Copy, Info, Share2, Sparkles, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { Button } from "../../../components/ui/controls";
+import { Button, IconButton } from "../../../components/ui/controls";
 import { MeiMark } from "../../../components/ui/MeiMark";
 import { db } from "../../../core/db/db";
 import type { Conversation, Message, Model, Provider } from "../../../core/db/types";
+import { copyText, haptic, shareText } from "../../../core/platform/native";
 import { currentQuota, useLive, type LiveMessage } from "../../../stores/live";
 import { useUi } from "../../../stores/ui";
 import { alternativeFree } from "../../models/model-utils";
 import { COPY } from "../../persona/microcopy";
+import { MarkdownRenderer } from "../../response/MarkdownRenderer";
 import { retryMessage, stopConversation } from "../chat.service";
 import { ACTION_LABEL, errorCopy, type ErrorAction } from "../error-copy";
 
-// Pesan Mei (docs/DESIGN.md 5). Renderer Markdown dipasang di Phase 4;
-// untuk sementara isi tampil sebagai teks biasa.
+// Pesan Mei (docs/DESIGN.md 5): blok "Berpikir", jawaban Markdown, aksi, dan pemberitahuan.
 
 interface Props {
   message: Message;
@@ -64,25 +65,26 @@ export function AssistantMessage({ message: m, conversation, models, providers, 
             onClick={() => reasoning && setOpen(!open)}
             className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface px-2.5 py-1.5 text-[12.5px] text-muted"
           >
-            <Sparkles size={13} />
+            <Sparkles size={13} className={thinking ? "animate-pulse" : ""} />
             {thinking ? `Berpikir${secs ? ` · ${secs} dtk` : "…"}` : `Berpikir${secs ? ` · ${secs} dtk` : ""}`}
-            {reasoning && <ChevronDown size={14} className={open ? "rotate-180" : ""} />}
+            {reasoning && <ChevronDown size={14} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />}
           </button>
-          {open && reasoning && (
-            <p className="mt-2 border-l-2 border-line pl-3 text-[13.5px] leading-[1.55] whitespace-pre-wrap text-muted">{reasoning}</p>
+          {reasoning && (
+            <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+              <div className="overflow-hidden">
+                <p className="mt-2 border-l-2 border-line pl-3 text-[13.5px] leading-[1.55] whitespace-pre-wrap text-muted">{reasoning}</p>
+              </div>
+            </div>
           )}
         </div>
       )}
 
-      {text && (
-        <p className="whitespace-pre-wrap">
-          {text}
-          {streaming && <span className="ml-0.5 inline-block h-4 w-2 translate-y-[3px] rounded-[2px] bg-fg" aria-hidden="true" />}
-        </p>
-      )}
-      {streaming && !text && !reasoning && <span className="inline-block h-4 w-2 rounded-[2px] bg-fg" aria-hidden="true" />}
+      {text && <MarkdownRenderer text={text} streaming={streaming} />}
+      {streaming && !text && !reasoning && <span className="inline-block h-4 w-2 animate-pulse rounded-[2px] bg-fg" aria-hidden="true" />}
 
       {m.status === "stopped" && <p className="mt-1 text-[12.5px] text-muted">{COPY.stopped}</p>}
+
+      {!streaming && !queued && text && <Actions message={m} />}
 
       {(queued || m.status === "error" || m.status === "interrupted") && m.error && (
         <Notice
@@ -181,6 +183,36 @@ function Notice({
           </Button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Aksi di bawah jawaban: salin, bagikan, info (docs/DESIGN.md 5). */
+function Actions({ message: m }: { message: Message }) {
+  const showToast = useUi((s) => s.showToast);
+  const setInfo = useUi((s) => s.setInfoMessage);
+  return (
+    <div className="anim-fade -ml-2 mt-1 flex items-center text-muted">
+      <IconButton
+        label="Salin"
+        className="size-9 text-muted"
+        onClick={() => {
+          haptic.tap();
+          void copyText(m.content).then((ok) => showToast(ok ? "Tersalin" : "Gagal menyalin"));
+        }}
+      >
+        <Copy size={17} />
+      </IconButton>
+      <IconButton
+        label="Bagikan"
+        className="size-9 text-muted"
+        onClick={() => void shareText(m.content).then((r) => r === "copied" && showToast("Tersalin untuk dibagikan"))}
+      >
+        <Share2 size={17} />
+      </IconButton>
+      <IconButton label="Info" className="size-9 text-muted" onClick={() => setInfo(m.id)}>
+        <Info size={17} />
+      </IconButton>
     </div>
   );
 }

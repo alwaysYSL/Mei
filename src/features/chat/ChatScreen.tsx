@@ -1,5 +1,7 @@
 import { ArrowDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { copyText, haptic } from "../../core/platform/native";
+import { useUi } from "../../stores/ui";
 import { Navigate, useParams } from "react-router";
 import { Header } from "../../components/layout/Header";
 import { activePath, useConversation, useMessages } from "../../core/db/repositories/conversations";
@@ -20,6 +22,8 @@ export function ChatScreen() {
   const providers = useProviders() ?? [];
   const settings = useSettings();
   const [text, setText] = useState("");
+  // Hanya pesan yang dibuat setelah layar dibuka yang dianimasikan masuk.
+  const [openedAt] = useState(() => Date.now());
   const scroller = useRef<HTMLElement>(null);
   const [pinned, setPinned] = useState(true);
   const activeId = useLive((s) => (id ? s.active[id] : undefined));
@@ -56,11 +60,11 @@ export function ChatScreen() {
           {conversation &&
             path.map((m) =>
               m.role === "user" ? (
-                <div key={m.id} className="max-w-[82%] self-end rounded-[24px_24px_6px_24px] bg-user px-[15px] py-[11px] text-[15px] leading-[1.45] whitespace-pre-wrap">
-                  {m.content}
-                </div>
+                <UserBubble key={m.id} text={m.content} fresh={m.createdAt > openedAt} />
               ) : (
-                <AssistantMessage key={m.id} message={m} conversation={conversation} models={models} providers={providers} address={settings?.address ?? ""} />
+                <div key={m.id} className={m.createdAt > openedAt ? "anim-msg" : undefined}>
+                  <AssistantMessage message={m} conversation={conversation} models={models} providers={providers} address={settings?.address ?? ""} />
+                </div>
               ),
             )}
         </div>
@@ -71,13 +75,40 @@ export function ChatScreen() {
             type="button"
             aria-label="Ke bawah"
             onClick={() => setPinned(true)}
-            className="pointer-events-auto absolute -top-12 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-line bg-surface shadow"
+            className="ripple anim-pop pointer-events-auto absolute -top-12 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-line bg-surface shadow"
           >
             <ArrowDown size={18} />
           </button>
         </div>
       )}
       <Composer conversationId={id ?? null} text={text} setText={setText} />
+    </div>
+  );
+}
+
+/** Gelembung pesan pengguna. Tekan lama untuk menyalin. */
+function UserBubble({ text, fresh }: { text: string; fresh: boolean }) {
+  const showToast = useUi((s) => s.showToast);
+  const timer = useRef<number | null>(null);
+  const cancel = () => {
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  return (
+    <div
+      onPointerDown={() => {
+        timer.current = window.setTimeout(() => {
+          haptic.press();
+          void copyText(text).then((ok) => showToast(ok ? "Pesan disalin" : "Gagal menyalin"));
+        }, 500);
+      }}
+      onPointerUp={cancel}
+      onPointerLeave={cancel}
+      onPointerCancel={cancel}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`max-w-[82%] self-end rounded-[24px_24px_6px_24px] bg-user px-[15px] py-[11px] text-[15px] leading-[1.45] whitespace-pre-wrap transition-transform duration-150 select-none active:scale-[0.98] ${fresh ? "anim-msg" : ""}`}
+    >
+      {text}
     </div>
   );
 }

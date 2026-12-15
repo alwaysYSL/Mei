@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
 import "./styles/globals.css";
+import "./styles/markdown.css";
 import { router } from "./app/router";
 import { markStaleStreamsInterrupted } from "./core/db/repositories/conversations";
 

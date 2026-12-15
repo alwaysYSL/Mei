@@ -1003,10 +1003,16 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ### Phase 4 — Response Engine
 
-- [ ] Renderer dengan semua komponen di 9.B.
-- [ ] Pra-pemrosesan delimiter math.
-- [ ] Blok reasoning.
-- [ ] Aksi jawaban: copy, share, info.
+**Status: selesai di kode, menunggu uji di HP** (16 Desember 2026).
+
+- [x] Renderer Streamdown (`streamdown/core`) dengan semua komponen di 9.B: heading (H1 dirender setara H2), list, checklist, blockquote, divider, tabel yang bisa digeser dengan tombol salin dan layar penuh, code block dengan header dan tombol salin, inline code, math KaTeX, link yang dibuka di Custom Tabs (domain ditampilkan jika teks berbeda), kartu gambar dengan fallback dan tampilan penuh.
+- [x] Syntax highlighting: plugin Shiki sendiri dengan 21 bahasa yang dimuat per bahasa saat dipakai, tema `github-light-default`/`github-dark-default`, dimuat di latar belakang 1,5 detik setelah aplikasi terbuka. Isi web 4,3 MB (Phase 0: 13 MB dengan semua bahasa).
+- [x] Pra-pemrosesan delimiter math dan escape `$` mata uang. Baris baru tunggal dari model dipertahankan (`remark-breaks`).
+- [x] Keamanan: HTML mentah tampil sebagai teks, link selain http/https/mailto ditolak, gambar hanya https tanpa referrer.
+- [x] Blok reasoning beranimasi buka/tutup.
+- [x] Aksi jawaban: salin, bagikan (share sheet Android), info (model, provider, waktu, lama berpikir, token, alasan berhenti).
+- [x] **Tambahan:** gerak dan gesture ala Android (docs/DESIGN.md 8): sidebar bisa digeser buka/tutup, sheet bisa ditarik ke bawah, transisi layar, animasi pesan masuk, ripple, getaran (`@capacitor/haptics`), tekan lama untuk menyalin pesan.
+- [x] Klien API juga membaca SSE yang dikirim dengan `content-type` keliru.
 
 ### Phase 5 — Riwayat dan data
 

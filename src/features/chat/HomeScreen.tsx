@@ -32,7 +32,7 @@ export function HomeScreen() {
                 key={s.title}
                 type="button"
                 onClick={() => setText(`${s.title}: ${example}`)}
-                className="rounded-md border border-line bg-surface px-3.5 py-3 text-left text-[13.5px] leading-[1.35] active:bg-surface-2"
+                className="rounded-md border border-line bg-surface px-3.5 py-3 text-left text-[13.5px] leading-[1.35] ripple"
               >
                 <b className="mb-0.5 block font-semibold">{s.title}</b>
                 <span className="text-muted">{example}</span>

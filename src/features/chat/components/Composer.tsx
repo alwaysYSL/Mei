@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { db } from "../../../core/db/db";
 import { useLive } from "../../../stores/live";
 import { useUi } from "../../../stores/ui";
+import { haptic } from "../../../core/platform/native";
 import { COPY } from "../../persona/microcopy";
 import { NoModelError, sendMessage, stopConversation } from "../chat.service";
 
@@ -36,6 +37,7 @@ export function Composer({ conversationId, text, setText }: { conversationId: st
       return;
     }
     setSending(true);
+    haptic.tap();
     try {
       const id = await sendMessage(conversationId, text);
       setText("");
@@ -54,7 +56,7 @@ export function Composer({ conversationId, text, setText }: { conversationId: st
 
   return (
     <div className="pb-safe shrink-0 bg-bg px-3 pt-2">
-      <div className="mb-3.5 flex items-end gap-2.5 rounded-lg border border-line bg-surface py-2.5 pr-2.5 pl-4">
+      <div className="mb-3.5 flex items-end gap-2.5 rounded-lg border border-line bg-surface py-2.5 pr-2.5 pl-4 transition-colors duration-200 focus-within:border-muted">
         <textarea
           ref={ref}
           rows={1}
@@ -68,8 +70,11 @@ export function Composer({ conversationId, text, setText }: { conversationId: st
           <button
             type="button"
             aria-label="Hentikan"
-            onClick={() => void stopConversation(conversationId)}
-            className="grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent"
+            onClick={() => {
+              haptic.tap();
+              void stopConversation(conversationId);
+            }}
+            className="press anim-pop grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent"
           >
             <Square size={14} fill="currentColor" />
           </button>
@@ -79,7 +84,7 @@ export function Composer({ conversationId, text, setText }: { conversationId: st
             aria-label="Kirim"
             onClick={() => void send()}
             disabled={!canSend}
-            className="grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent disabled:opacity-30"
+            className={`press grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent transition-[opacity,transform] duration-200 disabled:opacity-30 ${canSend ? "scale-100" : "scale-90"}`}
           >
             <ArrowUp size={20} strokeWidth={2.2} />
           </button>

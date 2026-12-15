@@ -33,7 +33,7 @@ export function Header() {
         <button
           type="button"
           onClick={() => setModelSheet(true)}
-          className="flex min-w-0 items-center gap-2 rounded-pill px-2 py-1.5 text-[15px] font-semibold active:bg-surface-2"
+          className="flex min-w-0 items-center gap-2 rounded-pill px-2 py-1.5 text-[15px] font-semibold ripple"
         >
           {match && <MeiMark size={14} active={streaming} className="shrink-0 text-fg" />}
           <span className="truncate">{model ? model.name : "Pilih model"}</span>

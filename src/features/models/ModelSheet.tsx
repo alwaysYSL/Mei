@@ -11,6 +11,7 @@ import { currentQuota, useLive } from "../../stores/live";
 import { useUi } from "../../stores/ui";
 import { COPY } from "../persona/microcopy";
 import { isFree } from "./mappers";
+import { haptic } from "../../core/platform/native";
 import { chooseModel, formatSunset, modelTags, sortModels } from "./model-utils";
 
 // Pemilih model (docs/DESIGN.md 5): cari, Gratis per provider, Favorit, lalu semua model per provider.
@@ -60,6 +61,7 @@ export function ModelSheet() {
   }, [visible, providers]);
 
   const pick = async (m: Model) => {
+    haptic.tap();
     await chooseModel(m.id, conversationId);
     close();
   };
@@ -92,7 +94,7 @@ export function ModelSheet() {
                   key={m.id}
                   type="button"
                   onClick={() => void pick(m)}
-                  className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left active:bg-surface-2 ${m.id === selected ? "bg-surface-2" : ""}`}
+                  className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left ripple ${m.id === selected ? "bg-surface-2" : ""}`}
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14.5px] font-medium">{m.name}</span>
@@ -123,7 +125,7 @@ export function ModelSheet() {
               close();
               setChatSettings(true);
             }}
-            className="flex-1 rounded-md border border-line py-3 text-[14.5px] font-medium active:bg-surface-2"
+            className="flex-1 rounded-md border border-line py-3 text-[14.5px] font-medium ripple"
           >
             Pengaturan chat ini
           </button>
@@ -134,7 +136,7 @@ export function ModelSheet() {
             close();
             navigate("/settings/providers");
           }}
-          className="flex-1 rounded-md border border-line py-3 text-[14.5px] font-medium active:bg-surface-2"
+          className="flex-1 rounded-md border border-line py-3 text-[14.5px] font-medium ripple"
         >
           Kelola provider
         </button>

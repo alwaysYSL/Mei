@@ -209,3 +209,53 @@ Contoh di bawah judul diganti acak dari daftar kecil setiap kali layar utama dib
 - Token di atas didefinisikan sebagai CSS custom properties di `src/styles/globals.css`, dengan `:root` untuk mode terang dan `[data-theme="dark"]` untuk mode gelap. Tailwind v4 membacanya lewat `@theme inline`.
 - Token Streamdown (`--background`, `--foreground`, `--muted`, `--border`, dan lainnya) dipetakan ke token Mei, sehingga tabel dan code block bawaan Streamdown otomatis mengikuti tema.
 - Warna status bar dan navigation bar Android mengikuti `--bg` lewat `@capacitor/status-bar`.
+
+---
+
+## 8. Gerak dan gesture
+
+Mengikuti pola Android (Material 3): gerak pendek, berarah, dan bisa disela jari.
+
+### Kurva dan durasi
+
+| Token | Nilai | Dipakai untuk |
+|---|---|---|
+| `--ease-enter` | `cubic-bezier(0.05, 0.7, 0.1, 1)` | Elemen masuk (sheet, sidebar, layar, pesan baru) |
+| `--ease-exit` | `cubic-bezier(0.3, 0, 0.8, 0.15)` | Elemen keluar |
+| `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | Perubahan di tempat (toggle, panah, lipat reasoning) |
+| `--dur-enter` | 320 ms | |
+| `--dur-exit` | 200 ms | |
+
+Jika Android meminta gerakan dikurangi (`prefers-reduced-motion`), semua durasi menjadi 1 ms, ripple dan getaran mati.
+
+### Animasi
+
+| Elemen | Animasi |
+|---|---|
+| Layar pengaturan | Maju masuk dari kanan, kembali masuk dari kiri (28 px + fade). Layar utama ↔ chat tanpa animasi |
+| Pesan baru | Naik 8 px + fade, 260 ms |
+| Sheet | Naik dari bawah, latar menggelap mengikuti posisi |
+| Dialog | Membesar dari 94% + fade |
+| Toast | Naik masuk, turun keluar |
+| Tombol | Ripple dari titik sentuh; tombol utama mengecil ke 92% saat ditekan |
+| Tombol kirim | Mengecil ke 90% saat composer kosong |
+| Blok reasoning | Membuka/menutup dengan tinggi beranimasi, panah berputar |
+| Kursor stream | Kotak berkedip pelan |
+| Tanda Mei | Titik tengah berdenyut selama menjawab |
+
+### Gesture
+
+| Gesture | Tempat | Hasil |
+|---|---|---|
+| Geser ke kanan | Di mana saja di layar utama atau chat | Sidebar terbuka, mengikuti jari. Lepas lewat 35% lebar atau dengan ayunan cepat untuk membuka |
+| Geser ke kiri | Sidebar atau latar gelapnya | Sidebar tertutup |
+| Tarik ke bawah | Sheet (handle, judul, atau isi yang sudah di paling atas) | Sheet tertutup jika lewat 25% tinggi atau ditarik cepat; jika tidak, kembali ke posisi |
+| Tekan lama | Chat di sidebar | Sheet aksi (ganti nama, sematkan, hapus) + getaran |
+| Tekan lama | Pesan pengguna | Pesan disalin + getaran |
+| Tombol back | Di mana saja | Menutup overlay teratas, lalu kembali, lalu (di layar utama) tekan dua kali untuk keluar |
+
+Gesture sidebar tidak aktif jika sentuhan dimulai di elemen yang bisa digeser horizontal (tabel, code block, rumus panjang), di input, atau saat ada sheet/dialog terbuka. Arah dikunci setelah 8 px: gerak vertikal tetap menggulir chat.
+
+### Getaran
+
+Ringan saat kirim, stop, toggle, memilih model, dan sidebar terbuka lewat geser. Sedang saat tekan lama.

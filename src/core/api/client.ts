@@ -141,26 +141,38 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
     resetStall();
 
     const contentType = res.headers.get("content-type") ?? "";
-    if (!contentType.includes("event-stream")) {
-      // Gateway yang mengabaikan stream: true dan mengirim JSON utuh.
-      const json = (await res.json()) as { choices?: { message?: Record<string, unknown>; finish_reason?: string }[]; usage?: unknown };
-      const choice = json.choices?.[0];
-      const msg = choice?.message ?? {};
-      const r = reasoningOf(msg);
-      if (r) yield { type: "reasoning", text: r };
-      if (typeof msg.content === "string" && msg.content) yield { type: "text", text: msg.content };
-      const u = usageOf(json.usage);
-      if (u) yield { type: "usage", usage: u };
-      yield { type: "finish", reason: choice?.finish_reason ?? null };
-      return;
+    let sseBody: ReadableStream<Uint8Array> | null = contentType.includes("event-stream") ? res.body : null;
+    if (!sseBody) {
+      const raw = await res.text();
+      if (/^\s*(data:|event:|:)/.test(raw)) {
+        // SSE dengan content-type yang salah.
+        sseBody = new Response(raw).body;
+      } else {
+        // Gateway yang mengabaikan stream: true dan mengirim JSON utuh.
+        let json: { choices?: { message?: Record<string, unknown>; finish_reason?: string }[]; usage?: unknown };
+        try {
+          json = JSON.parse(raw);
+        } catch {
+          throw new ApiError({ code: "server", message: "Respons gateway tidak bisa dibaca." });
+        }
+        const choice = json.choices?.[0];
+        const msg = choice?.message ?? {};
+        const r = reasoningOf(msg);
+        if (r) yield { type: "reasoning", text: r };
+        if (typeof msg.content === "string" && msg.content) yield { type: "text", text: msg.content };
+        const u = usageOf(json.usage);
+        if (u) yield { type: "usage", usage: u };
+        yield { type: "finish", reason: choice?.finish_reason ?? null };
+        return;
+      }
     }
 
-    if (!res.body) throw new ApiError({ code: "interrupted", message: "Respons tanpa isi." });
+    if (!sseBody) throw new ApiError({ code: "interrupted", message: "Respons tanpa isi." });
 
     let finished = false;
     let sawDone = false;
     try {
-      for await (const data of readSse(res.body)) {
+      for await (const data of readSse(sseBody)) {
         resetStall();
         if (data === "[DONE]") {
           sawDone = true;

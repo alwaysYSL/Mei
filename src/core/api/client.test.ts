@@ -74,6 +74,14 @@ describe("streamChat", () => {
     ]);
   });
 
+  it("SSE dengan content-type salah tetap dibaca sebagai stream", async () => {
+    const res = new Response(chunk({ content: "hai" }) + `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`, {
+      status: 200,
+      headers: { "content-type": "application/octet-stream" },
+    });
+    expect(await run(res)).toEqual([{ type: "text", text: "hai" }, { type: "finish", reason: "stop" }]);
+  });
+
   it("error di tengah stream → ApiError", async () => {
     const res = sseResponse([chunk({ content: "a" }), `data: ${JSON.stringify({ error: { message: "upstream failed" } })}\n\n`]);
     await expect(run(res)).rejects.toBeInstanceOf(ApiError);

@@ -2,7 +2,7 @@
 
 Asisten AI pribadi berbentuk aplikasi Android (APK, dibangun dengan Capacitor). Mei terhubung ke berbagai model lewat gateway yang kompatibel dengan OpenAI API, seperti [Kenari](https://kenari.id), dan menyimpan semua data di perangkat.
 
-Status: Phase 3 (AI engine) di kode: provider, model, dan chat streaming. Lihat roadmap di [docs/BLUEPRINT.md](docs/BLUEPRINT.md#13-roadmap).
+Status: Phase 4 (renderer, gerak, dan gesture) di kode. Lihat roadmap di [docs/BLUEPRINT.md](docs/BLUEPRINT.md#13-roadmap).
 
 ## Dokumen
 
