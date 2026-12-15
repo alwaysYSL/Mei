@@ -1,6 +1,6 @@
 # Mei
 
-Asisten AI pribadi berbentuk PWA untuk Android. Mei terhubung ke berbagai model lewat gateway yang kompatibel dengan OpenAI API, seperti [Kenari](https://kenari.id), dan menyimpan semua data di perangkat.
+Asisten AI pribadi berbentuk aplikasi Android (APK, dibangun dengan Capacitor). Mei terhubung ke berbagai model lewat gateway yang kompatibel dengan OpenAI API, seperti [Kenari](https://kenari.id), dan menyimpan semua data di perangkat.
 
 Status: tahap perancangan.
 

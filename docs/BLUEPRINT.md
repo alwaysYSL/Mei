@@ -1,8 +1,10 @@
 # Mei — Blueprint
 
-Versi 2.0 · 15 Desember 2026
+Versi 2.1 · 15 Desember 2026
 
 Dokumen ini adalah revisi dari blueprint "AI Client" di Notion (v1.0). Perubahan utama dirangkum di [bagian 16](#16-perubahan-dari-blueprint-v10).
+
+v2.1: Mei didistribusikan sebagai APK Android (Capacitor), bukan PWA. Tidak ada hosting.
 
 ---
 
@@ -29,7 +31,7 @@ Dokumen ini adalah revisi dari blueprint "AI Client" di Notion (v1.0). Perubahan
 
 ## 1. Identitas dan konsep
 
-**Mei** adalah asisten AI pribadi berbentuk PWA untuk Android. Mei terhubung ke berbagai model bahasa melalui gateway pihak ketiga yang kompatibel dengan OpenAI API, terutama gateway yang sering menyediakan model gratis seperti [Kenari](https://kenari.id).
+**Mei** adalah asisten AI pribadi berbentuk aplikasi Android (APK). Mei terhubung ke berbagai model bahasa melalui gateway pihak ketiga yang kompatibel dengan OpenAI API, terutama gateway yang sering menyediakan model gratis seperti [Kenari](https://kenari.id).
 
 Mei punya kepribadian sendiri (lihat bagian 2), sehingga terasa seperti satu asisten yang sama walaupun model di belakangnya berganti-ganti.
 
@@ -45,8 +47,9 @@ Mei punya kepribadian sendiri (lihat bagian 2), sehingga terasa seperti satu asi
 
 | Aspek | Keputusan |
 |---|---|
-| Platform | Android melalui PWA, mobile-first |
-| Framework | React + TypeScript |
+| Platform | Android 8.0 (API 26) ke atas, APK lewat Capacitor 9 |
+| Distribusi | APK dari GitHub Releases, diinstal manual (sideload) |
+| Framework | React + TypeScript, berjalan di WebView Android |
 | Build tool | Vite |
 | Styling | Tailwind CSS v4 |
 | State | Zustand (UI) + Dexie live queries (data) |
@@ -56,12 +59,21 @@ Mei punya kepribadian sendiri (lihat bagian 2), sehingga terasa seperti satu asi
 | Login | Tidak ada |
 | Cloud sync | Tidak ada |
 | Image/video/audio generation | Tidak ada |
-| Deployment | Netlify |
+| Hosting | Tidak ada. Semua file aplikasi dibundel di dalam APK |
+| Penyimpanan API key | Android Keystore lewat plugin secure storage |
+
+### Kenapa Capacitor
+
+- Tidak perlu hosting. Aplikasi bisa dibuka offline sepenuhnya.
+- API key bisa disimpan di Android Keystore, bukan di IndexedDB.
+- Akses fitur native: share sheet, clipboard, tombol back, status bar, menjaga layar menyala, dan simpan file ke penyimpanan (untuk v2).
+- Kode tetap React + Vite, sehingga UI bisa dikembangkan dan dites di browser laptop.
 
 ### Batasan yang diterima sejak awal
 
-- **Gateway harus mengizinkan akses dari browser (CORS).** Tanpa backend, gateway yang memblokir CORS tidak bisa dipakai. Mei tidak akan memakai proxy publik karena API key bisa bocor.
-- **API key tersimpan di perangkat dan bisa dibaca oleh siapa pun yang menguasai browser tersebut.** Lihat bagian 11.
+- **Gateway harus mengizinkan CORS untuk streaming.** Aplikasi berjalan di WebView dengan origin `https://localhost`, jadi `fetch()` tetap tunduk pada aturan CORS. Plugin `CapacitorHttp` bisa melewati CORS, tetapi hanya mengembalikan respons lengkap (`Promise<HttpResponse>`) dan tidak mendukung streaming. Mei memakai `fetch()` biasa untuk chat, dan `CapacitorHttp` hanya sebagai cadangan untuk request non-streaming (misalnya `GET /models`) ke gateway yang memblokir CORS. Mei tidak memakai proxy publik karena API key bisa bocor.
+- **Update harus lewat APK baru.** Tidak ada update otomatis seperti di web. Mei mengecek rilis terbaru di GitHub dan memberi tahu jika ada versi baru (lihat 4.H).
+- **Uninstall menghapus semua data.** Riwayat hanya bisa dipulihkan dari file export.
 - **Offline hanya berlaku untuk membuka aplikasi dan membaca riwayat.** Mengirim pesan tetap butuh internet.
 
 ### Hasil verifikasi awal (15 Desember 2026)
@@ -70,8 +82,10 @@ Mei punya kepribadian sendiri (lihat bagian 2), sehingga terasa seperti satu asi
 |---|---|
 | Kenari `https://kenari.id/v1` | Preflight `OPTIONS` untuk `/models` dan `/chat/completions` mengembalikan `access-control-allow-origin: *` dan mengizinkan header `authorization, content-type`. `GET /models` bisa diakses tanpa key dan mengembalikan 96 model, 11 di antaranya gratis (ID berakhiran `:free`). Header `retry-after` dan `x-ratelimit-*` di-expose ke browser. |
 | Wikimedia Commons API | Mengizinkan akses browser dengan parameter `origin=*`. Mengembalikan URL thumbnail, lisensi, dan nama pembuat. Dipakai untuk image search di v2. |
+| Capacitor | Versi aktif v9 (rilis 30 November 2026). Minimum Android 8.0 (API 26), Node 24, Android Studio 2026.1.4. `CapacitorHttp` tidak mendukung streaming. |
+| Secure storage | Plugin yang sudah mendukung Capacitor 9: `capacitor-secure-storage-plugin` 0.15.0 (peer `@capacitor/core >=9.0.0`). `@aparajita/capacitor-secure-storage` baru sampai Capacitor 8. Pilihan akhir di Phase 0. |
 
-Streaming dan respons error Kenari belum diuji karena butuh API key. Ini masuk Phase 0.
+Streaming dan respons error Kenari belum diuji karena butuh API key. Ini masuk Phase 0, langsung di WebView pada perangkat Android.
 
 ---
 
@@ -122,7 +136,7 @@ v1 adalah aplikasi chat yang benar-benar bisa dipakai sehari-hari. Fitur yang be
 | E. Model Explorer | Sinkronisasi model, badge gratis, favorit, search, filter, peringatan sunset | Perbandingan harga |
 | F. Pengaturan chat | Persona on/off, instruksi khusus per chat, temperature, max tokens, reasoning effort | Top P, stop sequences, preset system prompt |
 | G. Penyimpanan lokal | Riwayat, provider, model, pengaturan, export/import, hapus semua data | Statistik pemakaian token |
-| H. PWA | Install, ikon, splash, standalone, offline shell, update via prompt | — |
+| H. Aplikasi Android | Ikon, splash, status bar, tombol back, keyboard, share, cek update dari GitHub Releases | Foreground service agar stream tidak putus di background |
 | I. Attachments & Documents | — | Lampiran gambar (vision), PDF/DOCX/TXT, pembuatan dokumen |
 
 ---
@@ -140,8 +154,8 @@ v1 adalah aplikasi chat yang benar-benar bisa dipakai sehari-hari. Fitur yang be
 | Edit Prompt | Mengubah pesan user menjadi cabang baru. Jawaban lama tetap bisa dilihat |
 | Navigasi cabang | Tombol `‹ 2/3 ›` pada pesan yang punya alternatif |
 | Continue | Melanjutkan jawaban yang terpotong (`finish_reason: length`) atau terputus |
-| Copy | Menyalin jawaban sebagai Markdown, atau copy per code block |
-| Share | Web Share API. Jika tidak tersedia, fallback ke copy |
+| Copy | Menyalin jawaban sebagai Markdown, atau copy per code block (`@capacitor/clipboard`) |
+| Share | Share sheet Android (`@capacitor/share`) |
 | Ganti model | Lewat model selector. Berlaku untuk pesan berikutnya |
 | Judul otomatis | Diambil dari potongan pesan pertama user. Opsional: minta model kecil membuat judul (setting, default mati agar tidak memakan kuota) |
 | Rename, Delete, Pin | Dari sidebar |
@@ -151,7 +165,7 @@ Perilaku penting:
 
 - Setiap pesan assistant mencatat `providerId` dan `modelId` yang menghasilkannya, sehingga riwayat tetap akurat setelah model diganti.
 - Percakapan lama tetap bisa dibaca walaupun provider atau modelnya sudah dihapus. Untuk mengirim pesan baru, pengguna harus memilih model lain.
-- Konten diperbarui ke database setiap ±1 detik selama streaming. Jika stream terputus (misalnya aplikasi masuk background di Android), pesan ditandai `interrupted` dan bisa dilanjutkan.
+- Konten diperbarui ke database setiap ±1 detik selama streaming. Jika stream terputus (misalnya Android menghentikan aplikasi yang berada di background), pesan ditandai `interrupted` dan bisa dilanjutkan.
 - Satu percakapan hanya boleh punya satu stream aktif. Stream di percakapan lain tetap berjalan saat pengguna berpindah chat.
 
 ### B. Response Renderer
@@ -177,7 +191,9 @@ Model tanpa akses web hampir selalu mengarang URL gambar. Karena itu prompt Mei 
 - **Uji koneksi** menjalankan tiga langkah dan menampilkan hasil per langkah:
   1. `GET /models`, untuk mengecek URL dan CORS.
   2. Validasi API key (request kecil ke endpoint yang butuh autentikasi).
-  3. Streaming request singkat ke satu model, untuk memastikan SSE berjalan di browser.
+  3. Streaming request singkat ke satu model, untuk memastikan SSE dan CORS berjalan di WebView.
+
+  Jika langkah 1 gagal karena CORS tetapi berhasil lewat `CapacitorHttp`, aplikasi menjelaskan bahwa daftar model bisa diambil, tetapi chat streaming dengan gateway ini tidak akan berjalan.
 - API key ditampilkan tersamar (`sk-…a1b2`) dan bisa diganti.
 - Base URL dinormalisasi (lihat 8.B).
 
@@ -212,18 +228,24 @@ Parameter yang kosong tidak dikirim. Ini mengurangi error dari model yang tidak 
 
 ### G. Penyimpanan lokal
 
-- Semua data di IndexedDB.
-- Saat pertama kali dibuka, aplikasi meminta penyimpanan persisten (`navigator.storage.persist()`) agar data tidak dihapus otomatis oleh browser. Status ini ditampilkan di Settings > Data.
-- **Export** ke file JSON berversi. API key tidak ikut kecuali pengguna mencentang opsi "sertakan API key" dan membaca peringatannya.
+- Riwayat, provider, model, dan pengaturan di IndexedDB milik WebView aplikasi. Data ini tersimpan di penyimpanan internal aplikasi dan tidak dihapus otomatis oleh sistem. Data hanya hilang jika aplikasi di-uninstall atau pengguna menekan "Hapus data" di pengaturan Android.
+- API key di Android Keystore (lihat 11.A).
+- Android Auto Backup dimatikan (`android:allowBackup="false"`). Alasannya: isi chat tidak ikut tersalin ke Google Drive, dan data terenkripsi Keystore memang tidak bisa dipulihkan di perangkat lain sehingga backup otomatis akan menghasilkan data rusak. Cadangan dilakukan lewat export.
+- **Export** ke file JSON berversi, disimpan lewat share sheet atau ke folder Documents (`@capacitor/filesystem`). API key tidak ikut kecuali pengguna mencentang opsi "sertakan API key" dan membaca peringatannya.
 - **Import** dengan validasi versi dan pilihan: gabungkan atau ganti semua.
 - **Hapus semua data** dengan konfirmasi ganda.
 
-### H. PWA
+### H. Aplikasi Android
 
-- Installable, ikon, splash screen, mode standalone.
-- App shell di-cache sehingga aplikasi dan riwayat bisa dibuka offline.
-- Update memakai mode `prompt`: muncul banner "Versi baru tersedia". Aplikasi tidak reload otomatis, dan tombol update dinonaktifkan selama ada stream aktif.
-- Opsional: Screen Wake Lock selama streaming (setting, default mati) untuk mengurangi stream terputus karena layar mati.
+- **Identitas:** application ID `com.alwaysysl.mei` (bisa diganti sebelum Phase 2; setelah APK pertama dipasang, ID tidak boleh berubah karena Android akan menganggapnya aplikasi lain dan datanya terpisah). Ikon adaptif dan splash screen (`@capacitor/splash-screen`).
+- **Tombol back Android** (`@capacitor/app`): menutup bottom sheet atau dialog yang terbuka, lalu sidebar, lalu kembali ke layar sebelumnya. Di layar utama, tekan dua kali untuk keluar.
+- **Status bar** (`@capacitor/status-bar`) mengikuti tema terang atau gelap.
+- **Keyboard** (`@capacitor/keyboard`): composer tetap terlihat saat keyboard muncul, dan daftar pesan tidak melompat.
+- **Link eksternal** dibuka di Custom Tabs (`@capacitor/browser`), bukan di dalam WebView aplikasi.
+- **Status jaringan** (`@capacitor/network`) untuk membedakan offline dan error jaringan lain.
+- **Layar tetap menyala selama streaming** (`@capacitor-community/keep-awake`). Setting, default aktif, karena layar yang mati bisa membuat Android menghentikan aktivitas jaringan aplikasi. Seberapa besar pengaruhnya diukur di Phase 0.
+- **Cek update:** saat aplikasi dibuka (maksimal sekali sehari), Mei membaca `https://api.github.com/repos/alwaysYSL/Mei/releases/latest` dan membandingkan versinya. Jika ada versi baru, muncul banner dengan catatan rilis dan tombol unduh APK. Setting untuk mematikannya tersedia.
+- **Izin Android:** hanya `INTERNET`. Tidak ada izin lain di v1.
 
 ---
 
@@ -271,9 +293,9 @@ Struktur layar di bawah ini adalah kerangka. Tampilan visualnya ditentukan lewat
 - Providers.
 - Models.
 - Tampilan: tema (terang, gelap, sistem), ukuran font.
-- Chat: model default, judul otomatis, wake lock.
-- Data: status penyimpanan persisten, export, import, hapus semua.
-- Tentang.
+- Chat: model default, judul otomatis, layar tetap menyala saat streaming.
+- Data: ukuran data, export, import, hapus semua.
+- Tentang: versi aplikasi, cek update, catatan privasi.
 
 ---
 
@@ -283,11 +305,15 @@ Feature-based. Komponen UI hanya menampilkan data. Request ke API dan akses data
 
 ```text
 mei/
+├── .github/
+│   └── workflows/
+│       ├── android-debug.yml    # setiap push: APK debug sebagai artifact
+│       └── android-release.yml  # setiap tag v*: APK rilis bertanda tangan ke Releases
+├── android/                     # proyek Android hasil `npx cap add android`, ikut di-commit
 ├── docs/
 │   └── BLUEPRINT.md
+├── resources/                   # sumber ikon dan splash untuk @capacitor/assets
 ├── public/
-│   ├── icons/
-│   └── favicon.svg
 ├── src/
 │   ├── app/
 │   │   ├── App.tsx
@@ -314,6 +340,13 @@ mei/
 │   │   └── data/            # export, import, wipe
 │   │
 │   ├── core/
+│   │   ├── platform/        # pembungkus plugin Capacitor, dengan fallback untuk browser saat development
+│   │   │   ├── secrets.ts        # secure storage (Keystore). Fallback browser: hanya di memori
+│   │   │   ├── share.ts
+│   │   │   ├── clipboard.ts
+│   │   │   ├── back-button.ts
+│   │   │   ├── keep-awake.ts
+│   │   │   └── updates.ts        # cek GitHub Releases
 │   │   ├── api/
 │   │   │   ├── client.ts         # fetch + AbortController + timeout
 │   │   │   ├── sse.ts            # parser SSE
@@ -334,14 +367,16 @@ mei/
 │   │   └── markdown.css
 │   └── main.tsx
 │
-├── index.html
-├── netlify.toml             # header keamanan (CSP)
+├── index.html               # termasuk meta CSP
+├── capacitor.config.ts
 ├── vite.config.ts
 ├── tsconfig.json
 └── package.json
 ```
 
-Perubahan dari v1.0: `BottomNavigation` dihapus karena navigasi memakai sidebar; `secure-storage.ts` dihapus karena PWA tidak punya penyimpanan rahasia sungguhan; ditambahkan `persona/`, `data/`, dan `core/context/`.
+Komponen tidak memanggil plugin Capacitor secara langsung, selalu lewat `core/platform/`. Dengan begitu UI tetap bisa dijalankan di browser selama development.
+
+Perubahan dari v1.0: `BottomNavigation` dihapus karena navigasi memakai sidebar; ditambahkan `core/platform/`, `persona/`, `data/`, `core/context/`, folder `android/`, dan workflow GitHub Actions.
 
 ---
 
@@ -362,15 +397,9 @@ IndexedDB dengan Dexie.js. Nama database: `mei`.
 | lastCheck | object \| null | Hasil uji koneksi terakhir per langkah |
 | createdAt, updatedAt | number | |
 
-### B. `secrets`
+### B. API key (di luar database)
 
-| Field | Tipe | Keterangan |
-|---|---|---|
-| providerId | string | Primary key |
-| apiKey | string | Lihat bagian 11 |
-| updatedAt | number | |
-
-API key dipisah ke tabel sendiri agar mudah dikecualikan dari export, log, dan state UI.
+API key tidak disimpan di IndexedDB. Key disimpan di secure storage (Android Keystore) dengan nama `provider:{providerId}:apiKey`, dan dihapus bersama providernya. Lihat bagian 11.
 
 ### C. `models`
 
@@ -439,13 +468,12 @@ Kemampuan model diperlakukan sebagai metadata yang bisa salah atau kosong. Nilai
 
 Key-value: `key` (string, primary key), `value` (unknown), `updatedAt`.
 
-Isi: profil (nama, sapaan), tema, ukuran font, model default, persona default, instruksi global, judul otomatis, wake lock.
+Isi: profil (nama, sapaan), tema, ukuran font, model default, persona default, instruksi global, judul otomatis, keep-awake, cek update, waktu export terakhir.
 
 ### Relasi
 
 ```mermaid
 erDiagram
-    PROVIDERS ||--o| SECRETS : has
     PROVIDERS ||--o{ MODELS : provides
     MODELS ||--o{ CONVERSATIONS : "selected for"
     CONVERSATIONS ||--o{ MESSAGES : contains
@@ -457,12 +485,11 @@ erDiagram
 ```ts
 import Dexie, { type EntityTable } from "dexie";
 import type {
-  Provider, Secret, Model, Conversation, Message, AppSetting,
+  Provider, Model, Conversation, Message, AppSetting,
 } from "./types";
 
 export class MeiDatabase extends Dexie {
   providers!: EntityTable<Provider, "id">;
-  secrets!: EntityTable<Secret, "providerId">;
   models!: EntityTable<Model, "id">;
   conversations!: EntityTable<Conversation, "id">;
   messages!: EntityTable<Message, "id">;
@@ -473,7 +500,6 @@ export class MeiDatabase extends Dexie {
 
     this.version(1).stores({
       providers: "id, enabled",
-      secrets: "providerId",
       models: "id, providerId, favorite",
       conversations: "id, updatedAt, pinned, archived",
       messages: "id, conversationId, [conversationId+createdAt]",
@@ -605,12 +631,12 @@ UI diperbarui paling sering satu kali per frame (`requestAnimationFrame`), dan i
 | 400 dengan pesan parameter | `bad_param` | Model tidak menerima salah satu parameter | Reset parameter chat |
 | 429 | `rate_limit` | Terlalu banyak permintaan. Tampilkan sisa waktu dari `retry-after` jika ada | Retry otomatis setelah jeda, atau pilih model lain |
 | 5xx | `server` | Gateway sedang bermasalah | Retry |
-| `TypeError` dari fetch, `navigator.onLine === false` | `offline` | Tidak ada koneksi internet | Retry |
 | `TypeError` dari fetch, sedang online | `network` | Gagal terhubung. Bisa karena CORS atau gateway tidak bisa dijangkau | Uji koneksi provider |
+| Offline (dari `@capacitor/network`) | `offline` | Tidak ada koneksi internet | Retry saat koneksi kembali |
 | Stream putus | `interrupted` | Jawaban terputus, bagian yang sudah masuk disimpan | Continue |
 | `AbortError` dari tombol stop | — | Bukan error. Status `stopped` | — |
 
-Browser tidak memberi tahu JavaScript apakah kegagalan disebabkan CORS, sehingga pesannya menyebut kemungkinan tersebut. API key tidak pernah ikut di pesan error atau log.
+WebView tidak memberi tahu JavaScript apakah kegagalan disebabkan CORS, sehingga pesannya menyebut kemungkinan tersebut. Uji koneksi provider bisa memastikannya dengan membandingkan hasil `fetch()` dan `CapacitorHttp`. API key tidak pernah ikut di pesan error atau log.
 
 ---
 
@@ -733,27 +759,28 @@ Saat berganti ke model dengan context lebih kecil, langkah 4–6 otomatis menyes
 
 ### A. Penyimpanan API key
 
-**Keputusan: API key disimpan tanpa enkripsi di tabel `secrets` (IndexedDB), dengan kontrol tambahan di bawah.**
+**Keputusan: API key disimpan di secure storage yang memakai Android Keystore.**
 
-Alasannya:
+- Key dienkripsi dengan kunci yang dikelola Keystore. Kunci itu tidak bisa diambil keluar dari perangkat, dan data aplikasi lain tidak bisa membacanya.
+- Kandidat plugin: `capacitor-secure-storage-plugin` (sudah mendukung Capacitor 9). Dievaluasi di Phase 0: kompatibilitas, cara kerja enkripsi, dan perilaku setelah update aplikasi.
+- Key hanya dibaca dari secure storage tepat sebelum request dikirim, tidak disimpan di state global.
+- Saat development di browser, `core/platform/secrets.ts` menyimpan key hanya di memori (hilang saat reload).
 
-- Enkripsi tanpa passphrase tidak menambah keamanan, karena kunci dekripsinya ada di aplikasi yang sama.
-- Enkripsi dengan passphrase melindungi data saat perangkat dibuka orang lain, tetapi pengguna harus mengetik passphrase setiap membuka aplikasi. Untuk API key gateway gratis atau bersaldo kecil, gangguan ini lebih besar dari manfaatnya.
-- Ancaman yang lebih nyata adalah XSS, yaitu skrip jahat yang berjalan di dalam aplikasi. Enkripsi apa pun tidak menolong di sini, karena saat aplikasi aktif key sudah terbuka di memori. Pertahanannya adalah CSP dan renderer yang tidak menjalankan HTML mentah.
+Yang tetap perlu dipahami: Keystore melindungi key saat tersimpan, tetapi tidak melindungi dari skrip jahat (XSS) yang berjalan di dalam aplikasi, karena saat request dikirim key ada di memori JavaScript. Pertahanannya adalah CSP dan renderer yang tidak menjalankan HTML mentah.
 
 Kontrol tambahan:
 
-- Key ditampilkan tersamar di UI dan tidak disimpan di state global.
+- Key ditampilkan tersamar di UI.
 - Key tidak ikut export kecuali diminta secara eksplisit.
 - Key tidak pernah ditulis ke log, pesan error, atau URL.
 - Tombol hapus per provider dan hapus semua data.
 - Saran di UI: pakai key khusus untuk Mei dan atur batas pengeluaran di dashboard gateway jika tersedia.
 
-App lock dengan passphrase bisa ditambahkan di v2 jika nanti dibutuhkan.
+Kunci aplikasi dengan sidik jari atau PIN perangkat (biometric lock) bisa ditambahkan di v2.
 
 ### B. Content Security Policy
 
-Dipasang di `netlify.toml`:
+Karena tidak ada server, CSP dipasang lewat tag `<meta http-equiv="Content-Security-Policy">` di `index.html`:
 
 ```text
 default-src 'self';
@@ -762,23 +789,40 @@ style-src 'self' 'unsafe-inline';
 img-src 'self' https: data: blob:;
 font-src 'self' data:;
 connect-src 'self' https:;
-worker-src 'self';
 object-src 'none';
 base-uri 'none';
-frame-ancestors 'none';
 form-action 'none';
 ```
 
-`connect-src https:` diperlukan karena pengguna bisa menambahkan gateway custom. `style-src 'unsafe-inline'` diperlukan oleh KaTeX dan Shiki. Ditambah header `Referrer-Policy: no-referrer` dan `X-Content-Type-Options: nosniff`.
+`connect-src https:` diperlukan karena pengguna bisa menambahkan gateway custom. `style-src 'unsafe-inline'` diperlukan oleh KaTeX dan Shiki. Kompatibilitas CSP dengan bridge Capacitor dicek di Phase 0.
 
-### C. Risiko dan penanganan
+### C. Pengaturan Android
+
+- `android:allowBackup="false"` (lihat 4.G).
+- Hanya izin `INTERNET`.
+- Cleartext HTTP dimatikan (default Android), kecuali untuk `localhost` saat development.
+- `WebView.setWebContentsDebuggingEnabled` hanya aktif di build debug.
+- Navigasi WebView dibatasi ke aplikasi sendiri. Link eksternal dibuka di Custom Tabs.
+
+### D. Signing key APK
+
+APK rilis ditandatangani dengan keystore milik pengguna. **Jika keystore ini hilang, APK baru tidak bisa diinstal sebagai update.** Aplikasi lama harus di-uninstall, dan semua data ikut terhapus kecuali sudah di-export.
+
+- Keystore dibuat sekali di Phase 0.
+- Disimpan sebagai GitHub Secrets (base64 keystore, password, alias) untuk workflow rilis.
+- Salinan cadangan disimpan pengguna di password manager atau penyimpanan aman lain. Tidak pernah di-commit ke repo.
+
+### E. Risiko dan penanganan
 
 | Risiko | Penanganan |
 |---|---|
 | API key di source code | Tidak ada key yang di-hardcode. Semua dimasukkan lewat UI |
-| XSS dari jawaban AI | Tidak merender HTML mentah, sanitasi di renderer, CSP ketat |
-| Link atau gambar berbahaya | Whitelist protokol, `rel="noopener noreferrer"`, `referrerpolicy="no-referrer"` |
-| Data hilang | `navigator.storage.persist()`, transaksi Dexie, export backup |
+| API key tersimpan terbuka | Android Keystore lewat secure storage |
+| XSS dari jawaban AI | Tidak merender HTML mentah, sanitasi di renderer, CSP |
+| Link atau gambar berbahaya | Whitelist protokol, link dibuka di Custom Tabs, `referrerpolicy="no-referrer"` |
+| Data hilang saat uninstall atau ganti HP | Export backup, pengingat export berkala di Settings |
+| Signing key hilang | Cadangan di luar repo (lihat 11.D) |
+| APK palsu | APK hanya diunduh dari GitHub Releases repo sendiri. Android menolak update yang ditandatangani key berbeda |
 | Konteks terlalu besar | Context builder memangkas sesuai anggaran token |
 | Stream putus | Simpan berkala, status `interrupted`, tombol Continue |
 | Gateway pihak ketiga melihat isi chat | Tidak bisa dicegah. Dicatat di layar Tentang: isi percakapan dikirim ke gateway yang dipilih |
@@ -804,8 +848,31 @@ Versi terbaru dicek ulang saat setup proyek.
 | katex | Math (lewat plugin math Streamdown atau `remark-math` + `rehype-katex`) |
 | shiki | Syntax highlighting (bawaan Streamdown atau dipasang sendiri) |
 | lucide-react | Ikon |
-| vite-plugin-pwa | Service worker dan manifest |
 | vitest | Unit test |
+
+### Capacitor (v1)
+
+| Paket | Fungsi |
+|---|---|
+| @capacitor/core, @capacitor/cli, @capacitor/android | Runtime dan proyek Android (v9) |
+| @capacitor/app | Tombol back, lifecycle, versi aplikasi |
+| @capacitor/status-bar | Warna status bar |
+| @capacitor/splash-screen | Splash screen |
+| @capacitor/keyboard | Penanganan keyboard |
+| @capacitor/share | Share sheet |
+| @capacitor/clipboard | Copy |
+| @capacitor/browser | Link eksternal di Custom Tabs |
+| @capacitor/network | Status koneksi |
+| @capacitor/filesystem | Simpan file export |
+| @capacitor-community/keep-awake | Layar tetap menyala saat streaming |
+| capacitor-secure-storage-plugin | API key di Keystore (kandidat, dievaluasi di Phase 0) |
+| @capacitor/assets (dev) | Membuat ikon dan splash dari satu gambar sumber |
+
+### Lingkungan build
+
+- Node 24, JDK 21, Android SDK. Semua build APK berjalan di GitHub Actions, jadi kamu tidak perlu memasang Android Studio.
+- `android-debug.yml`: setiap push, build APK debug dan upload sebagai artifact.
+- `android-release.yml`: setiap tag `v*`, build APK rilis, tanda tangani dengan keystore dari GitHub Secrets, lalu publikasikan ke GitHub Releases. `versionCode` diambil dari nomor run, `versionName` dari tag.
 
 ### v2
 
@@ -817,7 +884,7 @@ Versi terbaru dicek ulang saat setup proyek.
 | jspdf | Membuat file PDF |
 | @tanstack/react-virtual | Virtualisasi daftar pesan panjang |
 
-Dihapus dari v1.0: `react-syntax-highlighter` dan `rehype-highlight` (diganti Shiki), DOMPurify (sanitasi ditangani renderer).
+Dihapus dari v1.0: `react-syntax-highlighter` dan `rehype-highlight` (diganti Shiki), DOMPurify (sanitasi ditangani renderer), `vite-plugin-pwa` (tidak lagi PWA).
 
 ### Testing
 
@@ -840,14 +907,19 @@ UI dites manual di perangkat Android dengan checklist di bagian 14.
 
 Tujuan: memastikan asumsi teknis benar sebelum membangun UI.
 
-- [ ] Streaming request ke Kenari dari browser, untuk model gratis dan model berbayar.
+- [ ] Buat signing keystore dan simpan di GitHub Secrets serta cadangan milik pengguna.
+- [ ] Workflow GitHub Actions yang menghasilkan APK debug dari aplikasi uji kecil.
+- [ ] Streaming request ke Kenari dari WebView di perangkat Android, untuk model gratis dan model berbayar.
+- [ ] Mengukur perilaku stream saat aplikasi masuk background dan saat layar mati.
+- [ ] Evaluasi plugin secure storage: simpan, baca, hapus, dan tetap terbaca setelah update APK.
+- [ ] Memastikan CSP meta tidak mengganggu bridge Capacitor.
 - [ ] Mencatat format error Kenari untuk 401, 402, 404, 429.
 - [ ] Mengecek apakah Kenari mengirim usage di stream, dan apakah butuh `stream_options`.
 - [ ] Mengecek nama parameter max tokens dan reasoning effort yang diterima Kenari.
 - [ ] Mengecek format field reasoning di stream (`reasoning_content` atau `reasoning`).
 - [ ] Memastikan arti satuan harga `micro_idr_per_1m_tokens` agar tampilan harga benar.
 - [ ] Mengulang uji CORS untuk gateway lain yang akan dipakai.
-- [ ] Prototipe Streamdown: jawaban panjang dengan tabel, math, dan code block selama streaming di Chrome Android. Putuskan Streamdown atau cadangan.
+- [ ] Prototipe Streamdown: jawaban panjang dengan tabel, math, dan code block selama streaming di WebView Android. Putuskan Streamdown atau cadangan.
 
 Hasilnya dicatat di `docs/phase-0-findings.md` dan dipakai untuk mengisi `provider.options` preset Kenari.
 
@@ -861,17 +933,19 @@ Hasilnya dicatat di `docs/phase-0-findings.md` dan dipakai untuk mengisi `provid
 ### Phase 2 — Fondasi
 
 - [ ] Setup Vite + React + TypeScript + Tailwind v4.
-- [ ] PWA shell (manifest, ikon, service worker mode prompt).
+- [ ] Setup Capacitor 9 dan proyek `android/` (application ID, `allowBackup=false`, ikon, splash).
+- [ ] Lapisan `core/platform/` dengan fallback browser.
+- [ ] Tombol back, status bar, keyboard.
 - [ ] Tema terang, gelap, dan sistem.
 - [ ] Layout mobile: header, sidebar, composer.
 - [ ] Schema Dexie, tipe data, repositories.
-- [ ] `navigator.storage.persist()`.
-- [ ] `netlify.toml` dengan CSP.
+- [ ] CSP meta di `index.html`.
+- [ ] Workflow APK debug dan rilis.
 
 ### Phase 3 — AI Engine
 
 - [ ] Provider manager dengan preset Kenari dan custom.
-- [ ] Penyimpanan API key dan uji koneksi tiga langkah.
+- [ ] Penyimpanan API key di secure storage dan uji koneksi tiga langkah.
 - [ ] Sinkronisasi model dan metadata mapper.
 - [ ] Model selector.
 - [ ] API client, SSE parser, request builder, normalisasi URL.
@@ -899,14 +973,17 @@ Hasilnya dicatat di `docs/phase-0-findings.md` dan dipakai untuk mengisi `provid
 - [ ] Uji di perangkat Android (checklist bagian 14).
 - [ ] Optimasi performa: ukuran bundle, render saat streaming, chat panjang.
 - [ ] Uji offline.
+- [ ] Cek update dari GitHub Releases.
 - [ ] Polishing UI.
-- [ ] Deploy ke Netlify dan install sebagai PWA.
+- [ ] Rilis `v1.0.0`: APK bertanda tangan di GitHub Releases, lalu instal di HP.
 
 ---
 
 ## 14. Kriteria keberhasilan v1
 
-- [ ] Aplikasi bisa diinstal di Android lewat Chrome dan terbuka dalam mode standalone.
+- [ ] APK rilis dari GitHub Releases bisa diinstal di Android 8.0 ke atas, dan APK versi berikutnya terpasang sebagai update tanpa kehilangan data.
+- [ ] Tombol back, status bar, dan keyboard berperilaku benar.
+- [ ] API key tersimpan di secure storage dan tidak ada di IndexedDB.
 - [ ] Bisa menambahkan Kenari dan minimal satu gateway lain, dan uji koneksi menunjukkan hasil per langkah.
 - [ ] Daftar model tersinkron, model gratis bertanda, model sunset diberi peringatan.
 - [ ] Bisa mengirim pesan dan menerima jawaban secara streaming.
@@ -923,6 +1000,7 @@ Hasilnya dicatat di `docs/phase-0-findings.md` dan dipakai untuk mengisi `provid
 - [ ] Bisa search, rename, pin, dan hapus percakapan.
 - [ ] Export dan import berjalan, dan API key tidak ikut export secara default.
 - [ ] Riwayat bisa dibuka saat offline.
+- [ ] Banner update muncul ketika ada rilis baru di GitHub.
 - [ ] Unit test di bagian 12 lolos.
 
 ---
@@ -956,7 +1034,7 @@ interface ImageResult {
 
 - **Gambar (vision):** dikirim sebagai data URL base64 dalam array `content`, hanya untuk model dengan kemampuan vision. Gambar dikompres di perangkat sebelum dikirim. Jika pengguna berganti ke model tanpa vision, gambar diganti teks penanda "[gambar tidak dikirim]".
 - **Dokumen:** PDF lewat `pdfjs-dist`, DOCX lewat `mammoth`, TXT dan Markdown dibaca langsung. Teks hasil ekstraksi disisipkan ke konteks dan disimpan di tabel `attachments`. Ukuran file divalidasi, dan aplikasi memberi peringatan jika teks mendekati batas context model.
-- **Membuat dan mengedit dokumen:** model menghasilkan isi, aplikasi mengubahnya menjadi file (Markdown/TXT langsung, DOCX lewat `docx`, PDF lewat `jspdf`), lalu diunduh dengan pola blob download. Untuk edit, model mengembalikan versi revisi lengkap. File System Access API tidak dipakai karena dukungannya tidak konsisten di Chrome Android.
+- **Membuat dan mengedit dokumen:** model menghasilkan isi, aplikasi mengubahnya menjadi file (Markdown/TXT langsung, DOCX lewat `docx`, PDF lewat `jspdf`), lalu disimpan ke folder Documents lewat `@capacitor/filesystem` atau dibagikan lewat share sheet. Untuk edit, model mengembalikan versi revisi lengkap. Lampiran dipilih lewat file picker Android.
 - Library dimuat secara lazy agar tidak menambah ukuran bundle awal.
 
 Tabel `attachments`: `id`, `messageId`, `name`, `mimeType`, `size`, `extractedText`, `blob` (opsional), `createdAt`.
@@ -967,7 +1045,8 @@ Tabel `attachments`: `id`, `messageId`, `name`, `mimeType`, `size`, `extractedTe
 - Top P dan stop sequences.
 - Statistik pemakaian token per model dan provider.
 - Virtualisasi daftar pesan.
-- App lock dengan passphrase.
+- Kunci aplikasi dengan sidik jari atau PIN perangkat.
+- Foreground service Android agar stream tetap berjalan saat aplikasi di background.
 
 ---
 
@@ -980,7 +1059,8 @@ Tabel `attachments`: `id`, `messageId`, `name`, `mimeType`, `size`, `extractedTe
 | Roadmap | Database di Phase 4 | Database di Phase 2, uji teknis di Phase 0, mockup di Phase 1 | Streaming dan branching bergantung pada struktur data |
 | Branching | `siblingIndex` | `conversation.currentLeafId` + urutan `createdAt` | `siblingIndex` tidak bisa menandai cabang aktif |
 | Pesan | Hanya `modelId` | `providerId` + `modelId`, ditambah `reasoning`, `finishReason`, status lebih lengkap | Model ID yang sama bisa ada di beberapa gateway. Mendukung Continue dan reasoning |
-| API key | `apiKeyRef` ke "secure storage" | Tabel `secrets` tanpa enkripsi, dengan kontrol tambahan dan CSP | PWA tidak punya secure storage. Lihat 11.A |
+| Platform | PWA, hosting di Netlify | APK lewat Capacitor 9, build di GitHub Actions, rilis di GitHub Releases | Keputusan pengguna (v2.1). Tanpa hosting, API key di Keystore, akses fitur native |
+| API key | `apiKeyRef` ke "secure storage" | Android Keystore lewat plugin secure storage | Secure storage sungguhan tersedia di aplikasi native. Lihat 11.A |
 | Schema Dexie | `attachments` ada di `stores()` tetapi tidak dideklarasikan | Schema konsisten, `attachments` lewat versi 2 | Memperbaiki inkonsistensi |
 | `ChatRequest.content` | `string` | `string \| ContentPart[]` | Persiapan vision |
 | `StreamEvent` | text, usage, done, error | Ditambah `reasoning` dan `finish` | Model reasoning dan deteksi jawaban terpotong |
@@ -992,7 +1072,7 @@ Tabel `attachments`: `id`, `messageId`, `name`, `mimeType`, `size`, `extractedTe
 | Konteks | Jumlah pesan | Anggaran token dari `contextLength` | Aman saat ganti ke model dengan context kecil |
 | Model metadata | Diasumsikan tersedia | Mapper per gateway, semua field opsional, override manual | `/models` standar hanya berisi `id` |
 | Free tier | Tidak dibahas | Badge gratis, peringatan sunset, saran model gratis saat kuota habis | Pola pemakaian utama pengguna |
-| Penyimpanan | Tidak dibahas | `navigator.storage.persist()` | Mencegah browser menghapus data |
-| Folder | `BottomNavigation`, `secure-storage.ts` | Dihapus. Ditambah `persona/`, `data/`, `core/context/` | Sesuai desain dan keputusan baru |
-| Keamanan | Tanpa CSP | CSP di `netlify.toml` | Pertahanan utama terhadap XSS |
+| Backup | Export/import | Export/import, Auto Backup Android dimatikan | Data Keystore tidak bisa dipulihkan lewat Auto Backup, dan isi chat tidak ikut ke cloud |
+| Folder | `BottomNavigation` | Dihapus. Ditambah `core/platform/`, `persona/`, `data/`, `core/context/`, `android/`, workflow | Sesuai desain dan keputusan baru |
+| Keamanan | Tanpa CSP | CSP lewat meta tag, pengaturan Android yang ketat, prosedur signing key | Pertahanan terhadap XSS dan kehilangan kemampuan update |
 | Testing | Tidak ada | Unit test Vitest untuk logika inti | Bagian ini paling mudah rusak tanpa terlihat |
