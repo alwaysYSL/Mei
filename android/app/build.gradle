@@ -10,6 +10,10 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 android {
     namespace = "com.alwaysysl.mei"
     compileSdk = rootProject.ext.compileSdkVersion
+    // AGP 9 mematikan resValue secara default. Dipakai untuk nama "Mei" / "Mei Dev".
+    buildFeatures {
+        resValues = true
+    }
     defaultConfig {
         applicationId "com.alwaysysl.mei"
         minSdkVersion rootProject.ext.minSdkVersion
