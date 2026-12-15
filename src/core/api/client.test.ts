@@ -1,0 +1,95 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, streamChat, type StreamEvent } from "./client";
+
+function sseResponse(lines: string[], headers: Record<string, string> = {}) {
+  const enc = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      for (const l of lines) c.enqueue(enc.encode(l));
+      c.close();
+    },
+  });
+  return new Response(body, { status: 200, headers: { "content-type": "text/event-stream", ...headers } });
+}
+
+const chunk = (delta: object, extra: object = {}) => `data: ${JSON.stringify({ choices: [{ delta, finish_reason: null, index: 0 }], ...extra })}\n\n`;
+
+async function run(res: Response, onRate = vi.fn()) {
+  vi.stubGlobal("fetch", vi.fn(async () => res));
+  const events: StreamEvent[] = [];
+  for await (const e of streamChat({ baseUrl: "https://kenari.id/v1", apiKey: "k", body: {}, signal: new AbortController().signal, onRate })) events.push(e);
+  return events;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("streamChat", () => {
+  it("format Kenari: reasoning ganda diambil sekali, usage di chunk terakhir", async () => {
+    const onRate = vi.fn();
+    const events = await run(
+      sseResponse(
+        [
+          chunk({ content: "", role: "assistant" }),
+          chunk({ reasoning: "Berpikir", reasoning_content: "Berpikir" }),
+          chunk({ content: "Halo" }),
+          `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop", index: 0 }], usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } })}\n\n`,
+          "data: [DONE]\n\n",
+        ],
+        { "x-ratelimit-limit": "5", "x-ratelimit-remaining": "4", "x-ratelimit-reset": "1797341720" },
+      ),
+      onRate,
+    );
+    expect(events).toEqual([
+      { type: "reasoning", text: "Berpikir" },
+      { type: "text", text: "Halo" },
+      { type: "usage", usage: { promptTokens: 5, completionTokens: 2, totalTokens: 7 } },
+      { type: "finish", reason: "stop" },
+    ]);
+    expect(onRate).toHaveBeenCalledWith({ limit: 5, remaining: 4, resetAt: 1797341720 * 1000 });
+  });
+
+  it("koneksi ditutup tanpa finish dan tanpa [DONE] → interrupted", async () => {
+    await expect(run(sseResponse([chunk({ content: "setengah" })]))).rejects.toMatchObject({ error: { code: "interrupted" } });
+  });
+
+  it("429 → ApiError rate_limit dengan retryAfter", async () => {
+    const res = new Response('{"error":{"code":"free_quota_rpm","type":"rate_limit_exceeded","message":"slow down"}}', {
+      status: 429,
+      headers: { "content-type": "application/json", "retry-after": "18" },
+    });
+    const err = await run(res).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).error).toMatchObject({ code: "rate_limit", retryAfter: 18, status: 429 });
+  });
+
+  it("gateway yang mengirim JSON utuh tetap terbaca", async () => {
+    const res = new Response(JSON.stringify({ choices: [{ message: { content: "utuh", reasoning_content: "pikir" }, finish_reason: "stop" }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+    expect(await run(res)).toEqual([
+      { type: "reasoning", text: "pikir" },
+      { type: "text", text: "utuh" },
+      { type: "finish", reason: "stop" },
+    ]);
+  });
+
+  it("error di tengah stream → ApiError", async () => {
+    const res = sseResponse([chunk({ content: "a" }), `data: ${JSON.stringify({ error: { message: "upstream failed" } })}\n\n`]);
+    await expect(run(res)).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("dibatalkan pengguna → AbortError", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        controller.abort();
+        if (init.signal?.aborted) throw new DOMException("aborted", "AbortError");
+        return sseResponse([]);
+      }),
+    );
+    const it = streamChat({ baseUrl: "https://x/v1", apiKey: "k", body: {}, signal: controller.signal });
+    await expect(it.next()).rejects.toMatchObject({ name: "AbortError" });
+  });
+});

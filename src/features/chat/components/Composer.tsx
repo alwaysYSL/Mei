@@ -1,14 +1,25 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowUp } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { ArrowUp, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { db } from "../../../core/db/db";
+import { useLive } from "../../../stores/live";
 import { useUi } from "../../../stores/ui";
 import { COPY } from "../../persona/microcopy";
+import { NoModelError, sendMessage, stopConversation } from "../chat.service";
 
-// Composer (docs/DESIGN.md 5). Pengiriman pesan dihubungkan di Phase 3.
+// Composer (docs/DESIGN.md 5). Saat Mei menjawab, tombol kirim berubah menjadi tombol stop.
 
-export function Composer({ text, setText }: { text: string; setText: (v: string) => void }) {
+export function Composer({ conversationId, text, setText }: { conversationId: string | null; text: string; setText: (v: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const navigate = useNavigate();
+  const showToast = useUi((s) => s.showToast);
+  const setModelSheet = useUi((s) => s.setModelSheet);
+  const providerCount = useLiveQuery(() => db.providers.count(), [], 0);
+  const busy = useLive((s) => (conversationId ? !!s.active[conversationId] : false));
+  const [sending, setSending] = useState(false);
+  const canSend = text.trim().length > 0 && !busy && !sending;
+
   // Tinggi textarea mengikuti isi, maksimal 6 baris.
   useEffect(() => {
     const el = ref.current;
@@ -16,15 +27,28 @@ export function Composer({ text, setText }: { text: string; setText: (v: string)
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 6 * 24 + 16)}px`;
   }, [text]);
-  const showToast = useUi((s) => s.showToast);
-  const providerCount = useLiveQuery(() => db.providers.count(), [], 0);
-  const canSend = text.trim().length > 0;
 
-  const send = () => {
+  const send = async () => {
     if (!canSend) return;
     if (providerCount === 0) {
       showToast(COPY.noProvider);
+      navigate("/settings/providers/new");
       return;
+    }
+    setSending(true);
+    try {
+      const id = await sendMessage(conversationId, text);
+      setText("");
+      if (id !== conversationId) navigate(`/c/${id}`, { replace: !!conversationId });
+    } catch (e) {
+      if (e instanceof NoModelError) {
+        showToast(COPY.pickModelFirst);
+        setModelSheet(true);
+      } else {
+        showToast(String((e as Error).message ?? e));
+      }
+    } finally {
+      setSending(false);
     }
   };
 
@@ -36,19 +60,30 @@ export function Composer({ text, setText }: { text: string; setText: (v: string)
           rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={COPY.composerPlaceholder}
+          placeholder={busy ? COPY.composerStreaming : COPY.composerPlaceholder}
           aria-label="Pesan untuk Mei"
           className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-2 text-[15.5px] leading-6 text-fg outline-none placeholder:text-muted"
         />
-        <button
-          type="button"
-          aria-label="Kirim"
-          onClick={send}
-          disabled={!canSend}
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent disabled:opacity-30"
-        >
-          <ArrowUp size={20} strokeWidth={2.2} />
-        </button>
+        {busy && conversationId ? (
+          <button
+            type="button"
+            aria-label="Hentikan"
+            onClick={() => void stopConversation(conversationId)}
+            className="grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent"
+          >
+            <Square size={14} fill="currentColor" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label="Kirim"
+            onClick={() => void send()}
+            disabled={!canSend}
+            className="grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent disabled:opacity-30"
+          >
+            <ArrowUp size={20} strokeWidth={2.2} />
+          </button>
+        )}
       </div>
     </div>
   );

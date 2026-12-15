@@ -2,7 +2,7 @@
 
 Asisten AI pribadi berbentuk aplikasi Android (APK, dibangun dengan Capacitor). Mei terhubung ke berbagai model lewat gateway yang kompatibel dengan OpenAI API, seperti [Kenari](https://kenari.id), dan menyimpan semua data di perangkat.
 
-Status: Phase 2 (fondasi) selesai. Lihat roadmap di [docs/BLUEPRINT.md](docs/BLUEPRINT.md#13-roadmap).
+Status: Phase 3 (AI engine) di kode: provider, model, dan chat streaming. Lihat roadmap di [docs/BLUEPRINT.md](docs/BLUEPRINT.md#13-roadmap).
 
 ## Dokumen
 
@@ -23,6 +23,7 @@ Butuh Node 24.
 npm install
 npm run dev        # jalankan di browser
 npm run build      # typecheck + build web ke dist/
+npm test           # unit test (Vitest)
 npx oxlint src     # lint
 ```
 

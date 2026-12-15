@@ -28,7 +28,10 @@ export function pickExample(s: Suggestion, seed: number): string {
 export const COPY = {
   composerPlaceholder: "Tanya Mei…",
   composerStreaming: "Mei sedang menjawab…",
-  noProvider: "Belum ada provider. Penambahan provider hadir di build berikutnya.",
+  noProvider: "Tambahkan provider dulu agar Mei bisa menjawab.",
+  pickModelFirst: "Pilih model dulu.",
+  stopped: "Dihentikan",
+  contextTrimmed: "Sebagian pesan lama tidak dikirim ke model agar muat.",
   emptyHistory: "Belum ada percakapan. Mulai dari layar utama.",
   noSearchResult: (q: string) => `Tidak ada chat yang cocok dengan "${q}".`,
   confirmDelete: (title: string) => `Hapus "${title}"? Percakapan ini tidak bisa dikembalikan.`,

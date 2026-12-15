@@ -1,0 +1,203 @@
+import type { TokenUsage } from "../db/types";
+import { mapException, mapHttpError, type ChatError } from "./errors";
+import { readSse } from "./sse";
+import { joinUrl } from "./url";
+
+// Klien OpenAI-compatible (docs/BLUEPRINT.md 8). Semua gateway memakai jalur ini.
+
+export class ApiError extends Error {
+  readonly error: ChatError;
+  constructor(error: ChatError) {
+    super(error.message || error.code);
+    this.name = "ApiError";
+    this.error = error;
+  }
+}
+
+export interface RateInfo {
+  limit: number | null;
+  remaining: number | null;
+  /** Epoch ms. */
+  resetAt: number | null;
+}
+
+export type StreamEvent =
+  | { type: "text"; text: string }
+  | { type: "reasoning"; text: string }
+  | { type: "usage"; usage: TokenUsage }
+  | { type: "finish"; reason: string | null };
+
+export interface StreamRequest {
+  baseUrl: string;
+  apiKey: string;
+  body: Record<string, unknown>;
+  signal: AbortSignal;
+  onRate?: (rate: RateInfo) => void;
+  firstByteTimeoutMs?: number;
+  stallTimeoutMs?: number;
+}
+
+function readRate(h: Headers): RateInfo | null {
+  const limit = h.get("x-ratelimit-limit");
+  const remaining = h.get("x-ratelimit-remaining");
+  const reset = h.get("x-ratelimit-reset");
+  if (limit === null && remaining === null) return null;
+  const num = (v: string | null) => (v === null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  const r = num(reset);
+  // Kenari: Unix detik. Nilai kecil dianggap "detik dari sekarang".
+  const resetAt = r === null ? null : r > 1e12 ? r : r > 1e9 ? r * 1000 : Date.now() + r * 1000;
+  return { limit: num(limit), remaining: num(remaining), resetAt };
+}
+
+function online() {
+  return typeof navigator === "undefined" ? true : navigator.onLine;
+}
+
+function authHeaders(apiKey?: string): Record<string, string> {
+  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+}
+
+export async function listModels(baseUrl: string, apiKey?: string, signal?: AbortSignal): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(joinUrl(baseUrl, "/models"), { headers: authHeaders(apiKey), signal });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new ApiError(mapException(e, online()));
+  }
+  const text = await res.text();
+  if (!res.ok) throw new ApiError(mapHttpError(res.status, text, res.headers.get("retry-after")));
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ApiError({ code: "server", message: "Respons /models bukan JSON." });
+  }
+}
+
+/** Mengambil satu field reasoning saja: Kenari mengirim isi yang sama di dua field (Phase 0). */
+function reasoningOf(delta: Record<string, unknown>): string {
+  for (const f of ["reasoning_content", "reasoning", "thinking"]) {
+    const v = delta[f];
+    if (typeof v === "string" && v) return v;
+  }
+  return "";
+}
+
+function usageOf(u: unknown): TokenUsage | null {
+  if (!u || typeof u !== "object") return null;
+  const o = u as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === "number" ? v : undefined);
+  return { promptTokens: n(o.prompt_tokens), completionTokens: n(o.completion_tokens), totalTokens: n(o.total_tokens) };
+}
+
+export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEvent> {
+  const firstByteMs = req.firstByteTimeoutMs ?? 60_000;
+  const stallMs = req.stallTimeoutMs ?? 90_000;
+  const inner = new AbortController();
+  let timedOut: "first" | "stall" | null = null;
+  const onOuterAbort = () => inner.abort();
+  req.signal.addEventListener("abort", onOuterAbort);
+
+  let timer = setTimeout(() => {
+    timedOut = "first";
+    inner.abort();
+  }, firstByteMs);
+  const resetStall = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timedOut = "stall";
+      inner.abort();
+    }, stallMs);
+  };
+
+  const fail = (e: unknown): never => {
+    if (req.signal.aborted) throw new DOMException("Dihentikan", "AbortError");
+    if (timedOut === "first") throw new ApiError({ code: "timeout", message: "" });
+    if (timedOut === "stall") throw new ApiError({ code: "interrupted", message: "Stream diam terlalu lama." });
+    if (e instanceof ApiError) throw e;
+    throw new ApiError(mapException(e, online()));
+  };
+
+  try {
+    let res: Response;
+    try {
+      res = await fetch(joinUrl(req.baseUrl, "/chat/completions"), {
+        method: "POST",
+        headers: { ...authHeaders(req.apiKey), "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify(req.body),
+        signal: inner.signal,
+      });
+    } catch (e) {
+      return fail(e);
+    }
+
+    const rate = readRate(res.headers);
+    if (rate) req.onRate?.(rate);
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new ApiError(mapHttpError(res.status, text, res.headers.get("retry-after")));
+    }
+    resetStall();
+
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!contentType.includes("event-stream")) {
+      // Gateway yang mengabaikan stream: true dan mengirim JSON utuh.
+      const json = (await res.json()) as { choices?: { message?: Record<string, unknown>; finish_reason?: string }[]; usage?: unknown };
+      const choice = json.choices?.[0];
+      const msg = choice?.message ?? {};
+      const r = reasoningOf(msg);
+      if (r) yield { type: "reasoning", text: r };
+      if (typeof msg.content === "string" && msg.content) yield { type: "text", text: msg.content };
+      const u = usageOf(json.usage);
+      if (u) yield { type: "usage", usage: u };
+      yield { type: "finish", reason: choice?.finish_reason ?? null };
+      return;
+    }
+
+    if (!res.body) throw new ApiError({ code: "interrupted", message: "Respons tanpa isi." });
+
+    let finished = false;
+    let sawDone = false;
+    try {
+      for await (const data of readSse(res.body)) {
+        resetStall();
+        if (data === "[DONE]") {
+          sawDone = true;
+          break;
+        }
+        let json: Record<string, unknown>;
+        try {
+          json = JSON.parse(data) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        if (json.error) {
+          const e = json.error as { message?: string; code?: string };
+          throw new ApiError(mapHttpError(500, JSON.stringify({ error: e }), null));
+        }
+        const choice = (json.choices as Record<string, unknown>[] | undefined)?.[0];
+        const delta = (choice?.delta ?? {}) as Record<string, unknown>;
+        const r = reasoningOf(delta);
+        if (r) yield { type: "reasoning", text: r };
+        if (typeof delta.content === "string" && delta.content) yield { type: "text", text: delta.content };
+        const u = usageOf(json.usage);
+        if (u) yield { type: "usage", usage: u };
+        if (choice?.finish_reason) {
+          finished = true;
+          yield { type: "finish", reason: String(choice.finish_reason) };
+        }
+      }
+    } catch (e) {
+      fail(e);
+    }
+    if (!finished) {
+      // Ditutup tanpa finish_reason: selesai normal jika ada [DONE], terputus jika tidak.
+      if (!sawDone) throw new ApiError({ code: "interrupted", message: "Koneksi ditutup sebelum jawaban selesai." });
+      yield { type: "finish", reason: null };
+    }
+  } finally {
+    clearTimeout(timer);
+    req.signal.removeEventListener("abort", onOuterAbort);
+  }
+}

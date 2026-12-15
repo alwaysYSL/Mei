@@ -41,7 +41,7 @@ export function HomeScreen() {
           })}
         </div>
       </main>
-      <Composer text={text} setText={setText} />
+      <Composer conversationId={null} text={text} setText={setText} />
     </div>
   );
 }
