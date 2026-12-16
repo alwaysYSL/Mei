@@ -4,6 +4,7 @@ import { HomeScreen } from "../features/chat/HomeScreen";
 import { ModelsScreen } from "../features/models/ModelsScreen";
 import { ProviderScreen } from "../features/providers/ProviderScreen";
 import { ProvidersScreen } from "../features/providers/ProvidersScreen";
+import { MarkPreviewScreen } from "../features/settings/MarkPreviewScreen";
 import { SettingsScreen } from "../features/settings/SettingsScreen";
 import { AppShell } from "./AppShell";
 
@@ -18,6 +19,7 @@ export const router = createBrowserRouter([
       { path: "settings/providers", element: <ProvidersScreen /> },
       { path: "settings/providers/:id", element: <ProviderScreen /> },
       { path: "settings/models", element: <ModelsScreen /> },
+      ...(__CHANNEL__ === "dev" ? [{ path: "settings/mei-mark", element: <MarkPreviewScreen /> }] : []),
       { path: "*", element: <HomeScreen /> },
     ],
   },

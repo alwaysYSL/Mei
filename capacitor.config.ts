@@ -21,11 +21,6 @@ const config: CapacitorConfig = {
       resize: "native",
       resizeOnFullScreen: true,
     },
-    SplashScreen: {
-      launchShowDuration: 0,
-      launchAutoHide: true,
-      backgroundColor: "#141414",
-    },
   },
 };
 

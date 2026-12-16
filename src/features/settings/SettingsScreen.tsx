@@ -140,6 +140,7 @@ function AddressForm({ initial, onClose }: { initial: string; onClose: () => voi
 /** Hanya di Mei Dev: data contoh dan uji secure storage. */
 function DevTools() {
   const showToast = useUi((s) => s.showToast);
+  const navigate = useNavigate();
   const run = async (fn: () => Promise<string>) => {
     try {
       showToast(await fn());
@@ -149,6 +150,7 @@ function DevTools() {
   };
   return (
     <Group label="Alat pengembang">
+      <Row label="Pratinjau ikon Mei" sub="Semua fase animasi dan intro" onClick={() => navigate("/settings/mei-mark")} chevron />
       <Row label="Isi chat contoh" sub="9 percakapan untuk menguji sidebar" onClick={() => run(async () => (await seedSampleConversations(), "Chat contoh ditambahkan"))} chevron />
       <Row label="Hapus chat contoh" onClick={() => run(async () => (await removeSampleConversations(), "Chat contoh dihapus"))} chevron />
       <Row

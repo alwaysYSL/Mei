@@ -239,7 +239,7 @@ Parameter yang kosong tidak dikirim. Ini mengurangi error dari model yang tidak 
 
 ### H. Aplikasi Android
 
-- **Identitas:** application ID `com.alwaysysl.mei` (bisa diganti sebelum Phase 2; setelah APK pertama dipasang, ID tidak boleh berubah karena Android akan menganggapnya aplikasi lain dan datanya terpisah). Ikon adaptif dan splash screen (`@capacitor/splash-screen`).
+- **Identitas:** application ID `com.alwaysysl.mei` (bisa diganti sebelum Phase 2; setelah APK pertama dipasang, ID tidak boleh berubah karena Android akan menganggapnya aplikasi lain dan datanya terpisah). Ikon adaptif. Splash sistem berupa warna latar polos; animasi identitas Mei dibuat di dalam aplikasi (docs/DESIGN.md 9).
 - **Tombol back Android** (`@capacitor/app`): menutup bottom sheet atau dialog yang terbuka, lalu sidebar, lalu kembali ke layar sebelumnya. Di layar utama, tekan dua kali untuk keluar.
 - **Status bar** (`@capacitor/status-bar`) mengikuti tema terang atau gelap.
 - **Keyboard** (`@capacitor/keyboard`): composer tetap terlihat saat keyboard muncul, dan daftar pesan tidak melompat.
@@ -886,7 +886,6 @@ Versi terbaru dicek ulang saat setup proyek.
 | @capacitor/core, @capacitor/cli, @capacitor/android | Runtime dan proyek Android (v9) |
 | @capacitor/app | Tombol back, lifecycle, versi aplikasi |
 | @capacitor/status-bar | Warna status bar |
-| @capacitor/splash-screen | Splash screen |
 | @capacitor/keyboard | Penanganan keyboard |
 | @capacitor/share | Share sheet |
 | @capacitor/clipboard | Copy |

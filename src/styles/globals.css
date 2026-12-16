@@ -140,15 +140,6 @@ body {
 .pt-safe { padding-top: env(safe-area-inset-top, 0px); }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
 
-/* Titik tengah tanda Mei berdenyut saat Mei sedang menjawab (docs/DESIGN.md 5). */
-@keyframes mei-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(0.85); }
-}
-.mei-pulse { animation: mei-pulse 1.2s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
-@media (prefers-reduced-motion: reduce) {
-  .mei-pulse { animation: none; }
-}
 
 /* ---- Gerak (docs/DESIGN.md 8) ---- */
 

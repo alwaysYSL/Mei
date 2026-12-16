@@ -11,6 +11,7 @@ import { useUi } from "../../../stores/ui";
 import { alternativeFree } from "../../models/model-utils";
 import { COPY } from "../../persona/microcopy";
 import { MarkdownRenderer } from "../../response/MarkdownRenderer";
+import { markStateFor } from "../mark-state";
 import { retryMessage, stopConversation } from "../chat.service";
 import { ACTION_LABEL, errorCopy, type ErrorAction } from "../error-copy";
 
@@ -55,7 +56,7 @@ export function AssistantMessage({ message: m, conversation, models, providers, 
   return (
     <div className="text-[15px] leading-[1.6]">
       <div className="mb-1.5 flex items-center gap-2 text-[12.5px] text-muted">
-        <MeiMark size={18} active={streaming || queued} className="text-fg" /> Mei · {modelName}
+        <MeiMark size={18} state={markStateFor(m, !!text)} /> Mei · {modelName}
       </div>
 
       {(reasoning || thinking) && (
