@@ -11,6 +11,8 @@ import { useUi } from "../../stores/ui";
 export function HomeScreen() {
   const settings = useSettings();
   const setDraft = useUi((s) => s.setDraft);
+  // Saran disembunyikan begitu pengguna mulai mengetik, agar composer yang memanjang tidak menimpanya.
+  const typing = useUi((s) => !!s.drafts.home);
   // Contoh di kartu saran diganti setiap layar dibuka (docs/DESIGN.md 6).
   const [seed] = useState(() => Math.floor(Math.random() * 1000));
 
@@ -25,7 +27,7 @@ export function HomeScreen() {
           </h1>
           <p className="mt-2 text-[15px] text-muted">{GREETING_SUB}</p>
         </div>
-        <div className="grid grid-cols-2 gap-2.5 pb-3">
+        <div className={`grid grid-cols-2 gap-2.5 pb-3 ${typing ? "hidden" : "anim-fade"}`}>
           {SUGGESTIONS.map((s) => {
             const example = pickExample(s, seed);
             return (

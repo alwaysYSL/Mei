@@ -32,7 +32,8 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 6 * 24 + 16)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 6 * 24)}px`;
+    el.classList.toggle("composer-overflow", el.scrollHeight > el.clientHeight + 1);
   }, [text]);
 
   const send = async () => {
@@ -63,6 +64,8 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
   return (
     <div className="pb-safe shrink-0 bg-bg px-3 pt-2">
       <div className="mb-3.5 flex items-end gap-2.5 rounded-lg border border-line bg-surface py-2.5 pr-2.5 pl-4 transition-colors duration-200 focus-within:border-muted">
+        {/* Jarak vertikal memakai margin, bukan padding textarea: saat isi digulir, teks terpotong rapi
+            di dalam kotak, tidak menempel ke garis tepi composer. */}
         <textarea
           ref={ref}
           rows={1}
@@ -70,7 +73,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
           onChange={(e) => setText(e.target.value)}
           placeholder={busy ? COPY.composerStreaming : COPY.composerPlaceholder}
           aria-label="Pesan untuk Mei"
-          className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-2 text-[15.5px] leading-6 text-fg outline-none placeholder:text-muted"
+          className="my-2 max-h-36 min-h-6 flex-1 resize-none bg-transparent py-0 text-[15.5px] leading-6 text-fg outline-none placeholder:text-muted"
         />
         {busy && conversationId ? (
           <button

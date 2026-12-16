@@ -112,7 +112,7 @@ function ChatScreen({ id }: { id: string | undefined }) {
         }}
         className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-5"
       >
-        <div ref={content} className="mt-auto flex flex-col gap-[18px] py-2">
+        <div ref={content} className="mt-auto flex flex-col gap-[18px] pt-2 pb-5">
           {conversation &&
             path.map((m) =>
               m.role === "user" ? (
@@ -124,6 +124,8 @@ function ChatScreen({ id }: { id: string | undefined }) {
               ),
             )}
         </div>
+        {/* Teks memudar ke latar di tepi bawah, bukan terpotong tajam di atas composer. */}
+        <div aria-hidden="true" className="pointer-events-none sticky bottom-0 -mx-5 -mt-6 h-6 shrink-0 bg-gradient-to-t from-bg to-transparent" />
       </main>
       {!pinned && (
         <div className="pointer-events-none relative">
@@ -134,7 +136,7 @@ function ChatScreen({ id }: { id: string | undefined }) {
               setPinned(true);
               scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
             }}
-            className="ripple anim-pop pointer-events-auto absolute -top-12 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-line bg-surface shadow"
+            className="ripple anim-pop pointer-events-auto absolute -top-12 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-line bg-surface text-fg shadow-[0_4px_14px_rgb(0_0_0/0.35)]"
           >
             <ArrowDown size={18} />
           </button>

@@ -166,23 +166,27 @@ body {
 .anim-screen-back { animation: screen-back var(--dur-enter) var(--ease-enter) both; }
 .anim-toast-out { animation: toast-out 180ms var(--ease-exit) both; }
 
-/* Tombol utama sedikit mengecil saat ditekan. */
-.press { transition: transform 140ms var(--ease-standard), opacity 140ms; }
-.press:active:not(:disabled) { transform: scale(0.92); }
+/* Kelas komponen ada di layer "components" agar utilitas Tailwind (misalnya `absolute`) selalu menang.
+   Sebelumnya `.ripple { position: relative }` menimpa `absolute` dan membuat tombol "ke bawah" memakan tempat. */
+@layer components {
+  /* Tombol utama sedikit mengecil saat ditekan. */
+  .press { transition: transform 140ms var(--ease-standard), opacity 140ms; }
+  .press:active:not(:disabled) { transform: scale(0.92); }
 
-/* Ripple ala Material (core/platform/ripple.ts). */
-.ripple { position: relative; overflow: hidden; isolation: isolate; }
-.ripple-ink {
-  position: absolute;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.12;
-  transform: scale(0);
-  pointer-events: none;
-  z-index: -1;
-  animation: ripple-grow 450ms var(--ease-standard) forwards;
+  /* Ripple ala Material (core/platform/ripple.ts). Elemen yang sudah absolute/fixed tetap menjadi acuan posisi. */
+  .ripple { position: relative; overflow: hidden; isolation: isolate; }
+  .ripple-ink {
+    position: absolute;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.12;
+    transform: scale(0);
+    pointer-events: none;
+    z-index: -1;
+    animation: ripple-grow 450ms var(--ease-standard) forwards;
+  }
+  .ripple-ink.ripple-out { animation: ripple-grow 450ms var(--ease-standard) forwards, ripple-fade 300ms linear forwards; }
 }
-.ripple-ink.ripple-out { animation: ripple-grow 450ms var(--ease-standard) forwards, ripple-fade 300ms linear forwards; }
 @keyframes ripple-grow { to { transform: scale(1); } }
 @keyframes ripple-fade { to { opacity: 0; } }
 
@@ -190,4 +194,9 @@ body {
   .anim-fade, .anim-msg, .anim-pop, .anim-screen, .anim-screen-back, .anim-toast-out { animation: none; }
   .press:active:not(:disabled) { transform: none; }
   .ripple-ink { display: none; }
+}
+
+/* Composer berisi teks panjang: baris di tepi atas/bawah memudar, bukan terpotong tajam. */
+.composer-overflow {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
 }
