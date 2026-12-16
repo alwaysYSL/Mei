@@ -13,6 +13,14 @@ interface UiState {
   drafts: Record<string, string>;
   /** Intro pembuka aplikasi (docs/DESIGN.md 9): "running" sampai tanda Mei mendarat di layar sambutan. */
   intro: "running" | "done";
+  /** Pesan user yang sedang diedit lewat composer. `prevDraft` dikembalikan saat edit dibatalkan. */
+  editing: { conversationId: string; messageId: string; prevDraft: string } | null;
+  /** Pemilih model sedang dibuka untuk "Ulangi dengan model lain" pada jawaban ini. */
+  regenFor: { conversationId: string; messageId: string } | null;
+  startEdit: (conversationId: string, messageId: string, text: string) => void;
+  /** Keluar dari mode edit (dikirim atau dibatalkan); draf sebelum edit dikembalikan. */
+  endEdit: () => void;
+  setRegenFor: (v: { conversationId: string; messageId: string } | null) => void;
   setIntro: (v: "running" | "done") => void;
   setDraft: (key: string, text: string) => void;
   setSidebar: (open: boolean) => void;
@@ -34,6 +42,23 @@ export const useUi = create<UiState>((set) => ({
   drafts: {},
   intro: "running",
   setIntro: (v) => set({ intro: v }),
+  editing: null,
+  regenFor: null,
+  startEdit: (conversationId, messageId, text) =>
+    set((s) => {
+      const prevDraft = s.editing?.conversationId === conversationId ? s.editing.prevDraft : (s.drafts[conversationId] ?? "");
+      return { editing: { conversationId, messageId, prevDraft }, drafts: { ...s.drafts, [conversationId]: text } };
+    }),
+  endEdit: () =>
+    set((s) => {
+      if (!s.editing) return s;
+      const drafts = { ...s.drafts };
+      const { conversationId, prevDraft } = s.editing;
+      if (prevDraft) drafts[conversationId] = prevDraft;
+      else delete drafts[conversationId];
+      return { editing: null, drafts };
+    }),
+  setRegenFor: (v) => set({ regenFor: v, modelSheetOpen: v !== null }),
   setDraft: (key, text) =>
     set((s) => {
       const drafts = { ...s.drafts };

@@ -38,4 +38,20 @@ export const COPY = {
   exitHint: "Tekan sekali lagi untuk keluar",
   noModels: "Belum ada model. Tambahkan provider di Pengaturan.",
   comingSoon: "Segera",
+  backupHint: "API key tidak ikut di file cadangan. Setelah import, masukkan ulang API key di Provider.",
+  confirmReplace: "Semua chat, provider, dan pengaturan di perangkat ini akan diganti isi file. API key provider yang tidak ada di file ikut dihapus.",
+  confirmWipe: "Semua chat, provider, dan pengaturan akan dihapus dari perangkat ini. Ketik HAPUS untuk melanjutkan.",
 };
+
+/** "Export terakhir …" untuk pengaturan Data. */
+export function exportAgo(at: number | null, now = Date.now()): string {
+  if (!at) return "Belum pernah export";
+  const day = (t: number) => {
+    const d = new Date(t);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  };
+  const days = Math.round((day(now) - day(at)) / 86_400_000);
+  if (days <= 0) return "Export terakhir hari ini";
+  if (days === 1) return "Export terakhir kemarin";
+  return `Export terakhir ${days} hari lalu`;
+}

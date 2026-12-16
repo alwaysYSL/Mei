@@ -52,6 +52,93 @@ export function activePath(messages: Message[], leafId: string | null): Message[
   return path.reverse();
 }
 
+export interface SearchHit {
+  /** Cuplikan isi pesan di sekitar kata yang dicari; kosong jika hanya judul yang cocok. */
+  snippet: string;
+}
+
+const SNIPPET_BEFORE = 28;
+const SNIPPET_AFTER = 70;
+
+/** Cuplikan satu baris di sekitar kecocokan pertama. */
+export function makeSnippet(content: string, q: string): string {
+  const flat = content.replace(/[`*_#>|]+/g, "").replace(/\s+/g, " ").trim();
+  const i = flat.toLowerCase().indexOf(q);
+  if (i < 0) return "";
+  const start = Math.max(0, i - SNIPPET_BEFORE);
+  const end = Math.min(flat.length, i + q.length + SNIPPET_AFTER);
+  return `${start > 0 ? "…" : ""}${flat.slice(start, end).trim()}${end < flat.length ? "…" : ""}`;
+}
+
+/**
+ * Mencari di judul dan isi pesan (docs/BLUEPRINT.md 4.F). Semua cabang ikut dicari.
+ * Mengembalikan conversationId → cuplikan pesan pertama yang cocok.
+ */
+export async function searchConversations(query: string): Promise<Map<string, SearchHit>> {
+  const q = query.trim().toLowerCase();
+  const out = new Map<string, SearchHit>();
+  if (!q) return out;
+  const convs = await db.conversations.filter((c) => !c.archived).toArray();
+  const byId = new Map(convs.map((c) => [c.id, c]));
+  for (const c of convs) if (c.title.toLowerCase().includes(q)) out.set(c.id, { snippet: "" });
+  await db.messages
+    .filter((m) => byId.has(m.conversationId) && m.content.toLowerCase().includes(q))
+    .each((m) => {
+      const hit = out.get(m.conversationId);
+      if (!hit || !hit.snippet) out.set(m.conversationId, { snippet: makeSnippet(m.content, q) });
+    });
+  return out;
+}
+
+/** Kunci anak di peta pohon. Pesan pertama (parentId null) dikelompokkan di bawah ROOT. */
+const ROOT = "\u0000root";
+
+/** parentId → anak-anaknya, urut dari yang tertua (urutan cabang ‹ 1/3 ›). */
+export function childrenMap(messages: Message[]): Map<string, Message[]> {
+  const map = new Map<string, Message[]>();
+  for (const m of messages) {
+    const k = m.parentId ?? ROOT;
+    const list = map.get(k);
+    if (list) list.push(m);
+    else map.set(k, [m]);
+  }
+  for (const list of map.values()) list.sort((a, b) => a.createdAt - b.createdAt);
+  return map;
+}
+
+/** Saudara sebuah pesan (termasuk dirinya), yaitu alternatif hasil regenerate atau edit. */
+export function siblingsOf(kids: Map<string, Message[]>, m: Message): Message[] {
+  return kids.get(m.parentId ?? ROOT) ?? [m];
+}
+
+/**
+ * Leaf yang dibuka saat pindah ke sebuah cabang: ujung terdalam yang terakhir diperbarui di bawah
+ * pesan itu, sehingga kembali ke cabang lama membuka percakapan lanjutannya juga.
+ */
+export function latestLeaf(kids: Map<string, Message[]>, from: Message): Message {
+  let best = from;
+  const stack = [from];
+  while (stack.length) {
+    const cur = stack.pop()!;
+    const children = kids.get(cur.id);
+    if (!children?.length) {
+      if (best === from || cur.updatedAt > best.updatedAt) best = cur;
+      continue;
+    }
+    stack.push(...children);
+  }
+  return best;
+}
+
+/** Menampilkan cabang lain: currentLeafId diarahkan ke ujung cabang `targetId`. */
+export async function switchBranch(conversationId: string, targetId: string) {
+  const all = await db.messages.where("conversationId").equals(conversationId).toArray();
+  const target = all.find((m) => m.id === targetId);
+  if (!target) return;
+  const leaf = latestLeaf(childrenMap(all), target);
+  await db.conversations.update(conversationId, { currentLeafId: leaf.id });
+}
+
 /**
  * Pesan berstatus "streaming" atau "queued" saat aplikasi dibuka berarti stream atau antrean
  * sebelumnya terputus (aplikasi ditutup). Ditandai "interrupted" agar bisa diulang.

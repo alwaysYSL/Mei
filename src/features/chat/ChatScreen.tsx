@@ -1,15 +1,18 @@
-import { ArrowDown } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown, Copy, Pencil } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 import { Header } from "../../components/layout/Header";
-import { cancelGestures } from "../../components/ui/gesture";
-import { activePath, useConversation, useMessages } from "../../core/db/repositories/conversations";
+import { Sheet } from "../../components/ui/overlay";
+import { useLongPress } from "../../components/ui/useLongPress";
+import { activePath, childrenMap, siblingsOf, useConversation, useMessages } from "../../core/db/repositories/conversations";
+import type { Message } from "../../core/db/types";
 import { useModels, useProviders } from "../../core/db/repositories/providers";
 import { useSettings } from "../../core/db/repositories/settings";
 import { copyText, haptic } from "../../core/platform/native";
 import { useLive } from "../../stores/live";
 import { useUi } from "../../stores/ui";
 import { AssistantMessage } from "./components/AssistantMessage";
+import { BranchNav, type Branch } from "./components/BranchNav";
 import { Composer } from "./components/Composer";
 
 // Layar percakapan (docs/BLUEPRINT.md 5). Auto-scroll mengikuti stream selama pengguna di bawah:
@@ -52,7 +55,25 @@ function ChatScreen({ id }: { id: string | undefined }) {
     if (el) el.scrollTop = el.scrollHeight;
   };
 
-  const path = conversation && messages ? activePath(messages, conversation.currentLeafId) : [];
+  const path = useMemo(() => (conversation && messages ? activePath(messages, conversation.currentLeafId) : []), [conversation, messages]);
+  const kids = useMemo(() => childrenMap(messages ?? []), [messages]);
+  const branchOf = (m: Message): Branch => {
+    const siblings = siblingsOf(kids, m);
+    return { siblings, index: Math.max(0, siblings.findIndex((x) => x.id === m.id)) };
+  };
+  const busy = !!activeId;
+  const showToast = useUi((s) => s.showToast);
+  const startEdit = useUi((s) => s.startEdit);
+  // Menu tekan lama pesan user. Dirender di luar area gulir agar sheet menutupi layar penuh.
+  const [menuFor, setMenuFor] = useState<Message | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = () => setMenuOpen(false);
+  const editingId = useUi((s) => (s.editing && s.editing.conversationId === id ? s.editing.messageId : null));
+  const endEdit = useUi((s) => s.endEdit);
+  // Pesan yang sedang diedit tidak lagi tampil (misalnya pindah cabang): keluar dari mode edit.
+  useEffect(() => {
+    if (editingId && messages && !path.some((m) => m.id === editingId)) endEdit();
+  }, [editingId, messages, path, endEdit]);
   const lastStatus = path[path.length - 1]?.status;
   const count = path.length;
 
@@ -114,12 +135,33 @@ function ChatScreen({ id }: { id: string | undefined }) {
       >
         <div ref={content} className="mt-auto flex flex-col gap-[18px] pt-2 pb-5">
           {conversation &&
-            path.map((m) =>
+            path.map((m, i) =>
               m.role === "user" ? (
-                <UserBubble key={m.id} text={m.content} fresh={m.createdAt > openedAt} />
+                <UserBubble
+                  key={m.id}
+                  message={m}
+                  conversationId={conversation.id}
+                  fresh={m.createdAt > openedAt}
+                  branch={branchOf(m)}
+                  busy={busy}
+                  editing={m.id === editingId}
+                  onMenu={() => {
+                    setMenuFor(m);
+                    setMenuOpen(true);
+                  }}
+                />
               ) : (
                 <div key={m.id} className={m.createdAt > openedAt ? "anim-msg" : undefined}>
-                  <AssistantMessage message={m} conversation={conversation} models={models} providers={providers} address={settings?.address ?? ""} />
+                  <AssistantMessage
+                    message={m}
+                    conversation={conversation}
+                    models={models}
+                    providers={providers}
+                    address={settings?.address ?? ""}
+                    branch={branchOf(m)}
+                    isLast={i === path.length - 1}
+                    busy={busy}
+                  />
                 </div>
               ),
             )}
@@ -143,45 +185,82 @@ function ChatScreen({ id }: { id: string | undefined }) {
         </div>
       )}
       <Composer conversationId={id ?? null} />
+      <Sheet open={menuOpen} onClose={closeMenu} title={(menuFor?.content ?? "").replace(/\s+/g, " ").slice(0, 80)}>
+        <div className="flex flex-col">
+          <MenuAction
+            icon={<Copy size={18} />}
+            label="Salin"
+            onClick={() => {
+              closeMenu();
+              void copyText(menuFor?.content ?? "").then((ok) => showToast(ok ? "Pesan disalin" : "Gagal menyalin"));
+            }}
+          />
+          <MenuAction
+            icon={<Pencil size={18} />}
+            label="Edit"
+            sub={busy ? "Tunggu Mei selesai menjawab" : "Jawaban lama tetap tersimpan sebagai versi lain"}
+            disabled={busy}
+            onClick={() => {
+              closeMenu();
+              haptic.tap();
+              if (menuFor && id) startEdit(id, menuFor.id, menuFor.content);
+            }}
+          />
+        </div>
+      </Sheet>
     </div>
   );
 }
 
-/** Gelembung pesan pengguna. Tekan lama untuk menyalin; dibatalkan jika jari bergeser. */
-function UserBubble({ text, fresh }: { text: string; fresh: boolean }) {
-  const showToast = useUi((s) => s.showToast);
-  const timer = useRef<number | null>(null);
-  const start = useRef({ x: 0, y: 0 });
-  const cancel = () => {
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = null;
-  };
+/**
+ * Gelembung pesan pengguna. Tekan lama untuk menyalin atau mengedit (edit membuat cabang baru).
+ * Navigasi cabang tampil di bawahnya jika pesan ini punya versi lain.
+ */
+function UserBubble({
+  message: m,
+  conversationId,
+  fresh,
+  branch,
+  busy,
+  editing,
+  onMenu,
+}: {
+  message: Message;
+  conversationId: string;
+  fresh: boolean;
+  branch: Branch;
+  busy: boolean;
+  editing: boolean;
+  onMenu: () => void;
+}) {
+  const press = useLongPress(onMenu);
+
   return (
-    <div
-      onPointerDown={(e) => {
-        start.current = { x: e.clientX, y: e.clientY };
-        timer.current = window.setTimeout(() => {
-          timer.current = null;
-          cancelGestures();
-          haptic.press();
-          void copyText(text).then((ok) => showToast(ok ? "Pesan disalin" : "Gagal menyalin"));
-        }, 500);
-      }}
-      onPointerMove={(e) => {
-        if (Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 8) cancel();
-      }}
-      onTouchMove={(e) => {
-        // Pointer event bisa tidak terkirim saat gesture lain memanggil preventDefault.
-        const t = e.touches[0];
-        if (Math.hypot(t.clientX - start.current.x, t.clientY - start.current.y) > 8) cancel();
-      }}
-      onPointerUp={cancel}
-      onPointerLeave={cancel}
-      onPointerCancel={cancel}
-      onContextMenu={(e) => e.preventDefault()}
-      className={`max-w-[82%] self-end rounded-[24px_24px_6px_24px] bg-user px-[15px] py-[11px] text-[15px] leading-[1.45] whitespace-pre-wrap transition-transform duration-150 select-none active:scale-[0.98] ${fresh ? "anim-msg" : ""}`}
-    >
-      {text}
+    <div className={`flex flex-col items-end ${fresh ? "anim-msg" : ""}`}>
+      <div
+        {...press.handlers}
+        className={`max-w-[82%] rounded-[24px_24px_6px_24px] bg-user px-[15px] py-[11px] text-[15px] leading-[1.45] whitespace-pre-wrap transition-[transform,box-shadow] duration-150 select-none active:scale-[0.98] ${editing ? "ring-2 ring-fg/60" : ""}`}
+      >
+        {m.content}
+      </div>
+      {branch.siblings.length > 1 && (
+        <div className="-mr-2 mt-0.5">
+          <BranchNav conversationId={conversationId} branch={branch} disabled={busy} />
+        </div>
+      )}
+
     </div>
+  );
+}
+
+function MenuAction({ icon, label, sub, onClick, disabled = false }: { icon: ReactNode; label: string; sub?: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} className="ripple flex items-center gap-3 rounded-md px-2 py-3 text-left text-[15px] disabled:opacity-40">
+      {icon}
+      <span>
+        {label}
+        {sub && <span className="block text-[12.5px] text-muted">{sub}</span>}
+      </span>
+    </button>
   );
 }

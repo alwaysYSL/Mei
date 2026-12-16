@@ -46,5 +46,4 @@ src/
   styles/         token desain dan CSS global
 android/          proyek Android (Capacitor)
 resources/        sumber ikon dan splash (@capacitor/assets)
-spikes/phase0/    aplikasi uji Phase 0, dihapus setelah kodenya dipindahkan
 ```

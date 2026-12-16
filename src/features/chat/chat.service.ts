@@ -3,10 +3,11 @@ import { findRejectedParam, type ChatError } from "../../core/api/errors";
 import { buildChatBody } from "../../core/api/request-builder";
 import { buildContext } from "../../core/context/context-builder";
 import { db, newId } from "../../core/db/db";
-import { activePath } from "../../core/db/repositories/conversations";
+import { activePath, childrenMap } from "../../core/db/repositories/conversations";
 import { rememberRejectedParam } from "../../core/db/repositories/providers";
 import { getSettings } from "../../core/db/repositories/settings";
-import type { Conversation, Message, MessageError, TokenUsage } from "../../core/db/types";
+import { TITLE_PROMPT } from "../../core/context/prompts";
+import type { Conversation, Message, MessageError, Model, Provider, TokenUsage } from "../../core/db/types";
 import { holdAwake, releaseAwake } from "../../core/platform/keep-awake";
 import { readApiKey } from "../../core/platform/secrets";
 import { currentQuota, useLive } from "../../stores/live";
@@ -17,17 +18,28 @@ import { currentQuota, useLive } from "../../stores/live";
 // - Isi pesan disimpan ke database setiap ±1 detik selama streaming; UI membaca store `live`.
 // - 429: pesan diantrekan dan dikirim ulang otomatis sekali setelah retry-after (8.G).
 // - 400 karena parameter opsional yang dikirim: ulangi sekali tanpa parameter itu dan ingat per model (8.C).
+// - Regenerate dan edit prompt membuat cabang baru di pohon pesan (7.E); Continue menyambung
+//   jawaban yang terpotong di pesan yang sama.
 
 const SAVE_EVERY_MS = 1000;
 const DEFAULT_RETRY_S = 30;
 /** Penanda job yang sudah diklaim tetapi pesan assistant-nya belum dibuat. */
 const PENDING = "pending";
 
+/** Isi jawaban yang sudah ada saat Continue; teks baru disambung di belakangnya. */
+interface ContinueBase {
+  text: string;
+  reasoning: string;
+  reasoningMs: number | null;
+  usage: TokenUsage | null;
+}
+
 interface Job {
   conversationId: string;
   messageId: string;
   controller: AbortController;
   queueTimer?: ReturnType<typeof setTimeout>;
+  base?: ContinueBase;
 }
 
 const jobs = new Map<string, Job>();
@@ -61,6 +73,33 @@ function release(job: Job) {
   const live = useLive.getState();
   live.setActive(job.conversationId, null);
   live.clearLive(job.messageId);
+}
+
+function userMessage(conversationId: string, parentId: string | null, text: string, now: number): Message {
+  return {
+    id: newId(), conversationId, parentId, role: "user", content: text.trim(), reasoning: null, status: "complete", error: null,
+    finishReason: null, providerId: null, modelId: null, usage: null, createdAt: now, updatedAt: now,
+  };
+}
+
+function assistantMessage(conversationId: string, parentId: string, model: Model, now: number): Message {
+  return {
+    id: newId(), conversationId, parentId, role: "assistant", content: "", reasoning: null, status: "streaming", error: null,
+    finishReason: null, providerId: model.providerId, modelId: model.modelId, usage: null, createdAt: now, updatedAt: now,
+  };
+}
+
+/** Menyimpan pesan baru, menjadikan `leaf` cabang yang tampil, lalu menjalankan job. */
+async function startBranch(job: Job, conv: Conversation, messages: Message[], leaf: Message, model: Model) {
+  const now = Date.now();
+  const saved: Conversation = { ...conv, modelRef: model.id, currentLeafId: leaf.id, updatedAt: now };
+  await db.transaction("rw", db.conversations, db.messages, async () => {
+    await db.conversations.put(saved);
+    await db.messages.bulkAdd(messages);
+  });
+  job.messageId = leaf.id;
+  useLive.getState().setActive(conv.id, leaf.id);
+  void runAssistant(job);
 }
 
 const titleFrom = (text: string) => {
@@ -97,27 +136,10 @@ export async function sendMessage(conversationId: string | null, text: string): 
     }
     job ??= claim(conv.id, PENDING);
 
-    const user: Message = {
-      id: newId(), conversationId: conv.id, parentId: conv.currentLeafId, role: "user", content: text.trim(),
-      reasoning: null, status: "complete", error: null, finishReason: null, providerId: null, modelId: null, usage: null,
-      createdAt: now, updatedAt: now,
-    };
-    const assistant: Message = {
-      id: newId(), conversationId: conv.id, parentId: user.id, role: "assistant", content: "", reasoning: null,
-      status: "streaming", error: null, finishReason: null, providerId: model.providerId, modelId: model.modelId, usage: null,
-      createdAt: now + 1, updatedAt: now + 1,
-    };
-    const saved: Conversation = { ...conv, modelRef: conv.modelRef ?? model.id, currentLeafId: assistant.id, updatedAt: now };
-
-    await db.transaction("rw", db.conversations, db.messages, async () => {
-      await db.conversations.put(saved);
-      await db.messages.bulkAdd([user, assistant]);
-    });
-
-    job.messageId = assistant.id;
-    useLive.getState().setActive(saved.id, assistant.id);
-    void runAssistant(job);
-    return saved.id;
+    const user = userMessage(conv.id, conv.currentLeafId, text, now);
+    const assistant = assistantMessage(conv.id, user.id, model, now + 1);
+    await startBranch(job, { ...conv, modelRef: conv.modelRef ?? model.id }, [user, assistant], assistant, model);
+    return conv.id;
   } catch (e) {
     if (job) release(job);
     throw e;
@@ -136,6 +158,70 @@ export async function stopConversation(conversationId: string) {
     release(job);
   }
   // Selain antrean, runAssistant memeriksa sinyal setelah setiap langkah dan menutup job sendiri.
+}
+
+/** Menghentikan semua job (sebelum import "ganti semua" atau hapus semua data). */
+export async function stopAll() {
+  await Promise.all([...jobs.keys()].map((id) => stopConversation(id)));
+}
+
+/**
+ * Regenerate: jawaban alternatif sebagai saudara jawaban `messageId` (anak dari pesan user yang
+ * sama). Jawaban lama tetap ada dan bisa dibuka lewat navigasi cabang.
+ */
+export async function regenerateMessage(conversationId: string, messageId: string, opts: { modelRef?: string } = {}) {
+  const job = claim(conversationId, PENDING);
+  try {
+    const conv = await db.conversations.get(conversationId);
+    const msg = await db.messages.get(messageId);
+    if (!conv || !msg || msg.role !== "assistant" || !msg.parentId) return release(job);
+    const modelRef = opts.modelRef ?? conv.modelRef;
+    const model = modelRef ? await db.models.get(modelRef) : undefined;
+    if (!model) throw new NoModelError();
+    const assistant = assistantMessage(conv.id, msg.parentId, model, Date.now());
+    await startBranch(job, conv, [assistant], assistant, model);
+  } catch (e) {
+    release(job);
+    throw e;
+  }
+}
+
+/** Edit prompt: pesan user baru sebagai saudara pesan `messageId`, lalu jawaban baru di bawahnya. */
+export async function editMessage(conversationId: string, messageId: string, text: string) {
+  const job = claim(conversationId, PENDING);
+  try {
+    const conv = await db.conversations.get(conversationId);
+    const orig = await db.messages.get(messageId);
+    if (!conv || !orig || orig.role !== "user") return release(job);
+    const model = conv.modelRef ? await db.models.get(conv.modelRef) : undefined;
+    if (!model) throw new NoModelError();
+    const now = Date.now();
+    const user = userMessage(conv.id, orig.parentId, text, now);
+    const assistant = assistantMessage(conv.id, user.id, model, now + 1);
+    await startBranch(job, conv, [user, assistant], assistant, model);
+  } catch (e) {
+    release(job);
+    throw e;
+  }
+}
+
+/**
+ * Continue: melanjutkan jawaban yang terpotong (batas token), terputus, atau dihentikan.
+ * Teks baru disambung ke pesan yang sama. Hanya untuk jawaban terakhir di cabangnya.
+ */
+export async function continueMessage(conversationId: string, messageId: string) {
+  const job = claim(conversationId, messageId);
+  try {
+    const msg = await db.messages.get(messageId);
+    const hasChildren = msg ? (childrenMap(await db.messages.where("conversationId").equals(conversationId).toArray()).get(msg.id)?.length ?? 0) > 0 : true;
+    if (!msg || msg.role !== "assistant" || !msg.content.trim() || hasChildren) return release(job);
+    job.base = { text: msg.content, reasoning: msg.reasoning ?? "", reasoningMs: msg.reasoningMs ?? null, usage: msg.usage };
+    await db.messages.update(messageId, { status: "streaming", error: null, finishReason: null, updatedAt: Date.now() });
+  } catch (e) {
+    release(job);
+    throw e;
+  }
+  void runAssistant(job);
 }
 
 /** Mengulang jawaban yang gagal, terputus, atau diantrekan di pesan yang sama. */
@@ -199,12 +285,17 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     return true;
   };
 
-  let text = "";
-  let reasoning = "";
+  // Continue: mulai dari isi yang sudah ada. `fresh` = belum ada teks baru dari request ini.
+  const base = job.base;
+  const baseText = base?.text ?? "";
+  let text = baseText;
+  let reasoning = base?.reasoning ?? "";
   let reasoningStart: number | null = null;
-  let reasoningMs: number | null = null;
+  let reasoningMs: number | null = base?.reasoningMs ?? null;
   let finishReason: string | null = null;
   let usage: TokenUsage | null = null;
+  let newReasoning = false;
+  const fresh = () => text === baseText;
 
   try {
     const msg = await db.messages.get(id);
@@ -240,6 +331,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     const all = await db.messages.where("conversationId").equals(conv.id).toArray();
     const ctx = buildContext({
       path: activePath(all, msg.parentId),
+      continuation: base?.text,
       persona: conv.persona,
       userName: settings.userName,
       address: settings.address,
@@ -282,6 +374,8 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       })) {
         if (ev.type === "reasoning") {
           reasoningStart ??= Date.now();
+          if (!newReasoning && reasoning) reasoning += "\n\n";
+          newReasoning = true;
           reasoning += ev.text;
         } else if (ev.type === "text") {
           if (reasoningStart !== null && reasoningMs === null) reasoningMs = Date.now() - reasoningStart;
@@ -292,8 +386,9 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       }
       if (reasoningStart !== null && reasoningMs === null) reasoningMs = Date.now() - reasoningStart;
       cleanupLocal();
+      usage = addUsage(base?.usage ?? null, usage);
 
-      const exhausted = finishReason === "length" && !text.trim();
+      const exhausted = finishReason === "length" && !text.slice(baseText.length).trim();
       await settle({
         content: text,
         reasoning: reasoning || null,
@@ -304,13 +399,14 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         error: exhausted ? { code: "reasoning_exhausted", message: "" } : null,
       });
       await db.conversations.update(conv.id, { updatedAt: Date.now() });
+      if (!exhausted) void autoTitle(conv.id, model, provider, key.value);
     } catch (e) {
       cleanupLocal();
-      const partial = { content: text, reasoning: reasoning || null, reasoningMs, usage };
+      const partial = { content: text, reasoning: reasoning || null, reasoningMs, usage: addUsage(base?.usage ?? null, usage) };
       if ((e as Error).name === "AbortError") return void (await settle({ ...partial, status: "stopped", error: null }));
 
       const err = e instanceof ApiError ? e.error : ({ code: "network", message: String((e as Error)?.message ?? e) } as ChatError);
-      if (err.code === "rate_limit" && attempt.rate === 0 && !text) {
+      if (err.code === "rate_limit" && attempt.rate === 0 && fresh()) {
         keepJob = settled = true;
         await update(partial);
         const r = currentQuota(useLive.getState().rates[model.id]);
@@ -318,7 +414,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         return await queue(job, at + 500, attempt, toMessageError(err));
       }
       const param = err.code === "bad_param" ? findRejectedParam(err.message, Object.keys(body)) : undefined;
-      if (param && attempt.param === 0 && !text) {
+      if (param && attempt.param === 0 && fresh()) {
         keepJob = settled = true;
         await rememberRejectedParam(model.id, param);
         return await runAssistant(job, { ...attempt, param: 1 });
@@ -351,4 +447,89 @@ async function queue(job: Job, at: number, attempt: { rate: number; param: numbe
       await runAssistant(job, { ...attempt, rate: attempt.rate + 1 });
     })().catch(() => release(job));
   }, Math.max(0, at - Date.now()));
+}
+
+function addUsage(a: TokenUsage | null, b: TokenUsage | null): TokenUsage | null {
+  if (!a) return b;
+  if (!b) return a;
+  const sum = (x?: number, y?: number) => (x === undefined && y === undefined ? undefined : (x ?? 0) + (y ?? 0));
+  return {
+    promptTokens: sum(a.promptTokens, b.promptTokens),
+    completionTokens: sum(a.completionTokens, b.completionTokens),
+    totalTokens: sum(a.totalTokens, b.totalTokens),
+  };
+}
+
+const TITLE_TIMEOUT_MS = 30_000;
+
+/** Membersihkan jawaban model menjadi judul satu baris. */
+export function cleanTitle(raw: string): string {
+  const line = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim().split("\n")[0] ?? "";
+  const t = line
+    .replace(/^(title|judul)\s*:\s*/i, "")
+    .replace(/[*_#`]/g, "")
+    .replace(/^["'“”‘’«»\s]+|["'“”‘’«»\s]+$/g, "")
+    .replace(/[.!?。:;,]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return t.length > 60 ? `${t.slice(0, 57).trimEnd()}…` : t;
+}
+
+/**
+ * Judul otomatis lewat model (setting, default mati). Satu request kecil setelah jawaban pertama
+ * selesai, memakai model percakapan itu. Dilewati jika kuota diketahui habis, dan judul yang
+ * sudah diganti pengguna tidak pernah ditimpa. Kegagalan diabaikan; judul potongan pesan tetap.
+ */
+async function autoTitle(conversationId: string, model: Model, provider: Provider, apiKey: string) {
+  try {
+    const settings = await getSettings();
+    const conv = await db.conversations.get(conversationId);
+    if (!settings.autoTitle || !conv || conv.titleSource !== "auto") return;
+    const quota = currentQuota(useLive.getState().rates[model.id]);
+    if (quota && quota.remaining <= 0) return;
+
+    const all = await db.messages.where("conversationId").equals(conversationId).toArray();
+    const path = activePath(all, conv.currentLeafId);
+    const user = path.find((m) => m.role === "user");
+    const answer = path.find((m) => m.role === "assistant" && m.content.trim());
+    if (!user || !answer) return;
+
+    const levels = model.reasoningLevels;
+    const lowest = ["none", "minimal", "low"].find((l) => levels.includes(l));
+    const body = buildChatBody({
+      modelId: model.modelId,
+      messages: [
+        { role: "system", content: TITLE_PROMPT },
+        { role: "user", content: `User:\n${user.content.slice(0, 1500)}\n\nAssistant:\n${answer.content.slice(0, 1500)}` },
+      ],
+      params: { reasoningEffort: lowest },
+      providerOptions: provider.options,
+      rejectedParams: model.overrides.rejectedParams,
+    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TITLE_TIMEOUT_MS);
+    let raw = "";
+    try {
+      for await (const ev of streamChat({
+        baseUrl: provider.baseUrl,
+        apiKey,
+        body,
+        signal: controller.signal,
+        onRate: (r) => useLive.getState().setRate(model.id, r),
+      })) {
+        if (ev.type === "text") raw += ev.text;
+        if (raw.length > 400) break;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    const title = cleanTitle(raw);
+    if (!title) return;
+    await db.transaction("rw", db.conversations, async () => {
+      const cur = await db.conversations.get(conversationId);
+      if (cur?.titleSource === "auto") await db.conversations.update(conversationId, { title, titleSource: "model" });
+    });
+  } catch {
+    // Judul otomatis tidak penting; abaikan semua kegagalan.
+  }
 }

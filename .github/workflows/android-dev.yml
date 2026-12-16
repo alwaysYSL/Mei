@@ -10,9 +10,7 @@ on:
     branches: ["**"]
     paths-ignore:
       - "docs/**"
-      - "spikes/**"
       - "**.md"
-      - ".github/workflows/phase0-apk.yml"
       - ".github/workflows/android-release.yml"
   workflow_dispatch:
 

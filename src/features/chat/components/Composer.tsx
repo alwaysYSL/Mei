@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Pencil, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { db } from "../../../core/db/db";
@@ -7,9 +7,11 @@ import { useLive } from "../../../stores/live";
 import { useUi } from "../../../stores/ui";
 import { haptic } from "../../../core/platform/native";
 import { COPY } from "../../persona/microcopy";
-import { NoModelError, sendMessage, stopConversation } from "../chat.service";
+import { useBackToClose } from "../../../components/ui/useBackToClose";
+import { BusyError, editMessage, NoModelError, sendMessage, stopConversation } from "../chat.service";
 
 // Composer (docs/DESIGN.md 5). Saat Mei menjawab, tombol kirim berubah menjadi tombol stop.
+// Mode edit: teks pesan lama dimuat ke sini; mengirim membuat cabang baru (edit prompt).
 
 export function Composer({ conversationId }: { conversationId: string | null }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -25,6 +27,18 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
   const providerCount = useLiveQuery(() => db.providers.count(), []);
   const busy = useLive((s) => (conversationId ? !!s.active[conversationId] : false));
   const [sending, setSending] = useState(false);
+  const editing = useUi((s) => (conversationId && s.editing && s.editing.conversationId === conversationId ? s.editing : null));
+  const endEdit = useUi((s) => s.endEdit);
+  useBackToClose(!!editing, endEdit);
+
+  // Masuk mode edit: fokus ke composer dengan kursor di akhir teks.
+  const editingId = editing?.messageId;
+  useEffect(() => {
+    const el = ref.current;
+    if (!editingId || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [editingId]);
   const canSend = text.trim().length > 0 && !busy && !sending && providerCount !== undefined;
 
   // Tinggi textarea mengikuti isi, maksimal 6 baris.
@@ -46,11 +60,18 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
     setSending(true);
     haptic.tap();
     try {
+      if (editing && conversationId) {
+        await editMessage(conversationId, editing.messageId, text);
+        endEdit();
+        return;
+      }
       const id = await sendMessage(conversationId, text);
       setText("");
       if (id !== conversationId) navigate(`/c/${id}`, { replace: !!conversationId });
     } catch (e) {
-      if (e instanceof NoModelError) {
+      if (e instanceof BusyError) {
+        showToast(e.message);
+      } else if (e instanceof NoModelError) {
         showToast(COPY.pickModelFirst);
         setModelSheet(true);
       } else {
@@ -63,6 +84,15 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
 
   return (
     <div className="pb-safe shrink-0 bg-bg px-3 pt-2">
+      {editing && (
+        <div className="anim-fade mb-1.5 flex items-center gap-2 px-2 text-[12.5px] text-muted">
+          <Pencil size={14} />
+          <span className="flex-1">Mengedit pesan</span>
+          <button type="button" onClick={endEdit} className="ripple -mr-1 flex items-center gap-1 rounded-pill px-2.5 py-1 font-medium text-fg">
+            <X size={14} /> Batal
+          </button>
+        </div>
+      )}
       <div className="mb-3.5 flex items-end gap-2.5 rounded-lg border border-line bg-surface py-2.5 pr-2.5 pl-4 transition-colors duration-200 focus-within:border-muted">
         {/* Jarak vertikal memakai margin, bukan padding textarea: saat isi digulir, teks terpotong rapi
             di dalam kotak, tidak menempel ke garis tepi composer. */}
@@ -90,7 +120,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
         ) : (
           <button
             type="button"
-            aria-label="Kirim"
+            aria-label={editing ? "Kirim versi baru" : "Kirim"}
             onClick={() => void send()}
             disabled={!canSend}
             className={`press grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent transition-[opacity,transform] duration-200 disabled:opacity-30 ${canSend ? "scale-100" : "scale-90"}`}

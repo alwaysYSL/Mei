@@ -13,6 +13,7 @@ import { COPY } from "../persona/microcopy";
 import { isFree } from "./mappers";
 import { haptic } from "../../core/platform/native";
 import { chooseModel, formatSunset, modelTags, sortModels } from "./model-utils";
+import { regenerateMessage } from "../chat/chat.service";
 
 // Pemilih model (docs/DESIGN.md 5): cari, Gratis per provider, Favorit, lalu semua model per provider.
 
@@ -29,8 +30,13 @@ export function ModelSheet() {
   const providers = useProviders();
   const rates = useLive((s) => s.rates);
   const [query, setQuery] = useState("");
+  // Dibuka dari tekan lama tombol ulangi: model yang dipilih langsung dipakai untuk jawaban alternatif.
+  const regenFor = useUi((s) => s.regenFor);
+  const setRegenFor = useUi((s) => s.setRegenFor);
+  const showToast = useUi((s) => s.showToast);
   const close = () => {
-    setOpen(false);
+    if (useUi.getState().regenFor) setRegenFor(null);
+    else setOpen(false);
     setQuery("");
   };
 
@@ -62,12 +68,17 @@ export function ModelSheet() {
 
   const pick = async (m: Model) => {
     haptic.tap();
+    if (regenFor) {
+      close();
+      await regenerateMessage(regenFor.conversationId, regenFor.messageId, { modelRef: m.id }).catch((e) => showToast(String((e as Error)?.message ?? e)));
+      return;
+    }
     await chooseModel(m.id, conversationId);
     close();
   };
 
   return (
-    <Sheet open={open} onClose={close} title="Pilih model" tall>
+    <Sheet open={open} onClose={close} title={regenFor ? "Ulangi dengan model" : "Pilih model"} tall>
       <label className="mb-3 flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-2.5 text-muted">
         <Search size={17} />
         <input

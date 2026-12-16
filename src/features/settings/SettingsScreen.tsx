@@ -13,10 +13,9 @@ import type { Persona } from "../../core/db/types";
 import { isNative } from "../../core/platform";
 import { deleteApiKey, readApiKey, saveApiKey } from "../../core/platform/secrets";
 import { useUi } from "../../stores/ui";
-import { COPY } from "../persona/microcopy";
+import { exportAgo } from "../persona/microcopy";
 
 // Pengaturan (mockup arah E, layar lanjutan; docs/BLUEPRINT.md 5).
-// Baris bertanda "Segera" diisi di phase berikutnya.
 
 export function SettingsScreen() {
   const navigate = useNavigate();
@@ -87,14 +86,13 @@ export function SettingsScreen() {
           <Row label="Layar tetap menyala" sub="Selama Mei menjawab">
             <Toggle label="Layar tetap menyala" checked={settings.keepAwake} onChange={set("keepAwake")} />
           </Row>
-          <Row label="Judul otomatis" sub="Memakai 1 request kuota">
+          <Row label="Judul otomatis" sub="Dibuat model setelah jawaban pertama, memakai 1 request kuota">
             <Toggle label="Judul otomatis" checked={settings.autoTitle} onChange={set("autoTitle")} />
           </Row>
         </Group>
 
         <Group label="Data">
-          <Row label="Export dan import" value={COPY.comingSoon} />
-          <Row label={<span className="text-danger">Hapus semua data</span>} value={COPY.comingSoon} />
+          <Row label="Data dan cadangan" sub={exportAgo(settings.lastExportAt)} onClick={() => navigate("/settings/data")} chevron />
         </Group>
 
         <Group label="Tentang">
