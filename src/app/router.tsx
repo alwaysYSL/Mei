@@ -1,5 +1,5 @@
 import { createBrowserRouter } from "react-router";
-import { ChatScreen } from "../features/chat/ChatScreen";
+import { ChatRoute } from "../features/chat/ChatScreen";
 import { HomeScreen } from "../features/chat/HomeScreen";
 import { ModelsScreen } from "../features/models/ModelsScreen";
 import { ProviderScreen } from "../features/providers/ProviderScreen";
@@ -13,7 +13,7 @@ export const router = createBrowserRouter([
     element: <AppShell />,
     children: [
       { index: true, element: <HomeScreen /> },
-      { path: "c/:id", element: <ChatScreen /> },
+      { path: "c/:id", element: <ChatRoute /> },
       { path: "settings", element: <SettingsScreen /> },
       { path: "settings/providers", element: <ProvidersScreen /> },
       { path: "settings/providers/:id", element: <ProviderScreen /> },

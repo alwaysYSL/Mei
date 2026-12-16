@@ -61,14 +61,25 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
 
   const effectiveKey = apiKey.trim() || storedKey || "";
 
+  /** Kembali ke layar sebelumnya tanpa menumpuk entri riwayat; ke daftar provider jika tidak ada riwayat. */
+  const leave = () => {
+    if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1);
+    else navigate("/settings/providers", { replace: true });
+  };
+
   const runTest = async () => {
     const url = normalizeBaseUrl(baseUrl);
     if (!url.ok) return showToast(url.error);
     setBaseUrl(url.url);
     setBusy("test");
-    const check = await testConnection({ baseUrl: url.url, apiKey: effectiveKey, preset, options: provider?.options ?? PRESETS[preset].options }, setProgress);
-    if (provider) await updateProvider(provider.id, { lastCheck: check });
-    setBusy("");
+    try {
+      const check = await testConnection({ baseUrl: url.url, apiKey: effectiveKey, preset, options: provider?.options ?? PRESETS[preset].options }, setProgress);
+      if (provider) await updateProvider(provider.id, { lastCheck: check });
+    } catch (e) {
+      showToast(`Uji gagal: ${String((e as Error)?.message ?? e)}`);
+    } finally {
+      setBusy("");
+    }
   };
 
   const save = async () => {
@@ -99,8 +110,7 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
       } catch (e) {
         showToast(`Tersimpan, tetapi model gagal diambil: ${e instanceof ApiError ? e.error.message || e.error.code : String(e)}`);
       }
-      if (provider) navigate(-1);
-      else navigate("/settings/providers", { replace: true });
+      leave();
     } catch (e) {
       showToast(`Gagal menyimpan: ${String((e as Error)?.message ?? e)}`);
     } finally {
@@ -208,7 +218,7 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
             variant="danger"
             onClick={() => {
               if (!provider) return;
-              void deleteProvider(provider.id).then(() => navigate("/settings/providers", { replace: true }));
+              void deleteProvider(provider.id).then(leave);
             }}
           >
             Hapus

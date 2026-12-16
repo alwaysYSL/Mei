@@ -74,6 +74,14 @@ describe("streamChat", () => {
     ]);
   });
 
+  it("SSE dengan content-type salah tetap dibaca sebagai stream", async () => {
+    const res = new Response(chunk({ content: "hai" }) + `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`, {
+      status: 200,
+      headers: { "content-type": "application/octet-stream" },
+    });
+    expect(await run(res)).toEqual([{ type: "text", text: "hai" }, { type: "finish", reason: "stop" }]);
+  });
+
   it("error di tengah stream → ApiError", async () => {
     const res = sseResponse([chunk({ content: "a" }), `data: ${JSON.stringify({ error: { message: "upstream failed" } })}\n\n`]);
     await expect(run(res)).rejects.toBeInstanceOf(ApiError);
@@ -91,5 +99,50 @@ describe("streamChat", () => {
     );
     const it = streamChat({ baseUrl: "https://x/v1", apiKey: "k", body: {}, signal: controller.signal });
     await expect(it.next()).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("stop sebelum request dimulai → AbortError tanpa fetch", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const c = new AbortController();
+    c.abort();
+    await expect(streamChat({ baseUrl: "https://x/v1", apiKey: "k", body: {}, signal: c.signal }).next()).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("komentar keep-alive mencegah timeout stream diam", async () => {
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(c) {
+        for (let i = 0; i < 4; i++) {
+          c.enqueue(enc.encode(": keep-alive\n\n"));
+          await new Promise((r) => setTimeout(r, 40));
+        }
+        c.enqueue(enc.encode(chunk({ content: "selesai" }) + "data: [DONE]\n\n"));
+        c.close();
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } })));
+    const events: StreamEvent[] = [];
+    for await (const e of streamChat({ baseUrl: "https://x/v1", apiKey: "k", body: {}, signal: new AbortController().signal, stallTimeoutMs: 100 })) events.push(e);
+    expect(events).toEqual([{ type: "text", text: "selesai" }, { type: "finish", reason: null }]);
+  });
+
+  it("stop saat body error dibaca → AbortError, bukan diantrekan", async () => {
+    const c = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: RequestInit) => {
+        // Body yang belum selesai; fetch sungguhan menggagalkannya saat sinyal dibatalkan.
+        const body = new ReadableStream<Uint8Array>({
+          start(ctrl) {
+            init.signal?.addEventListener("abort", () => ctrl.error(new DOMException("aborted", "AbortError")));
+          },
+        });
+        setTimeout(() => c.abort(), 10);
+        return new Response(body, { status: 429, headers: { "retry-after": "5" } });
+      }),
+    );
+    await expect(streamChat({ baseUrl: "https://x/v1", apiKey: "k", body: {}, signal: c.signal }).next()).rejects.toMatchObject({ name: "AbortError" });
   });
 });

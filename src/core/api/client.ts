@@ -57,15 +57,21 @@ function authHeaders(apiKey?: string): Record<string, string> {
   return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
 }
 
+const LIST_TIMEOUT_MS = 30_000;
+
 export async function listModels(baseUrl: string, apiKey?: string, signal?: AbortSignal): Promise<unknown> {
+  const timeout = AbortSignal.timeout(LIST_TIMEOUT_MS);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let res: Response;
+  let text: string;
   try {
-    res = await fetch(joinUrl(baseUrl, "/models"), { headers: authHeaders(apiKey), signal });
+    res = await fetch(joinUrl(baseUrl, "/models"), { headers: authHeaders(apiKey), signal: combined });
+    text = await res.text();
   } catch (e) {
-    if ((e as Error).name === "AbortError") throw e;
+    if (signal?.aborted) throw e;
+    if (timeout.aborted) throw new ApiError({ code: "timeout", message: "Daftar model tidak merespons dalam 30 detik." });
     throw new ApiError(mapException(e, online()));
   }
-  const text = await res.text();
   if (!res.ok) throw new ApiError(mapHttpError(res.status, text, res.headers.get("retry-after")));
   try {
     return JSON.parse(text);
@@ -91,6 +97,9 @@ function usageOf(u: unknown): TokenUsage | null {
 }
 
 export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEvent> {
+  // Stop yang ditekan sebelum request dimulai tidak boleh terlewat.
+  if (req.signal.aborted) throw new DOMException("Dihentikan", "AbortError");
+
   const firstByteMs = req.firstByteTimeoutMs ?? 60_000;
   const stallMs = req.stallTimeoutMs ?? 90_000;
   const inner = new AbortController();
@@ -102,6 +111,7 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
     timedOut = "first";
     inner.abort();
   }, firstByteMs);
+  /** Dipanggil setiap ada byte masuk, termasuk komentar keep-alive SSE. */
   const resetStall = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -135,15 +145,46 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
     if (rate) req.onRate?.(rate);
 
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
+      let text = "";
+      try {
+        text = await res.text();
+      } catch (e) {
+        fail(e);
+      }
+      // Stop ditekan saat body error dibaca: tetap dianggap dihentikan, bukan diantrekan.
+      if (req.signal.aborted) throw new DOMException("Dihentikan", "AbortError");
       throw new ApiError(mapHttpError(res.status, text, res.headers.get("retry-after")));
     }
+    if (!res.body) throw new ApiError({ code: "interrupted", message: "Respons tanpa isi." });
     resetStall();
 
-    const contentType = res.headers.get("content-type") ?? "";
-    if (!contentType.includes("event-stream")) {
+    const reader = res.body.getReader();
+    const read = async () => {
+      try {
+        const r = await reader.read();
+        if (!r.done) resetStall();
+        return r;
+      } catch (e) {
+        return fail(e);
+      }
+    };
+
+    // Cek chunk pertama: SSE (walau content-type keliru) atau JSON utuh.
+    const first = await read();
+    const head = first.done ? "" : new TextDecoder().decode(first.value.slice(0, 64));
+    const isSse = (res.headers.get("content-type") ?? "").includes("event-stream") || /^\s*(data:|event:|id:|:)/.test(head);
+
+    if (!isSse) {
       // Gateway yang mengabaikan stream: true dan mengirim JSON utuh.
-      const json = (await res.json()) as { choices?: { message?: Record<string, unknown>; finish_reason?: string }[]; usage?: unknown };
+      const parts: Uint8Array[] = first.done ? [] : [first.value];
+      for (let r = await read(); !r.done; r = await read()) parts.push(r.value);
+      const raw = new TextDecoder().decode(concat(parts));
+      let json: { choices?: { message?: Record<string, unknown>; finish_reason?: string }[]; usage?: unknown };
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        throw new ApiError({ code: "server", message: "Respons gateway tidak bisa dibaca." });
+      }
       const choice = json.choices?.[0];
       const msg = choice?.message ?? {};
       const r = reasoningOf(msg);
@@ -155,13 +196,28 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
       return;
     }
 
-    if (!res.body) throw new ApiError({ code: "interrupted", message: "Respons tanpa isi." });
+    // Chunk pertama dikembalikan ke depan stream untuk parser SSE.
+    let pending: Uint8Array | null = first.done ? null : first.value;
+    const sseBody = new ReadableStream<Uint8Array>({
+      async pull(c) {
+        if (pending) {
+          c.enqueue(pending);
+          pending = null;
+          return;
+        }
+        const r = await read();
+        if (r.done) c.close();
+        else c.enqueue(r.value);
+      },
+      cancel() {
+        void reader.cancel().catch(() => {});
+      },
+    });
 
     let finished = false;
     let sawDone = false;
     try {
-      for await (const data of readSse(res.body)) {
-        resetStall();
+      for await (const data of readSse(sseBody)) {
         if (data === "[DONE]") {
           sawDone = true;
           break;
@@ -199,5 +255,16 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
   } finally {
     clearTimeout(timer);
     req.signal.removeEventListener("abort", onOuterAbort);
+    inner.abort();
   }
+}
+
+function concat(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
 }

@@ -1,0 +1,195 @@
+/* Gaya jawaban Mei (docs/BLUEPRINT.md 9.B, docs/DESIGN.md 3 dan 5). */
+
+.mei-md {
+  /* Di dalam Markdown, "bg-muted" milik Streamdown berarti latar lembut, bukan warna teks Mei. */
+  --muted: var(--surface-2);
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.mei-md > * + * {
+  margin-top: 0.75em;
+}
+
+.mei-md p {
+  margin: 0;
+}
+.mei-md p + p {
+  margin-top: 0.7em;
+}
+
+.mei-md .mei-h {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  margin-top: 1.15em;
+  margin-bottom: 0.1em;
+}
+.mei-md > .mei-h:first-child {
+  margin-top: 0;
+}
+.mei-md .mei-h2 {
+  font-size: 1.2rem;
+}
+.mei-md .mei-h3 {
+  font-size: 1.067rem;
+}
+
+.mei-md strong {
+  font-weight: 700;
+}
+
+.mei-md ul,
+.mei-md ol {
+  padding-left: 1.35em;
+  margin: 0;
+}
+.mei-md ul {
+  list-style: disc;
+}
+.mei-md ol {
+  list-style: decimal;
+}
+.mei-md li + li {
+  margin-top: 0.3em;
+}
+.mei-md li > ul,
+.mei-md li > ol {
+  margin-top: 0.3em;
+}
+.mei-md li::marker {
+  color: var(--muted-fg);
+}
+.mei-md input[type="checkbox"] {
+  margin-right: 0.4em;
+  accent-color: var(--fg);
+}
+
+.mei-md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.2em 0;
+}
+
+.mei-md blockquote {
+  border-left: 3px solid var(--line);
+  padding-left: 0.85em;
+  color: var(--muted-fg);
+  font-style: normal;
+}
+
+/* Inline code. Kode di dalam blok diatur Streamdown. */
+.mei-md :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--surface-2);
+  border-radius: 6px;
+  padding: 0.1em 0.38em;
+}
+
+/* Code block dan tabel (docs/DESIGN.md 5): satu bingkai, header kecil, isi bisa digeser. */
+.mei-md [data-streamdown="code-block"],
+.mei-md [data-streamdown="table-wrapper"] {
+  border-radius: var(--r-sm);
+  padding: 0;
+  gap: 0;
+  margin: 0.9em 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+.mei-md [data-streamdown="code-block-header"] {
+  height: 34px;
+  padding: 0 6px 0 12px;
+  background: var(--surface-2);
+  font-family: var(--font-sans);
+}
+.mei-md [data-streamdown="code-block-actions"] {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.mei-md [data-streamdown="code-block-body"] {
+  border: 0;
+  border-radius: 0;
+  background: var(--code-bg);
+  padding: 12px;
+}
+.mei-md pre,
+.mei-md code {
+  font-family: var(--font-mono);
+}
+.mei-md pre {
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.mei-md [data-streamdown="table-wrapper"] > :first-child:not(:has(table)) {
+  padding: 4px 6px 0;
+}
+.mei-md table {
+  font-size: 0.9rem;
+  /* Lebar mengikuti isi (digeser horizontal), minimal selebar layar. */
+  width: max-content;
+  min-width: 100%;
+}
+.mei-md td {
+  max-width: 16em;
+}
+/* Teks di sel tabel tidak dipotong di tengah kata; tabel lebar digeser horizontal. */
+.mei-md th,
+.mei-md td {
+  overflow-wrap: normal;
+  word-break: normal;
+  min-width: 5.5em;
+  padding: 8px 12px;
+  vertical-align: top;
+}
+.mei-md th {
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.mei-md li {
+  padding: 0.1em 0;
+}
+/* Checklist: kotak centang menggantikan bullet. */
+.mei-md li:has(> input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -1.35em;
+}
+
+/* KaTeX: rumus panjang bisa digeser, tidak merusak layout. */
+.mei-md .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0;
+  margin: 0.5em 0;
+}
+.mei-md .katex {
+  font-size: 1.05em;
+}
+
+/* Kursor stream: kotak kecil di akhir blok terakhir (docs/DESIGN.md 5). */
+.mei-md-streaming > *:last-child:not([data-sd-caret-hidden])::after {
+  content: "" !important;
+  display: inline-block;
+  width: 8px;
+  height: 16px;
+  margin-left: 3px;
+  border-radius: 2px;
+  background: var(--fg);
+  vertical-align: -3px;
+  animation: mei-caret 1s steps(1) infinite;
+}
+@keyframes mei-caret {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mei-md-streaming > *:last-child::after {
+    animation: none;
+  }
+}

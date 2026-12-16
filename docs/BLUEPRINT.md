@@ -176,6 +176,7 @@ Lihat bagian 9.
 ### C. Gambar dari Markdown (v1)
 
 - Hanya URL `https:` yang dirender.
+- Gambar dari domain tepercaya (saat ini Wikimedia) dimuat otomatis. Dari domain lain, tampil kartu "Ketuk untuk memuat dari {domain}", karena URL gambar yang ditulis model bisa membawa isi chat ke server lain begitu dimuat (audit Phase 1–4).
 - Gambar tampil sebagai kartu dengan nama domain sumber, lazy loading, dan `referrerpolicy="no-referrer"`.
 - Jika gagal dimuat, tampilkan placeholder dengan link ke URL aslinya.
 - Ketuk untuk melihat ukuran penuh.
@@ -243,7 +244,7 @@ Parameter yang kosong tidak dikirim. Ini mengurangi error dari model yang tidak 
 - **Status bar** (`@capacitor/status-bar`) mengikuti tema terang atau gelap.
 - **Keyboard** (`@capacitor/keyboard`): composer tetap terlihat saat keyboard muncul, dan daftar pesan tidak melompat.
 - **Link eksternal** dibuka di Custom Tabs (`@capacitor/browser`), bukan di dalam WebView aplikasi.
-- **Status jaringan** (`@capacitor/network`) untuk membedakan offline dan error jaringan lain.
+- **Status jaringan** dibaca dari `navigator.onLine` (berfungsi di WebView) untuk membedakan offline dan error jaringan lain. Plugin `@capacitor/network` tidak dipakai.
 - **Layar tetap menyala selama streaming** (`@capacitor-community/keep-awake`). Setting, default aktif, karena layar yang mati bisa membuat Android menghentikan aktivitas jaringan aplikasi. Uji background di Phase 0 tidak sampai pada kesimpulan, jadi default ini dipertahankan sebagai langkah aman, dan stream yang terputus tetap ditangani dengan status `interrupted`.
 - **Cek update:** saat aplikasi dibuka (maksimal sekali sehari), Mei membaca `https://api.github.com/repos/alwaysYSL/Mei/releases/latest` dan membandingkan versinya. Jika ada versi baru, muncul banner dengan catatan rilis dan tombol unduh APK. Setting untuk mematikannya tersedia.
 - **Izin Android:** hanya `INTERNET`. Tidak ada izin lain di v1.
@@ -280,12 +281,11 @@ Struktur layar di bawah ini adalah kerangka. Tampilan visualnya sudah ditetapkan
 
 ### Model selector (bottom sheet)
 
-- Model aktif dan provider-nya.
-- Favorit.
-- Bagian "Gratis".
-- Semua model, dikelompokkan per provider, dengan search.
-- Tombol "Kelola model".
-- Jika model terakhir gagal karena kuota (402/429), sheet ini bisa langsung dibuka dari pesan error dengan bagian "Gratis" di atas.
+- Kolom cari.
+- Bagian "Gratis · {provider}" untuk setiap provider, lalu "Favorit", lalu "Semua model" (per provider jika ada lebih dari satu). Model aktif ditandai centang.
+- Setiap baris: nama, model ID, sisa kuota jika diketahui, peringatan model yang akan berakhir, badge Gratis/Pikir/Visi.
+- Tombol "Pengaturan chat ini" (di dalam percakapan) dan "Kelola provider".
+- Jika jawaban gagal karena kuota atau kredit, pesan error menawarkan model gratis lain langsung, tanpa membuka sheet.
 
 ### Settings
 
@@ -449,8 +449,8 @@ Kemampuan model diperlakukan sebagai metadata yang bisa salah atau kosong. Nilai
 | role | `'user' \| 'assistant'` | System prompt tidak disimpan sebagai pesan, tetapi disusun ulang setiap request |
 | content | string | |
 | reasoning | string \| null | Teks reasoning dari model, untuk ditampilkan saja |
-| status | `'complete' \| 'streaming' \| 'stopped' \| 'interrupted' \| 'error'` | |
-| error | object \| null | `{ code, message }` |
+| status | `'complete' \| 'streaming' \| 'queued' \| 'stopped' \| 'interrupted' \| 'error'` | `queued`: menunggu kuota rate limit |
+| error | object \| null | `{ code, message, status?, retryAt? }`. `retryAt` (epoch ms) untuk pesan yang diantrekan |
 | finishReason | string \| null | |
 | providerId, modelId | string \| null | Untuk pesan assistant |
 | usage | object \| null | Token input/output jika dikirim gateway |
@@ -645,7 +645,7 @@ Body error dibaca sebagai teks, lalu dicoba di-parse sebagai JSON. **`error.code
 | `finish_reason: length` dengan teks kosong | `reasoning_exhausted` | Model kehabisan token saat berpikir | Ulangi tanpa batas token, atau dengan reasoning lebih rendah |
 | 5xx | `server` | Gateway sedang bermasalah | Retry |
 | `TypeError` dari fetch, sedang online | `network` | Gagal terhubung. Bisa karena CORS atau gateway tidak bisa dijangkau | Uji koneksi provider |
-| Offline (dari `@capacitor/network`) | `offline` | Tidak ada koneksi internet | Retry saat koneksi kembali |
+| Offline (`navigator.onLine` bernilai false) | `offline` | Tidak ada koneksi internet | Retry saat koneksi kembali |
 | Stream putus | `interrupted` | Jawaban terputus, bagian yang sudah masuk disimpan | Continue |
 | `AbortError` dari tombol stop | — | Bukan error. Status `stopped` | — |
 
@@ -829,7 +829,7 @@ form-action 'none';
 
 - `android:allowBackup="false"` (lihat 4.G).
 - Hanya izin `INTERNET`.
-- Cleartext HTTP dimatikan (default Android), kecuali untuk `localhost` saat development.
+- Cleartext HTTP dimatikan (default Android untuk targetSdk 28+), tanpa pengecualian.
 - `WebView.setWebContentsDebuggingEnabled` hanya aktif di build debug.
 - Navigasi WebView dibatasi ke aplikasi sendiri. Link eksternal dibuka di Custom Tabs.
 
@@ -1003,10 +1003,16 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ### Phase 4 — Response Engine
 
-- [ ] Renderer dengan semua komponen di 9.B.
-- [ ] Pra-pemrosesan delimiter math.
-- [ ] Blok reasoning.
-- [ ] Aksi jawaban: copy, share, info.
+**Status: selesai di kode, menunggu uji di HP** (16 Desember 2026).
+
+- [x] Renderer Streamdown (`streamdown/core`) dengan semua komponen di 9.B: heading (H1 dirender setara H2), list, checklist, blockquote, divider, tabel yang bisa digeser dengan tombol salin dan layar penuh, code block dengan header dan tombol salin, inline code, math KaTeX, link yang dibuka di Custom Tabs (domain ditampilkan jika teks berbeda), kartu gambar dengan fallback dan tampilan penuh.
+- [x] Syntax highlighting: plugin Shiki sendiri dengan 21 bahasa yang dimuat per bahasa saat dipakai, tema `github-light-default`/`github-dark-default`, dimuat di latar belakang 1,5 detik setelah aplikasi terbuka. Isi web 4,3 MB (Phase 0: 13 MB dengan semua bahasa).
+- [x] Pra-pemrosesan delimiter math dan escape `$` mata uang. Baris baru tunggal dari model dipertahankan (`remark-breaks`).
+- [x] Keamanan: HTML mentah tampil sebagai teks, link selain http/https/mailto ditolak, gambar hanya https tanpa referrer.
+- [x] Blok reasoning beranimasi buka/tutup.
+- [x] Aksi jawaban: salin, bagikan (share sheet Android), info (model, provider, waktu, lama berpikir, token, alasan berhenti).
+- [x] **Tambahan:** gerak dan gesture ala Android (docs/DESIGN.md 8): sidebar bisa digeser buka/tutup, sheet bisa ditarik ke bawah, transisi layar, animasi pesan masuk, ripple, getaran (`@capacitor/haptics`), tekan lama untuk menyalin pesan.
+- [x] Klien API juga membaca SSE yang dikirim dengan `content-type` keliru.
 
 ### Phase 5 — Riwayat dan data
 

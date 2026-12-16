@@ -41,7 +41,7 @@ export function Row({
   );
   const cls = "flex w-full items-center gap-3 px-3.5 py-2.5 text-left";
   return onClick ? (
-    <button type="button" onClick={onClick} className={`${cls} active:bg-surface-2`}>
+    <button type="button" onClick={onClick} className={`${cls} ripple`}>
       {content}
     </button>
   ) : (

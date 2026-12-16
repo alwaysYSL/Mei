@@ -7,6 +7,10 @@
 @import "@fontsource/plus-jakarta-sans/latin-700.css";
 @import "@fontsource/jetbrains-mono/latin-400.css";
 
+/* Kelas utilitas yang dipakai komponen Streamdown. */
+@source "../../node_modules/streamdown/dist/*.js";
+@source "../../node_modules/@streamdown/math/dist/*.js";
+
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* Token warna: docs/DESIGN.md 2. :root = terang, [data-theme="dark"] = gelap. */
@@ -27,6 +31,15 @@
   --danger: #d93036;
   --ok: #2da44e;
   --scrim: rgb(0 0 0 / 0.35);
+  /* Salinan --muted untuk teks sekunder di dalam Markdown, karena --muted ditimpa di .mei-md. */
+  --muted-fg: #737373;
+
+  /* Gerak (docs/DESIGN.md 8): kurva emphasized Material 3. */
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --dur-enter: 320ms;
+  --dur-exit: 200ms;
 
   --r-pill: 999px;
   --r-lg: 30px;
@@ -56,7 +69,15 @@
   --danger: #e5484d;
   --ok: #3fb950;
   --scrim: rgb(0 0 0 / 0.5);
+  --muted-fg: #9a9a9a;
   color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-enter: 1ms;
+    --dur-exit: 1ms;
+  }
 }
 
 @theme inline {
@@ -85,6 +106,18 @@
 
   --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Nama token gaya shadcn yang dipakai Streamdown, dipetakan ke token Mei. */
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-muted-foreground: var(--muted-fg);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--fg);
+  --color-primary: var(--fg);
+  --color-primary-foreground: var(--on-accent);
+  --color-sidebar: var(--surface);
 }
 
 html {
@@ -117,13 +150,53 @@ body {
   .mei-pulse { animation: none; }
 }
 
-/* Animasi masuk sheet dan sidebar. */
-@keyframes slide-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes slide-right { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+/* ---- Gerak (docs/DESIGN.md 8) ---- */
+
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-.anim-sheet { animation: slide-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.anim-drawer { animation: slide-right 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.anim-fade { animation: fade-in 180ms ease-out; }
+@keyframes msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes screen-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes screen-back { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+
+.anim-fade { animation: fade-in 180ms var(--ease-standard) both; }
+.anim-msg { animation: msg-in 260ms var(--ease-enter) both; }
+.anim-pop { animation: pop-in 200ms var(--ease-enter) both; }
+.anim-screen { animation: screen-in var(--dur-enter) var(--ease-enter) both; }
+.anim-screen-back { animation: screen-back var(--dur-enter) var(--ease-enter) both; }
+.anim-toast-out { animation: toast-out 180ms var(--ease-exit) both; }
+
+/* Kelas komponen ada di layer "components" agar utilitas Tailwind (misalnya `absolute`) selalu menang.
+   Sebelumnya `.ripple { position: relative }` menimpa `absolute` dan membuat tombol "ke bawah" memakan tempat. */
+@layer components {
+  /* Tombol utama sedikit mengecil saat ditekan. */
+  .press { transition: transform 140ms var(--ease-standard), opacity 140ms; }
+  .press:active:not(:disabled) { transform: scale(0.92); }
+
+  /* Ripple ala Material (core/platform/ripple.ts). Elemen yang sudah absolute/fixed tetap menjadi acuan posisi. */
+  .ripple { position: relative; overflow: hidden; isolation: isolate; }
+  .ripple-ink {
+    position: absolute;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.12;
+    transform: scale(0);
+    pointer-events: none;
+    z-index: -1;
+    animation: ripple-grow 450ms var(--ease-standard) forwards;
+  }
+  .ripple-ink.ripple-out { animation: ripple-grow 450ms var(--ease-standard) forwards, ripple-fade 300ms linear forwards; }
+}
+@keyframes ripple-grow { to { transform: scale(1); } }
+@keyframes ripple-fade { to { opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
-  .anim-sheet, .anim-drawer, .anim-fade { animation: none; }
+  .anim-fade, .anim-msg, .anim-pop, .anim-screen, .anim-screen-back, .anim-toast-out { animation: none; }
+  .press:active:not(:disabled) { transform: none; }
+  .ripple-ink { display: none; }
+}
+
+/* Composer berisi teks panjang: baris di tepi atas/bawah memudar, bukan terpotong tajam. */
+.composer-overflow {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
 }

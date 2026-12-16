@@ -1,5 +1,5 @@
 import { Pencil, Pin, PinOff, Search, Settings as SettingsIcon, SquarePen, Trash2, X } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
   deleteConversation,
@@ -9,16 +9,26 @@ import {
 } from "../../core/db/repositories/conversations";
 import { useSettings } from "../../core/db/repositories/settings";
 import type { Conversation } from "../../core/db/types";
+import { haptic } from "../../core/platform/native";
 import { GROUP_ORDER, dateGroup } from "../../core/utils/date-groups";
+import { stopConversation } from "../../features/chat/chat.service";
 import { COPY } from "../../features/persona/microcopy";
 import { useUi } from "../../stores/ui";
 import { Button, IconButton } from "../ui/controls";
+import { CANCEL_GESTURE, cancelGestures, ENTER, EXIT, inHorizontalScroller, moveTrack, startTrack, type Track } from "../ui/gesture";
 import { MeiMark } from "../ui/MeiMark";
-import { Dialog, Scrim, Sheet } from "../ui/overlay";
+import { Dialog, Sheet } from "../ui/overlay";
 import { useBackToClose } from "../ui/useBackToClose";
 
 // Sidebar (mockup arah E, layar lanjutan): chat baru, cari, disematkan, riwayat per tanggal, profil.
-// Tekan lama sebuah chat untuk ganti nama, sematkan, atau hapus.
+// - Geser ke kanan dari mana saja di layar utama atau chat untuk membuka; laci mengikuti jari.
+// - Geser ke kiri di laci atau latar gelap untuk menutup.
+// - Tekan lama sebuah chat untuk ganti nama, sematkan, atau hapus.
+
+const OPEN_RATIO = 0.35;
+const FLING = 0.3; // px/ms
+
+type Mode = "none" | "actions" | "rename" | "delete";
 
 export function Sidebar() {
   const open = useUi((s) => s.sidebarOpen);
@@ -28,9 +38,10 @@ export function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const [query, setQuery] = useState("");
-  const [actionFor, setActionFor] = useState<Conversation | null>(null);
-  const [renaming, setRenaming] = useState<Conversation | null>(null);
-  const [deleting, setDeleting] = useState<Conversation | null>(null);
+  const [target, setTarget] = useState<Conversation | null>(null);
+  const [mode, setMode] = useState<Mode>("none");
+  const drawer = useRef<HTMLElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
 
   const close = () => setOpen(false);
   useBackToClose(open, close);
@@ -39,6 +50,95 @@ export function Sidebar() {
     close();
     navigate(path);
   };
+
+  const pathname = location.pathname;
+  const gestureEnabled = pathname === "/" || pathname.startsWith("/c/");
+
+  useLayoutEffect(() => {
+    applyDrawer(drawer.current, scrim.current, open ? 1 : 0, open ? ENTER : EXIT);
+  }, [open]);
+
+  useEffect(() => {
+    let tr: Track | null = null;
+    let dragging = false;
+    let wasOpen = false;
+    let p = 0;
+
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const el = e.target as Element;
+      const d = drawer.current;
+      const isOpen = useUi.getState().sidebarOpen;
+      // Jangan bersaing dengan sheet, dialog, atau gambar layar penuh.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (isOpen) {
+        if (!d?.contains(el) && el !== scrim.current) return;
+      } else {
+        if (!gestureEnabled) return;
+        // Jangan bersaing dengan input atau elemen yang digeser horizontal.
+        if (inHorizontalScroller(el, document.body)) return;
+      }
+      tr = startTrack(e.touches[0]);
+      wasOpen = isOpen;
+      dragging = false;
+    };
+
+    const onMove = (e: TouchEvent) => {
+      const d = drawer.current;
+      if (!tr || !d) return;
+      moveTrack(tr, e.touches[0]);
+      const dx = tr.x - tr.x0;
+      if (!dragging) {
+        if (tr.axis === "y") {
+          tr = null;
+          return;
+        }
+        if (tr.axis !== "x") return;
+        if ((!wasOpen && dx <= 0) || (wasOpen && dx >= 0)) {
+          tr = null;
+          return;
+        }
+        dragging = true;
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      }
+      e.preventDefault();
+      const w = d.offsetWidth || 1;
+      p = Math.min(1, Math.max(0, (wasOpen ? 1 : 0) + dx / w));
+      applyDrawer(d, scrim.current, p, "none");
+    };
+
+    const onEnd = () => {
+      if (!tr) return;
+      const vx = tr.vx;
+      tr = null;
+      if (!dragging) return;
+      dragging = false;
+      const next = wasOpen ? !(p < 1 - OPEN_RATIO || vx < -FLING) : p > OPEN_RATIO || vx > FLING;
+      applyDrawer(drawer.current, scrim.current, next ? 1 : 0, next ? ENTER : EXIT);
+      if (next && !wasOpen) haptic.tap();
+      useUi.getState().setSidebar(next);
+    };
+
+    // Tekan lama (misalnya pada chat di sidebar) membatalkan tarikan yang sedang dilacak.
+    const onCancel = () => {
+      const wasDragging = dragging;
+      tr = null;
+      dragging = false;
+      if (wasDragging) applyDrawer(drawer.current, scrim.current, wasOpen ? 1 : 0, ENTER);
+    };
+    window.addEventListener(CANCEL_GESTURE, onCancel);
+    document.addEventListener("touchstart", onStart, { passive: true });
+    document.addEventListener("touchmove", onMove, { passive: false });
+    document.addEventListener("touchend", onEnd);
+    document.addEventListener("touchcancel", onEnd);
+    return () => {
+      window.removeEventListener(CANCEL_GESTURE, onCancel);
+      document.removeEventListener("touchstart", onStart);
+      document.removeEventListener("touchmove", onMove);
+      document.removeEventListener("touchend", onEnd);
+      document.removeEventListener("touchcancel", onEnd);
+    };
+  }, [gestureEnabled]);
 
   const sections = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -53,95 +153,110 @@ export function Sidebar() {
     return out;
   }, [conversations, query]);
 
-  const activeId = location.pathname.startsWith("/c/") ? location.pathname.slice(3) : null;
+  const activeId = pathname.startsWith("/c/") ? pathname.slice(3) : null;
+  const act = (m: Mode) => setMode(m);
 
   return (
     <>
-      {open && (
-        <>
-          <Scrim onClick={close} />
-          <nav aria-label="Riwayat chat" className="anim-drawer pt-safe pb-safe absolute inset-y-0 left-0 z-40 flex w-[min(320px,85%)] flex-col border-r border-line bg-sheet px-3.5">
-            <div className="flex items-center gap-2.5 px-1.5 pt-3 pb-4 text-lg font-bold">
-              <MeiMark size={28} className="text-fg" /> Mei
-              <IconButton label="Tutup sidebar" className="ml-auto size-9" onClick={close}>
-                <X size={20} />
-              </IconButton>
-            </div>
-            <button type="button" onClick={() => go("/")} className="mb-2.5 flex items-center gap-2.5 rounded-md border border-line bg-surface px-3 py-2.5 text-[14.5px] font-semibold active:bg-surface-2">
-              <SquarePen size={18} /> Chat baru
-            </button>
-            <label className="mb-2.5 flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-2.5 text-muted">
-              <Search size={17} />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-[14px] text-fg outline-none placeholder:text-muted"
-                placeholder="Cari chat"
-              />
-            </label>
+      <div ref={scrim} className="absolute inset-0 z-30 bg-scrim" style={{ opacity: 0, pointerEvents: "none" }} onClick={close} aria-hidden="true" />
+      <nav
+        ref={drawer}
+        aria-label="Riwayat chat"
+        aria-hidden={!open}
+        inert={!open}
+        style={{ transform: "translateX(-100%)", visibility: "hidden" }}
+        className="pt-safe pb-safe absolute inset-y-0 left-0 z-40 flex w-[min(320px,85%)] flex-col border-r border-line bg-sheet px-3.5 will-change-transform"
+      >
+        <div className="flex items-center gap-2.5 px-1.5 pt-3 pb-4 text-lg font-bold">
+          <MeiMark size={28} className="text-fg" /> Mei
+          <IconButton label="Tutup sidebar" className="ml-auto size-9" onClick={close}>
+            <X size={20} />
+          </IconButton>
+        </div>
+        <button type="button" onClick={() => go("/")} className="ripple mb-2.5 flex items-center gap-2.5 rounded-md border border-line bg-surface px-3 py-2.5 text-[14.5px] font-semibold">
+          <SquarePen size={18} /> Chat baru
+        </button>
+        <label className="mb-2.5 flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-2.5 text-muted">
+          <Search size={17} />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="min-w-0 flex-1 bg-transparent text-[14px] text-fg outline-none placeholder:text-muted"
+            placeholder="Cari chat"
+          />
+        </label>
 
-            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-              {conversations && conversations.length === 0 && <p className="px-3 pt-6 text-[13.5px] text-muted">{COPY.emptyHistory}</p>}
-              {conversations && conversations.length > 0 && sections.length === 0 && (
-                <p className="px-3 pt-6 text-[13.5px] text-muted">{COPY.noSearchResult(query.trim())}</p>
-              )}
-              {sections.map((s) => (
-                <section key={s.label}>
-                  <h3 className="mt-3 mb-1 px-3 text-[11.5px] font-medium tracking-[0.08em] text-muted uppercase">{s.label}</h3>
-                  {s.items.map((c) => (
-                    <ConversationItem
-                      key={c.id}
-                      c={c}
-                      active={c.id === activeId}
-                      onOpen={() => go(`/c/${c.id}`)}
-                      onLongPress={() => setActionFor(c)}
-                    />
-                  ))}
-                </section>
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1">
+          {conversations && conversations.length === 0 && <p className="px-3 pt-6 text-[13.5px] text-muted">{COPY.emptyHistory}</p>}
+          {conversations && conversations.length > 0 && sections.length === 0 && (
+            <p className="px-3 pt-6 text-[13.5px] text-muted">{COPY.noSearchResult(query.trim())}</p>
+          )}
+          {sections.map((s) => (
+            <section key={s.label}>
+              <h3 className="mt-3 mb-1 px-3 text-[11.5px] font-medium tracking-[0.08em] text-muted uppercase">{s.label}</h3>
+              {s.items.map((c) => (
+                <ConversationItem
+                  key={c.id}
+                  c={c}
+                  active={c.id === activeId}
+                  onOpen={() => go(`/c/${c.id}`)}
+                  onLongPress={() => {
+                    cancelGestures();
+                    haptic.press();
+                    setTarget(c);
+                    act("actions");
+                  }}
+                />
               ))}
-            </div>
+            </section>
+          ))}
+        </div>
 
-            <button type="button" onClick={() => go("/settings")} className="flex items-center gap-2.5 border-t border-line px-2 pt-3.5 pb-3 text-left">
-              <span className="grid size-[34px] place-items-center rounded-full bg-surface-2 text-[14px] font-bold">
-                {(settings?.address || "M").slice(0, 1).toUpperCase()}
-              </span>
-              <span className="flex-1 text-[14px] font-semibold">
-                {settings?.address || "Pengguna"}
-                <span className="block text-[12px] font-normal text-muted">Pengaturan</span>
-              </span>
-              <SettingsIcon size={20} className="text-muted" />
-            </button>
-          </nav>
-        </>
-      )}
+        <button type="button" onClick={() => go("/settings")} className="ripple -mx-1 flex items-center gap-2.5 rounded-md border-t border-line px-3 pt-3.5 pb-3 text-left">
+          <span className="grid size-[34px] place-items-center rounded-full bg-surface-2 text-[14px] font-bold">
+            {(settings?.address || "M").slice(0, 1).toUpperCase()}
+          </span>
+          <span className="flex-1 text-[14px] font-semibold">
+            {settings?.address || "Pengguna"}
+            <span className="block text-[12px] font-normal text-muted">Pengaturan</span>
+          </span>
+          <SettingsIcon size={20} className="text-muted" />
+        </button>
+      </nav>
 
-      <Sheet open={!!actionFor} onClose={() => setActionFor(null)} title={actionFor?.title}>
-        {actionFor && (
+      <Sheet open={mode === "actions"} onClose={() => act("none")} title={target?.title}>
+        {target && (
           <div className="flex flex-col">
-            <SheetAction icon={<Pencil size={18} />} label="Ganti nama" onClick={() => { setRenaming(actionFor); setActionFor(null); }} />
+            <SheetAction icon={<Pencil size={18} />} label="Ganti nama" onClick={() => act("rename")} />
             <SheetAction
-              icon={actionFor.pinned ? <PinOff size={18} /> : <Pin size={18} />}
-              label={actionFor.pinned ? "Lepas sematan" : "Sematkan"}
-              onClick={() => { void setPinned(actionFor.id, !actionFor.pinned); setActionFor(null); }}
+              icon={target.pinned ? <PinOff size={18} /> : <Pin size={18} />}
+              label={target.pinned ? "Lepas sematan" : "Sematkan"}
+              onClick={() => {
+                void setPinned(target.id, !target.pinned);
+                act("none");
+              }}
             />
-            <SheetAction icon={<Trash2 size={18} />} label="Hapus" danger onClick={() => { setDeleting(actionFor); setActionFor(null); }} />
+            <SheetAction icon={<Trash2 size={18} />} label="Hapus" danger onClick={() => act("delete")} />
           </div>
         )}
       </Sheet>
 
-      <RenameDialog conversation={renaming} onClose={() => setRenaming(null)} />
+      <Dialog open={mode === "rename"} onClose={() => act("none")} title="Ganti nama">
+        {target && <RenameForm key={target.id} conversation={target} onClose={() => act("none")} />}
+      </Dialog>
 
-      <Dialog open={!!deleting} onClose={() => setDeleting(null)} title="Hapus chat">
-        <p className="mb-4 text-[14px] text-muted">{deleting && COPY.confirmDelete(deleting.title)}</p>
+      <Dialog open={mode === "delete"} onClose={() => act("none")} title="Hapus chat">
+        <p className="mb-4 text-[14px] text-muted">{target && COPY.confirmDelete(target.title)}</p>
         <div className="flex justify-end gap-2">
-          <Button onClick={() => setDeleting(null)}>Batal</Button>
+          <Button onClick={() => act("none")}>Batal</Button>
           <Button
             variant="danger"
             onClick={() => {
-              if (!deleting) return;
-              void deleteConversation(deleting.id);
-              if (deleting.id === activeId) navigate("/", { replace: true });
-              setDeleting(null);
+              if (!target) return;
+              // Hentikan stream atau antrean dulu agar tidak memakai kuota untuk chat yang dihapus.
+              void stopConversation(target.id).then(() => deleteConversation(target.id));
+              if (target.id === activeId) navigate("/", { replace: true });
+              act("none");
             }}
           >
             Hapus
@@ -152,9 +267,21 @@ export function Sidebar() {
   );
 }
 
+/** Posisi laci: 0 tertutup, 1 terbuka. Ditulis langsung ke DOM agar menggeser tetap lancar. */
+function applyDrawer(d: HTMLElement | null, s: HTMLElement | null, p: number, transition: string) {
+  if (!d || !s) return;
+  d.style.transition = transition;
+  s.style.transition = transition;
+  d.style.transform = `translateX(${(p - 1) * 100}%)`;
+  s.style.opacity = String(p);
+  s.style.pointerEvents = p > 0 ? "auto" : "none";
+  d.style.visibility = p > 0 || transition !== "none" ? "visible" : "hidden";
+}
+
 function ConversationItem({ c, active, onOpen, onLongPress }: { c: Conversation; active: boolean; onOpen: () => void; onLongPress: () => void }) {
   const timer = useRef<number | null>(null);
   const fired = useRef(false);
+  const start = useRef({ x: 0, y: 0 });
   const cancel = () => {
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = null;
@@ -162,12 +289,20 @@ function ConversationItem({ c, active, onOpen, onLongPress }: { c: Conversation;
   return (
     <button
       type="button"
-      onPointerDown={() => {
+      onPointerDown={(e) => {
         fired.current = false;
+        start.current = { x: e.clientX, y: e.clientY };
         timer.current = window.setTimeout(() => {
           fired.current = true;
           onLongPress();
-        }, 500);
+        }, 450);
+      }}
+      onPointerMove={(e) => {
+        if (Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 8) cancel();
+      }}
+      onTouchMove={(e) => {
+        const t = e.touches[0];
+        if (Math.hypot(t.clientX - start.current.x, t.clientY - start.current.y) > 8) cancel();
       }}
       onPointerUp={cancel}
       onPointerLeave={cancel}
@@ -176,7 +311,7 @@ function ConversationItem({ c, active, onOpen, onLongPress }: { c: Conversation;
       onClick={() => {
         if (!fired.current) onOpen();
       }}
-      className={`block w-full truncate rounded-xl px-3 py-[9px] text-left text-[14px] select-none active:bg-surface-2 ${active ? "bg-surface-2 font-semibold" : ""}`}
+      className={`ripple block w-full truncate rounded-xl px-3 py-[9px] text-left text-[14px] select-none ${active ? "bg-surface-2 font-semibold" : ""}`}
     >
       {c.title}
     </button>
@@ -185,18 +320,10 @@ function ConversationItem({ c, active, onOpen, onLongPress }: { c: Conversation;
 
 function SheetAction({ icon, label, onClick, danger = false }: { icon: ReactNode; label: string; onClick: () => void; danger?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className={`flex items-center gap-3 rounded-md px-2 py-3 text-left text-[15px] active:bg-surface-2 ${danger ? "text-danger" : ""}`}>
+    <button type="button" onClick={onClick} className={`ripple flex items-center gap-3 rounded-md px-2 py-3 text-left text-[15px] ${danger ? "text-danger" : ""}`}>
       {icon}
       {label}
     </button>
-  );
-}
-
-function RenameDialog({ conversation, onClose }: { conversation: Conversation | null; onClose: () => void }) {
-  return (
-    <Dialog open={!!conversation} onClose={onClose} title="Ganti nama">
-      {conversation && <RenameForm key={conversation.id} conversation={conversation} onClose={onClose} />}
-    </Dialog>
   );
 }
 

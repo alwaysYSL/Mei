@@ -1,16 +1,24 @@
-import { useEffect, useRef } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router";
 import { Sidebar } from "../components/layout/Sidebar";
 import { Toast } from "../components/ui/Toast";
 import { useSettings } from "../core/db/repositories/settings";
 import { installBackButton } from "../core/platform/back-button";
+import { installRipple } from "../core/platform/ripple";
 import { ChatSettingsSheet } from "../features/chat/ChatSettingsSheet";
+import { MessageInfoSheet } from "../features/chat/MessageInfoSheet";
 import { ModelSheet } from "../features/models/ModelSheet";
 import { COPY } from "../features/persona/microcopy";
+import { warmUpHighlighter } from "../features/response/shiki";
 import { useUi } from "../stores/ui";
 import { useApplyTheme } from "./useTheme";
 
 // Kerangka aplikasi: layar aktif + overlay global (sidebar, pemilih model, toast).
+
+/** Layar utama dan chat berbagi satu "tingkat"; layar lain (pengaturan) bertingkat di atasnya. */
+function screenGroup(pathname: string) {
+  return pathname === "/" || pathname.startsWith("/c/") ? "chat" : pathname;
+}
 
 export function AppShell() {
   const settings = useSettings();
@@ -18,6 +26,7 @@ export function AppShell() {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const navType = useNavigationType();
   const showToast = useUi((s) => s.showToast);
   const path = useRef(location.pathname);
   useEffect(() => {
@@ -28,18 +37,40 @@ export function AppShell() {
     () =>
       installBackButton({
         isHome: () => path.current === "/",
-        goBack: () => (window.history.length > 1 ? navigate(-1) : navigate("/", { replace: true })),
+        // React Router menyimpan posisi riwayat di history.state.idx; history.length ikut menghitung entri maju.
+        goBack: () => (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0 ? navigate(-1) : navigate("/", { replace: true })),
         onExitHint: () => showToast(COPY.exitHint),
       }),
     [navigate, showToast],
   );
 
+  useEffect(() => installRipple(), []);
+
+  // Highlighter kode dimuat setelah aplikasi tenang, agar jawaban pertama tidak tersendat (blueprint 9.A).
+  useEffect(() => {
+    const t = setTimeout(warmUpHighlighter, 1500);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Transisi layar ala Android: maju masuk dari kanan, kembali dari kiri.
+  // Perpindahan antara layar utama dan chat tidak dianimasikan.
+  const group = screenGroup(location.pathname);
+  const [prevGroup, setPrevGroup] = useState(group);
+  const [anim, setAnim] = useState("");
+  if (prevGroup !== group) {
+    setPrevGroup(group);
+    setAnim(navType === "POP" ? "anim-screen-back" : "anim-screen");
+  }
+
   return (
     <div className="relative mx-auto h-dvh max-w-[640px] overflow-hidden bg-bg">
-      <Outlet />
+      <div key={group} className={`h-full ${anim}`}>
+        <Outlet />
+      </div>
       <Sidebar />
       <ModelSheet />
       <ChatSettingsSheet />
+      <MessageInfoSheet />
       <Toast />
     </div>
   );

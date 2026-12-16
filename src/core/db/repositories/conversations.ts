@@ -94,7 +94,7 @@ export async function seedSampleConversations() {
         },
         {
           id: meiId, conversationId: id, parentId: userId, role: "assistant",
-          content: `Ini percakapan contoh untuk menguji tampilan.\n\nRenderer Markdown lengkap datang di Phase 4, jadi teks ini tampil apa adanya.`,
+          content: `Ini percakapan **contoh** untuk menguji tampilan sidebar dan riwayat.\n\nHapus lewat *Pengaturan → Alat pengembang*.`,
           reasoning: null, status: "complete", error: null, finishReason: "stop", providerId: null, modelId: null, usage: null,
           createdAt: t + 1000, updatedAt: t + 1000,
         },
