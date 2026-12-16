@@ -38,6 +38,7 @@ export const COPY = {
   exitHint: "Tekan sekali lagi untuk keluar",
   noModels: "Belum ada model. Tambahkan provider di Pengaturan.",
   comingSoon: "Segera",
+  offline: "Tidak ada internet. Riwayat tetap bisa dibaca.",
   backupHint: "API key tidak ikut di file cadangan. Setelah import, masukkan ulang API key di Provider.",
   confirmReplace: "Semua chat, provider, dan pengaturan di perangkat ini akan diganti isi file. API key provider yang tidak ada di file ikut dihapus.",
   confirmWipe: "Semua chat, provider, dan pengaturan akan dihapus dari perangkat ini. Ketik HAPUS untuk melanjutkan.",

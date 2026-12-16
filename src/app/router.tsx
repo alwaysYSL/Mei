@@ -1,13 +1,11 @@
 import { createBrowserRouter } from "react-router";
-import { ChatRoute } from "../features/chat/ChatScreen";
 import { HomeScreen } from "../features/chat/HomeScreen";
-import { ModelsScreen } from "../features/models/ModelsScreen";
-import { ProviderScreen } from "../features/providers/ProviderScreen";
-import { ProvidersScreen } from "../features/providers/ProvidersScreen";
-import { MarkPreviewScreen } from "../features/settings/MarkPreviewScreen";
-import { DataScreen } from "../features/settings/DataScreen";
-import { SettingsScreen } from "../features/settings/SettingsScreen";
 import { AppShell } from "./AppShell";
+import { loadChat } from "./preload";
+
+// Hanya layar sambutan yang ada di bundle awal. Layar lain dimuat saat dibuka (`lazy`); layar chat
+// juga dimuat di latar belakang setelah intro (preload.ts). Router menunggu modulnya siap sebelum
+// berpindah, jadi tidak ada layar kosong di tengah transisi.
 
 export const router = createBrowserRouter([
   {
@@ -15,13 +13,15 @@ export const router = createBrowserRouter([
     element: <AppShell />,
     children: [
       { index: true, element: <HomeScreen /> },
-      { path: "c/:id", element: <ChatRoute /> },
-      { path: "settings", element: <SettingsScreen /> },
-      { path: "settings/providers", element: <ProvidersScreen /> },
-      { path: "settings/providers/:id", element: <ProviderScreen /> },
-      { path: "settings/models", element: <ModelsScreen /> },
-      { path: "settings/data", element: <DataScreen /> },
-      ...(__CHANNEL__ === "dev" ? [{ path: "settings/mei-mark", element: <MarkPreviewScreen /> }] : []),
+      { path: "c/:id", lazy: () => loadChat().then((m) => ({ Component: m.ChatRoute })) },
+      { path: "settings", lazy: () => import("../features/settings/SettingsScreen").then((m) => ({ Component: m.SettingsScreen })) },
+      { path: "settings/providers", lazy: () => import("../features/providers/ProvidersScreen").then((m) => ({ Component: m.ProvidersScreen })) },
+      { path: "settings/providers/:id", lazy: () => import("../features/providers/ProviderScreen").then((m) => ({ Component: m.ProviderScreen })) },
+      { path: "settings/models", lazy: () => import("../features/models/ModelsScreen").then((m) => ({ Component: m.ModelsScreen })) },
+      { path: "settings/data", lazy: () => import("../features/settings/DataScreen").then((m) => ({ Component: m.DataScreen })) },
+      ...(__CHANNEL__ === "dev"
+        ? [{ path: "settings/mei-mark", lazy: () => import("../features/settings/MarkPreviewScreen").then((m) => ({ Component: m.MarkPreviewScreen })) }]
+        : []),
       { path: "*", element: <HomeScreen /> },
     ],
   },

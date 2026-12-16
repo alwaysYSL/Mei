@@ -1,5 +1,5 @@
 import { ChevronDown, Clock, Copy, Info, ListEnd, RefreshCw, Share2, TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, IconButton } from "../../../components/ui/controls";
 import { MeiMark } from "../../../components/ui/MeiMark";
@@ -43,7 +43,8 @@ function useNow(active: boolean) {
   return now;
 }
 
-export function AssistantMessage({ message: m, conversation, models, providers, address, branch, isLast, busy }: Props) {
+/** Di-memo: saat streaming, hanya pesan yang sedang mengalir yang dirender ulang. */
+export const AssistantMessage = memo(function AssistantMessage({ message: m, conversation, models, providers, address, branch, isLast, busy }: Props) {
   const live: LiveMessage | undefined = useLive((s) => s.messages[m.id]);
   const rate = useLive((s) => s.rates[`${m.providerId}::${m.modelId}`]);
   const streaming = m.status === "streaming";
@@ -121,7 +122,7 @@ export function AssistantMessage({ message: m, conversation, models, providers, 
       {m.contextTrimmed && m.status === "complete" && <p className="mt-1.5 text-[12px] text-muted">{COPY.contextTrimmed}</p>}
     </div>
   );
-}
+});
 
 function Notice({
   message: m,

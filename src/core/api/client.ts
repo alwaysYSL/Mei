@@ -2,6 +2,7 @@ import type { TokenUsage } from "../db/types";
 import { mapException, mapHttpError, type ChatError } from "./errors";
 import { readSse } from "./sse";
 import { joinUrl } from "./url";
+import { checkOnline } from "../platform/online";
 
 // Klien OpenAI-compatible (docs/BLUEPRINT.md 8). Semua gateway memakai jalur ini.
 
@@ -49,9 +50,6 @@ function readRate(h: Headers): RateInfo | null {
   return { limit: num(limit), remaining: num(remaining), resetAt };
 }
 
-function online() {
-  return typeof navigator === "undefined" ? true : navigator.onLine;
-}
 
 function authHeaders(apiKey?: string): Record<string, string> {
   return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
@@ -70,7 +68,7 @@ export async function listModels(baseUrl: string, apiKey?: string, signal?: Abor
   } catch (e) {
     if (signal?.aborted) throw e;
     if (timeout.aborted) throw new ApiError({ code: "timeout", message: "Daftar model tidak merespons dalam 30 detik." });
-    throw new ApiError(mapException(e, online()));
+    throw new ApiError(mapException(e, await checkOnline()));
   }
   if (!res.ok) throw new ApiError(mapHttpError(res.status, text, res.headers.get("retry-after")));
   try {
@@ -120,12 +118,12 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
     }, stallMs);
   };
 
-  const fail = (e: unknown): never => {
+  const fail = async (e: unknown): Promise<never> => {
     if (req.signal.aborted) throw new DOMException("Dihentikan", "AbortError");
     if (timedOut === "first") throw new ApiError({ code: "timeout", message: "" });
     if (timedOut === "stall") throw new ApiError({ code: "interrupted", message: "Stream diam terlalu lama." });
     if (e instanceof ApiError) throw e;
-    throw new ApiError(mapException(e, online()));
+    throw new ApiError(mapException(e, await checkOnline()));
   };
 
   try {
@@ -138,7 +136,7 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
         signal: inner.signal,
       });
     } catch (e) {
-      return fail(e);
+      return await fail(e);
     }
 
     const rate = readRate(res.headers);
@@ -149,7 +147,7 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
       try {
         text = await res.text();
       } catch (e) {
-        fail(e);
+        await fail(e);
       }
       // Stop ditekan saat body error dibaca: tetap dianggap dihentikan, bukan diantrekan.
       if (req.signal.aborted) throw new DOMException("Dihentikan", "AbortError");
@@ -165,7 +163,7 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
         if (!r.done) resetStall();
         return r;
       } catch (e) {
-        return fail(e);
+        return await fail(e);
       }
     };
 
@@ -245,7 +243,7 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
         }
       }
     } catch (e) {
-      fail(e);
+      await fail(e);
     }
     if (!finished) {
       // Ditutup tanpa finish_reason: selesai normal jika ada [DONE], terputus jika tidak.

@@ -1,11 +1,11 @@
 import { ArrowDown, Copy, Pencil } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 import { Header } from "../../components/layout/Header";
 import { Sheet } from "../../components/ui/overlay";
 import { useLongPress } from "../../components/ui/useLongPress";
 import { activePath, childrenMap, siblingsOf, useConversation, useMessages } from "../../core/db/repositories/conversations";
-import type { Message } from "../../core/db/types";
+import type { Message, Model, Provider } from "../../core/db/types";
 import { useModels, useProviders } from "../../core/db/repositories/providers";
 import { useSettings } from "../../core/db/repositories/settings";
 import { copyText, haptic } from "../../core/platform/native";
@@ -22,6 +22,8 @@ import { Composer } from "./components/Composer";
 // - perubahan tinggi tanpa token baru (highlight kode, rumus, gambar, keyboard) tetap diikuti.
 
 const REPIN_PX = 24;
+const NO_MODELS: Model[] = [];
+const NO_PROVIDERS: Provider[] = [];
 
 /** Satu instance per percakapan, agar state (draf, posisi gulir, animasi) tidak terbawa ke chat lain. */
 export function ChatRoute() {
@@ -32,8 +34,8 @@ export function ChatRoute() {
 function ChatScreen({ id }: { id: string | undefined }) {
   const conversation = useConversation(id);
   const messages = useMessages(id);
-  const models = useModels() ?? [];
-  const providers = useProviders() ?? [];
+  const models = useModels() ?? NO_MODELS;
+  const providers = useProviders() ?? NO_PROVIDERS;
   const settings = useSettings();
   // Hanya pesan yang dibuat setelah layar dibuka yang dianimasikan masuk.
   const [openedAt] = useState(() => Date.now());
@@ -57,10 +59,17 @@ function ChatScreen({ id }: { id: string | undefined }) {
 
   const path = useMemo(() => (conversation && messages ? activePath(messages, conversation.currentLeafId) : []), [conversation, messages]);
   const kids = useMemo(() => childrenMap(messages ?? []), [messages]);
-  const branchOf = (m: Message): Branch => {
-    const siblings = siblingsOf(kids, m);
-    return { siblings, index: Math.max(0, siblings.findIndex((x) => x.id === m.id)) };
-  };
+  // Objek cabang dibuat ulang hanya saat pesan berubah, agar pesan lama tidak ikut dirender ulang
+  // setiap token baru masuk (AssistantMessage dan UserBubble di-memo).
+  const branches = useMemo(() => {
+    const out = new Map<string, Branch>();
+    for (const m of path) {
+      const siblings = siblingsOf(kids, m);
+      out.set(m.id, { siblings, index: Math.max(0, siblings.findIndex((x) => x.id === m.id)) });
+    }
+    return out;
+  }, [path, kids]);
+  const branchOf = (m: Message): Branch => branches.get(m.id) ?? { siblings: [m], index: 0 };
   const busy = !!activeId;
   const showToast = useUi((s) => s.showToast);
   const startEdit = useUi((s) => s.startEdit);
@@ -68,6 +77,10 @@ function ChatScreen({ id }: { id: string | undefined }) {
   const [menuFor, setMenuFor] = useState<Message | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
+  const openMenu = useCallback((m: Message) => {
+    setMenuFor(m);
+    setMenuOpen(true);
+  }, []);
   const editingId = useUi((s) => (s.editing && s.editing.conversationId === id ? s.editing.messageId : null));
   const endEdit = useUi((s) => s.endEdit);
   // Pesan yang sedang diedit tidak lagi tampil (misalnya pindah cabang): keluar dari mode edit.
@@ -145,13 +158,10 @@ function ChatScreen({ id }: { id: string | undefined }) {
                   branch={branchOf(m)}
                   busy={busy}
                   editing={m.id === editingId}
-                  onMenu={() => {
-                    setMenuFor(m);
-                    setMenuOpen(true);
-                  }}
+                  onMenu={openMenu}
                 />
               ) : (
-                <div key={m.id} className={m.createdAt > openedAt ? "anim-msg" : undefined}>
+                <div key={m.id} className={`msg-cv ${m.createdAt > openedAt ? "anim-msg" : ""}`}>
                   <AssistantMessage
                     message={m}
                     conversation={conversation}
@@ -216,7 +226,7 @@ function ChatScreen({ id }: { id: string | undefined }) {
  * Gelembung pesan pengguna. Tekan lama untuk menyalin atau mengedit (edit membuat cabang baru).
  * Navigasi cabang tampil di bawahnya jika pesan ini punya versi lain.
  */
-function UserBubble({
+const UserBubble = memo(function UserBubble({
   message: m,
   conversationId,
   fresh,
@@ -231,12 +241,12 @@ function UserBubble({
   branch: Branch;
   busy: boolean;
   editing: boolean;
-  onMenu: () => void;
+  onMenu: (m: Message) => void;
 }) {
-  const press = useLongPress(onMenu);
+  const press = useLongPress(() => onMenu(m));
 
   return (
-    <div className={`flex flex-col items-end ${fresh ? "anim-msg" : ""}`}>
+    <div className={`msg-cv flex flex-col items-end ${fresh ? "anim-msg" : ""}`}>
       <div
         {...press.handlers}
         className={`max-w-[82%] rounded-[24px_24px_6px_24px] bg-user px-[15px] py-[11px] text-[15px] leading-[1.45] whitespace-pre-wrap transition-[transform,box-shadow] duration-150 select-none active:scale-[0.98] ${editing ? "ring-2 ring-fg/60" : ""}`}
@@ -251,7 +261,7 @@ function UserBubble({
 
     </div>
   );
-}
+});
 
 function MenuAction({ icon, label, sub, onClick, disabled = false }: { icon: ReactNode; label: string; sub?: string; onClick: () => void; disabled?: boolean }) {
   return (

@@ -244,7 +244,7 @@ Parameter yang kosong tidak dikirim. Ini mengurangi error dari model yang tidak 
 - **Status bar** (`@capacitor/status-bar`) mengikuti tema terang atau gelap.
 - **Keyboard** (`@capacitor/keyboard`): composer tetap terlihat saat keyboard muncul, dan daftar pesan tidak melompat.
 - **Link eksternal** dibuka di Custom Tabs (`@capacitor/browser`), bukan di dalam WebView aplikasi.
-- **Status jaringan** dibaca dari `navigator.onLine` (berfungsi di WebView) untuk membedakan offline dan error jaringan lain. Plugin `@capacitor/network` tidak dipakai.
+- **Status jaringan** dibaca dari plugin `@capacitor/network` (ConnectivityManager). `navigator.onLine` di WebView Android tidak mengikuti koneksi HP (terbukti saat uji mode pesawat di Phase 6), jadi hanya dipakai di browser.
 - **Layar tetap menyala selama streaming** (`@capacitor-community/keep-awake`). Setting, default aktif, karena layar yang mati bisa membuat Android menghentikan aktivitas jaringan aplikasi. Uji background di Phase 0 tidak sampai pada kesimpulan, jadi default ini dipertahankan sebagai langkah aman, dan stream yang terputus tetap ditangani dengan status `interrupted`.
 - **Cek update:** saat aplikasi dibuka (maksimal sekali sehari), Mei membaca `https://api.github.com/repos/alwaysYSL/Mei/releases/latest` dan membandingkan versinya. Jika ada versi baru, muncul banner dengan catatan rilis dan tombol unduh APK. Setting untuk mematikannya tersedia.
 - **Izin Android:** hanya `INTERNET`. Tidak ada izin lain di v1.
@@ -1027,11 +1027,19 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ### Phase 6 — Finalisasi
 
-- [ ] Uji di perangkat Android (checklist bagian 14).
-- [ ] Optimasi performa: ukuran bundle, render saat streaming, chat panjang.
-- [ ] Uji offline.
-- [ ] Cek update dari GitHub Releases.
-- [ ] Polishing UI.
+**Status: selesai di kode, menunggu uji di HP lalu tag `v1.0.0`** (16 Desember 2026).
+
+- [ ] Uji di perangkat Android: checklist di docs/device-test-v1.md.
+- [x] Optimasi performa:
+  - Bundle awal 1.284 KB → 516 KB (gzip 402 → 166 KB). Layar chat, layar pengaturan, KaTeX, dan Shiki dimuat terpisah; layar chat, KaTeX, dan Shiki dimuat di latar belakang setelah intro.
+  - KaTeX baru dimuat saat jawaban berisi rumus (atau di latar belakang), sebelum siap rumus tampil sebagai teks.
+  - Saat streaming, hanya pesan yang mengalir yang dirender ulang (pesan di-memo).
+  - Chat panjang: `content-visibility: auto` per pesan. Uji 300 pesan: terbuka dalam ±350 ms di desktop, gulir stabil.
+- [x] Offline (status dari `@capacitor/network`): penanda di atas composer, jawaban yang gagal karena offline dikirim ulang otomatis saat koneksi kembali (30 menit terakhir, jawaban terakhir di cabang yang tampil).
+- [x] Cek update dari GitHub Releases (maksimal sekali sehari, bisa dimatikan, "Cek update sekarang" di Tentang). Mei rilis membaca `/releases/latest`; Mei Dev membandingkan nomor build di rilis `dev`. Banner di layar utama dengan Unduh APK, Catatan rilis, dan Nanti.
+- [x] Polishing UI: tanda Mei di header chat dihapus; catatan privasi di Tentang.
+- [x] Intro tali mengikuti target jika tata letak bergeser saat aplikasi baru dibuka (inset sistem dipasang ke WebView setelah pengukuran).
+- [x] Versi web mengikuti tag rilis (`MEI_VERSION_NAME`), catatan rilis dari docs/release-notes/.
 - [ ] Rilis `v1.0.0`: APK bertanda tangan di GitHub Releases, lalu instal di HP.
 
 ---

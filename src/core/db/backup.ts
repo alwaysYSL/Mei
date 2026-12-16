@@ -1,5 +1,6 @@
 import { db, SCHEMA_VERSION } from "./db";
 import { markStaleStreamsInterrupted } from "./repositories/conversations";
+import { DEVICE_SETTING_KEYS } from "./repositories/settings";
 import type { AppSetting, Conversation, Message, Model, Provider } from "./types";
 
 // Export, import, dan hapus semua data (docs/BLUEPRINT.md 7.G).
@@ -40,8 +41,8 @@ export async function buildBackup(appVersion: string, now = Date.now()): Promise
     schemaVersion: SCHEMA_VERSION,
     exportedAt: now,
     appVersion,
-    // Waktu export terakhir milik perangkat ini, bukan bagian dari cadangan.
-    data: { providers, models, conversations, messages, settings: settings.filter((s) => s.key !== "lastExportAt") },
+    // Waktu export terakhir dan status update milik perangkat ini, bukan bagian dari cadangan.
+    data: { providers, models, conversations, messages, settings: settings.filter((s) => !DEVICE_SETTING_KEYS.includes(s.key)) },
   };
 }
 
@@ -93,7 +94,7 @@ export function parseBackup(text: string): Backup {
   const providers = rows<Provider>(d.providers, "provider", (r) => str(r.id) && typeof r.baseUrl === "string" && typeof r.name === "string");
   const providerIds = new Set(providers.map((p) => p.id));
   const models = rows<Model>(d.models, "model", (r) => str(r.id) && str(r.providerId) && str(r.modelId)).filter((m) => providerIds.has(m.providerId));
-  const settings = rows<AppSetting>(d.settings, "pengaturan", (r) => str(r.key)).filter((s) => s.key !== "lastExportAt");
+  const settings = rows<AppSetting>(d.settings, "pengaturan", (r) => str(r.key)).filter((s) => !DEVICE_SETTING_KEYS.includes(s.key));
 
   return {
     app: BACKUP_APP,
@@ -128,12 +129,12 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
 
   await db.transaction("rw", [db.providers, db.models, db.conversations, db.messages, db.settings], async () => {
     if (mode === "replace") {
-      const lastExport = await db.settings.get("lastExportAt");
+      const device = (await db.settings.bulkGet(DEVICE_SETTING_KEYS)).filter((x) => x !== undefined);
       await Promise.all([db.providers.clear(), db.models.clear(), db.conversations.clear(), db.messages.clear(), db.settings.clear()]);
       await db.providers.bulkAdd(data.providers);
       await db.models.bulkAdd(data.models);
       await db.settings.bulkAdd(data.settings);
-      if (lastExport) await db.settings.put(lastExport);
+      await db.settings.bulkPut(device);
       added = data.providers;
     } else {
       const existing = new Set(before);

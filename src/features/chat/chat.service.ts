@@ -9,6 +9,7 @@ import { getSettings } from "../../core/db/repositories/settings";
 import { TITLE_PROMPT } from "../../core/context/prompts";
 import type { Conversation, Message, MessageError, Model, Provider, TokenUsage } from "../../core/db/types";
 import { holdAwake, releaseAwake } from "../../core/platform/keep-awake";
+import { isOnline, onReconnect } from "../../core/platform/online";
 import { readApiKey } from "../../core/platform/secrets";
 import { currentQuota, useLive } from "../../stores/live";
 
@@ -222,6 +223,35 @@ export async function continueMessage(conversationId: string, messageId: string)
     throw e;
   }
   void runAssistant(job);
+}
+
+const AUTO_RETRY_WINDOW_MS = 30 * 60_000;
+const RECONNECT_DELAY_MS = 1500;
+
+/**
+ * Jawaban yang gagal karena offline dikirim ulang otomatis saat koneksi kembali (blueprint 8.F).
+ * Hanya jawaban terakhir di cabang yang tampil dan yang gagal dalam 30 menit terakhir; jawaban yang
+ * sudah sebagian masuk dilanjutkan (Continue). Setiap
+ * kali koneksi kembali, tiap pesan dicoba sekali. Mengembalikan fungsi pelepas listener.
+ */
+export function installAutoRetry(): () => void {
+  const onOnline = () => {
+    void (async () => {
+      // Jaringan baru tersambung sering belum bisa dipakai di detik pertama (Wi-Fi/DNS).
+      await new Promise((r) => setTimeout(r, RECONNECT_DELAY_MS));
+      if (!isOnline()) return;
+      const since = Date.now() - AUTO_RETRY_WINDOW_MS;
+      const failed = await db.messages.filter((m) => m.status === "error" && m.error?.code === "offline" && m.updatedAt >= since).toArray();
+      for (const m of failed) {
+        const conv = await db.conversations.get(m.conversationId);
+        if (conv?.currentLeafId !== m.id || jobs.has(conv.id)) continue;
+        // Jawaban yang terputus di tengah dilanjutkan, bukan diulang dari awal.
+        if (m.content.trim()) await continueMessage(conv.id, m.id).catch(() => {});
+        else await retryMessage(conv.id, m.id).catch(() => {});
+      }
+    })();
+  };
+  return onReconnect(onOnline);
 }
 
 /** Mengulang jawaban yang gagal, terputus, atau diantrekan di pesan yang sama. */

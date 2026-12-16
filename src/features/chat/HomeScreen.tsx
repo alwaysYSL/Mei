@@ -5,6 +5,7 @@ import { useSettings } from "../../core/db/repositories/settings";
 import { GREETING_SUB, SUGGESTIONS, greeting, pickExample } from "../persona/microcopy";
 import { Composer } from "./components/Composer";
 import { useUi } from "../../stores/ui";
+import { UpdateBanner } from "../updates/UpdateBanner";
 
 // Layar utama (mockup arah E): sapaan di tengah, empat saran, composer.
 
@@ -21,6 +22,7 @@ export function HomeScreen() {
     <div className="flex h-full flex-col">
       <Header />
       <main data-vscroll="" className="relative flex min-h-0 flex-1 flex-col px-5">
+        <UpdateBanner />
         <div className="flex flex-1 flex-col items-center justify-center pb-10 text-center">
           {/* Target tali intro. Selama intro hanya titiknya yang tampil; cincinnya dibawa oleh tali.
               Kunci berganti saat intro selesai agar tanda dipasang ulang dan cincinnya muncul

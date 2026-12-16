@@ -5,11 +5,13 @@ import { Toast } from "../components/ui/Toast";
 import { useSettings } from "../core/db/repositories/settings";
 import { installBackButton } from "../core/platform/back-button";
 import { installRipple } from "../core/platform/ripple";
+import { installAutoRetry } from "../features/chat/chat.service";
 import { ChatSettingsSheet } from "../features/chat/ChatSettingsSheet";
 import { MessageInfoSheet } from "../features/chat/MessageInfoSheet";
 import { ModelSheet } from "../features/models/ModelSheet";
 import { COPY } from "../features/persona/microcopy";
-import { warmUpHighlighter } from "../features/response/shiki";
+import { checkForUpdate } from "../features/updates/updates";
+import { preloadInBackground } from "./preload";
 import { useUi } from "../stores/ui";
 import { IntroOverlay } from "./IntroOverlay";
 import { useApplyTheme } from "./useTheme";
@@ -47,12 +49,20 @@ export function AppShell() {
   );
 
   useEffect(() => installRipple(), []);
+  useEffect(() => installAutoRetry(), []);
 
-  // Highlighter kode dimuat setelah aplikasi tenang, agar jawaban pertama tidak tersendat (blueprint 9.A).
+  // Layar chat, KaTeX, dan highlighter kode dimuat setelah intro selesai dan aplikasi tenang,
+  // agar membuka aplikasi tidak tersendat dan jawaban pertama tetap cepat (blueprint 9.A).
   useEffect(() => {
-    const t = setTimeout(warmUpHighlighter, 1500);
-    return () => clearTimeout(t);
-  }, []);
+    if (intro !== "done") return;
+    const t = setTimeout(() => void preloadInBackground(), 600);
+    // Cek update (maksimal sekali sehari) setelah semuanya tenang.
+    const u = setTimeout(() => void checkForUpdate().catch(() => {}), 4000);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(u);
+    };
+  }, [intro]);
 
   // Transisi layar ala Android: maju masuk dari kanan, kembali dari kiri.
   // Perpindahan antara layar utama dan chat tidak dianimasikan.

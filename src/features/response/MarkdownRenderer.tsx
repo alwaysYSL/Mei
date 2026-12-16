@@ -1,22 +1,21 @@
-import { createMathPlugin } from "@streamdown/math";
-import "katex/dist/katex.min.css";
 import { isValidElement, memo, useMemo, type ComponentProps, type ReactNode } from "react";
 import remarkBreaks from "remark-breaks";
 import { defaultRemarkPlugins, Streamdown, type Components } from "streamdown/core";
 import "streamdown/styles.css";
 import { openExternal } from "../../core/platform/native";
 import { ImageCard } from "./ImageCard";
+import { mayHaveMath, useMathPlugin } from "./math-loader";
 import { preprocessMarkdown } from "./math-preprocess";
 import { codePlugin, THEMES } from "./shiki";
 import { urlTransform } from "./url-transform";
 
 // Renderer jawaban Mei (docs/BLUEPRINT.md 9). Tidak bergantung pada provider.
 // - streamdown/core: HTML mentah dari model tampil sebagai teks (tanpa rehype-raw).
-// - Math: KaTeX dengan $…$ inline (model memakai $ tunggal, Phase 0).
+// - Math: KaTeX dengan $…$ inline (model memakai $ tunggal, Phase 0). KaTeX dimuat terpisah saat
+//   jawaban pertama kali berisi rumus (math-loader.ts); sebelum siap, rumus tampil sebagai teks.
 // - Kode: Shiki dengan bahasa terbatas (shiki.ts).
 
-const math = createMathPlugin({ singleDollarTextMath: true });
-const plugins = { code: codePlugin, math };
+const basePlugins = { code: codePlugin };
 // Baris baru tunggal dari model ditampilkan sebagai baris baru, seperti yang dimaksud model.
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkBreaks];
 
@@ -109,6 +108,8 @@ const controls = {
 
 export const MarkdownRenderer = memo(function MarkdownRenderer({ text, streaming }: { text: string; streaming: boolean }) {
   const source = useMemo(() => preprocessMarkdown(text), [text]);
+  const math = useMathPlugin(mayHaveMath(text));
+  const plugins = useMemo(() => (math ? { ...basePlugins, math } : basePlugins), [math]);
   return (
     <Streamdown
       className={`mei-md ${streaming ? "mei-md-streaming" : ""}`}

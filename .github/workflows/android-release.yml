@@ -66,15 +66,6 @@ jobs:
 
       - run: npm ci
 
-      - name: Lint, test, dan build web
-        run: |
-          npx oxlint src
-          npm test
-          npm run build
-
-      - name: Sync Capacitor
-        run: npx cap sync android
-
       - name: Tentukan versi
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(node -p "require('./package.json').version")"; fi
@@ -83,6 +74,15 @@ jobs:
           echo "MEI_VERSION_NAME=$V" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
           echo "Versi $V, versionCode $CODE"
+
+      - name: Lint, test, dan build web
+        run: |
+          npx oxlint src
+          npm test
+          npm run build
+
+      - name: Sync Capacitor
+        run: npx cap sync android
 
       - name: Build APK rilis
         working-directory: android
@@ -120,5 +120,11 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$APK" --title "Mei ${GITHUB_REF_NAME}" --generate-notes
+            # Catatan rilis dari docs/release-notes/<tag>.md jika ada (ditampilkan juga di banner update).
+            NOTES_FILE="docs/release-notes/${GITHUB_REF_NAME}.md"
+            if [ -f "$NOTES_FILE" ]; then
+              gh release create "$GITHUB_REF_NAME" "$APK" --title "Mei ${GITHUB_REF_NAME}" --notes-file "$NOTES_FILE"
+            else
+              gh release create "$GITHUB_REF_NAME" "$APK" --title "Mei ${GITHUB_REF_NAME}" --generate-notes
+            fi
           fi
