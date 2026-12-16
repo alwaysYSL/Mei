@@ -27,6 +27,7 @@ import { useBackToClose } from "../ui/useBackToClose";
 // - Tekan lama sebuah chat untuk ganti nama, sematkan, atau hapus.
 
 const OPEN_RATIO = 0.35;
+const RADIUS = 28;
 const FLING = 0.3; // px/ms
 
 type Mode = "none" | "actions" | "rename" | "delete";
@@ -214,7 +215,9 @@ export function Sidebar() {
           ))}
         </div>
 
-        <button type="button" onClick={() => go("/settings")} className="ripple -mx-1 flex items-center gap-2.5 rounded-md border-t border-line px-3 pt-3.5 pb-3 text-left">
+        {/* Garis pemisah terpisah dari tombol, agar tetap lurus walau tombolnya bersudut bulat. */}
+        <div className="-mx-3.5 border-t border-line" />
+        <button type="button" onClick={() => go("/settings")} className="ripple -mx-1 my-1.5 flex items-center gap-2.5 rounded-md px-3 py-2.5 text-left">
           <span className="grid size-[34px] place-items-center rounded-full bg-surface-2 text-[14px] font-bold">
             {(settings?.address || "M").slice(0, 1).toUpperCase()}
           </span>
@@ -279,9 +282,13 @@ function applyDrawer(d: HTMLElement | null, s: HTMLElement | null, p: number, tr
   if (!d || !s || !content) return;
   const w = d.offsetWidth;
   const x = `translateX(${p * w}px)`;
-  for (const el of [content, s, d]) el.style.transition = transition;
+  for (const el of [content, s, d]) el.style.transition = transition === "none" ? "none" : `${transition}, border-radius var(--dur-enter) var(--ease-enter), box-shadow var(--dur-enter) var(--ease-enter)`;
   content.style.transform = x;
   content.style.boxShadow = p > 0 ? `-10px 0 30px rgb(0 0 0 / ${0.35 * p})` : "none";
+  // Layar yang bergeser menjadi kartu bersudut bulat di atas dan bawah.
+  const radius = `${Math.round(RADIUS * p)}px`;
+  content.style.borderRadius = radius;
+  s.style.borderRadius = radius;
   s.style.transform = x;
   s.style.opacity = String(p);
   s.style.pointerEvents = p > 0 ? "auto" : "none";

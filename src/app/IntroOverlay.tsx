@@ -8,12 +8,19 @@ import { useUi } from "../stores/ui";
 //
 // Alur: cincin tergambar di tengah layar → titik muncul → tanda Mei meluncur dan mengecil ke
 // posisinya di layar sambutan, sementara latar memudar. Di layar lain, intro cukup memudar.
+//
+// Pendaratan digerakkan per frame dan membaca posisi target di setiap frame, karena tata letak
+// bisa masih bergeser saat aplikasi baru dibuka (inset status bar, font, data pengaturan).
+// Selama meluncur tanda dalam keadaan diam (titik skala 1), sama dengan awal fase idle di
+// layar sambutan, sehingga serah terimanya tidak terlihat.
 
 const SIZE = 72;
-const DRAW_MS = 950;
-const LAND_MS = 560;
+const DRAW_MS = 1000;
+const LAND_MS = 620;
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Kurva "emphasized decelerate" Material, didekati dengan ease-out quint. */
+const ease = (t: number) => 1 - Math.pow(1 - t, 5);
 
 export function IntroOverlay() {
   const setIntro = useUi((s) => s.setIntro);
@@ -26,34 +33,41 @@ export function IntroOverlay() {
       setIntro("done");
       return;
     }
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    timers.push(
-      setTimeout(() => {
-        setState("idle");
-        const r = root.current;
-        const m = mark.current;
+    let raf = 0;
+    const timer = setTimeout(() => {
+      setState("static");
+      const r = root.current;
+      const m = mark.current;
+      if (!r || !m) return setIntro("done");
+      const start = performance.now();
+      const from = m.getBoundingClientRect();
+      const fromX = from.left + from.width / 2;
+      const fromY = from.top + from.height / 2;
+
+      const frame = (now: number) => {
+        const t = Math.min(1, (now - start) / LAND_MS);
+        const k = ease(t);
         const target = document.querySelector<HTMLElement>("[data-mei-target]");
-        if (!r || !m) return setIntro("done");
-        const ease = "var(--ease-enter)";
-        r.style.transition = `background-color ${LAND_MS}ms ${ease}, opacity ${LAND_MS}ms ${ease}`;
-        r.style.backgroundColor = "transparent";
         if (target) {
-          const from = m.getBoundingClientRect();
           const to = target.getBoundingClientRect();
-          const scale = to.width / from.width;
-          const dx = to.left + to.width / 2 - (from.left + from.width / 2);
-          const dy = to.top + to.height / 2 - (from.top + from.height / 2);
-          m.style.transition = `transform ${LAND_MS}ms ${ease}`;
+          const dx = (to.left + to.width / 2 - fromX) * k;
+          const dy = (to.top + to.height / 2 - fromY) * k;
+          const scale = 1 + (to.width / from.width - 1) * k;
           m.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
         } else {
-          m.style.transition = `opacity ${LAND_MS}ms ${ease}, transform ${LAND_MS}ms ${ease}`;
-          m.style.opacity = "0";
-          m.style.transform = "scale(0.85)";
+          m.style.opacity = String(1 - k);
+          m.style.transform = `scale(${1 - 0.15 * k})`;
         }
-        timers.push(setTimeout(() => setIntro("done"), LAND_MS));
-      }, DRAW_MS),
-    );
-    return () => timers.forEach(clearTimeout);
+        r.style.backgroundColor = `color-mix(in srgb, var(--bg) ${Math.round((1 - k) * 100)}%, transparent)`;
+        if (t < 1) raf = requestAnimationFrame(frame);
+        else setIntro("done");
+      };
+      raf = requestAnimationFrame(frame);
+    }, DRAW_MS);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(raf);
+    };
   }, [setIntro]);
 
   return (

@@ -125,7 +125,7 @@ Tema Shiki: `github-dark-default` untuk mode gelap dan `github-light-default` un
 | Pemilih model | Bottom sheet tinggi ±75% layar, kolom cari, bagian Gratis · {provider}, Favorit, lalu Semua model per provider. Item terpilih berlatar `--surface-2` dengan tanda centang |
 | Composer | `--surface`, sudut `--r-lg`. Tombol kirim lingkaran 40 px berwarna `--fg`. Saat streaming berubah menjadi tombol stop (kotak) |
 | Pesan pengguna | Gelembung `--user-bg`, maksimal 82% lebar, rata kanan |
-| Pesan Mei | Lebar penuh, tanpa gelembung. Di atasnya: blok "Berpikir · {n} dtk" yang bisa dilipat. Di bawahnya: salin, ulangi, bagikan, dan navigasi cabang `‹ 2/2 ›` di kanan |
+| Pesan Mei | Lebar penuh, tanpa gelembung. Di atasnya satu baris: tanda Mei (fasenya menunjukkan berpikir/menjawab), "Mei · {model} · Berpikir {n} dtk", dan panah untuk membuka teks reasoning. Di bawahnya: salin, bagikan, info |
 | Kursor stream | Balok 8 × 16 px warna `--fg` di akhir teks |
 | Tabel | Garis `--line`, header `--surface`, bisa digeser horizontal |
 | Code block | Header `--surface-2` berisi nama bahasa dan "Salin", isi `--code-bg` |
@@ -247,7 +247,7 @@ Jika Android meminta gerakan dikurangi (`prefers-reduced-motion`), semua durasi 
 
 | Gesture | Tempat | Hasil |
 |---|---|---|
-| Geser ke kanan | Di mana saja di layar utama atau chat | Layar bergeser ke kanan mengikuti jari dan memperlihatkan sidebar di belakangnya (sidebar ikut bergeser sedikit, layar meredup). Lepas lewat 35% lebar atau dengan ayunan cepat untuk membuka |
+| Geser ke kanan | Di mana saja di layar utama atau chat | Layar bergeser ke kanan mengikuti jari, menjadi kartu bersudut bulat (28 px), meredup, dan memperlihatkan sidebar di belakangnya (sidebar ikut bergeser sedikit). Lepas lewat 35% lebar atau dengan ayunan cepat untuk membuka |
 | Geser ke kiri | Sidebar atau layar yang meredup | Layar kembali menutupi sidebar |
 | Tarik ke bawah | Sheet (handle, judul, atau isi yang sudah di paling atas) | Sheet tertutup jika lewat 25% tinggi atau ditarik cepat; jika tidak, kembali ke posisi |
 | Tekan lama | Chat di sidebar | Sheet aksi (ganti nama, sematkan, hapus) + getaran |
@@ -268,12 +268,12 @@ Tanda Mei (cincin dan titik) adalah identitas aplikasi. Bentuknya tidak berubah;
 
 | Fase | Kapan | Gerakan |
 |---|---|---|
-| Intro | Aplikasi dibuka | Cincin tergambar melingkar (720 ms), titik muncul dengan sedikit pantulan, lalu tanda meluncur dan mengecil ke posisinya di layar sambutan sementara latar memudar |
+| Intro | Aplikasi dibuka | Cincin tergambar melingkar (720 ms) dengan kilau spektrum yang menyapu lalu memudar, titik muncul dengan sedikit pantulan, lalu tanda meluncur dan mengecil ke posisinya di layar sambutan (620 ms, mengikuti posisi target setiap frame) sementara latar memudar |
 | Idle | Layar sambutan | Titik bernapas pelan (skala 1 → 0,86, 4 detik) |
-| Mendengar | Pengguna mengetik di layar sambutan | Cincin menebal 35%, titik sedikit membesar dan bernapas lebih cepat (2 detik) |
-| Berpikir | Model berpikir, belum ada teks | Cincin meredup, potongan cincin (28%) berputar (1,1 detik), titik berdenyut pelan |
-| Menjawab | Teks mengalir | Titik berdenyut (0,9 detik) |
-| Menunggu | Antrean kuota | Titik kecil mengorbit cincin (3 detik), cincin meredup |
+| Mendengar | Pengguna mengetik di layar sambutan | Cincin menebal 35%, gelombang memancar keluar seperti sonar (1,8 detik), titik bernapas lebih cepat |
+| Berpikir | Model berpikir, belum ada teks | Cincin berubah menjadi spektrum warna yang berputar (1,6 detik) dan bergeser warnanya (6 detik), titik berdenyut pelan |
+| Menjawab | Teks mengalir | Titik berdenyut (0,9 detik), cincin berpendar |
+| Menunggu | Antrean kuota | Titik kecil berekor mengorbit cincin (3 detik), cincin meredup |
 | Error | Jawaban gagal | Goyang sekali (420 ms), cincin sempat merah lalu kembali |
 | Diam | Pesan lama, sidebar | Tanpa gerakan |
 
