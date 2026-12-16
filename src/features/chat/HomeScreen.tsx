@@ -22,9 +22,11 @@ export function HomeScreen() {
       <Header />
       <main data-vscroll="" className="relative flex min-h-0 flex-1 flex-col px-5">
         <div className="flex flex-1 flex-col items-center justify-center pb-10 text-center">
-          {/* Target pendaratan intro; disembunyikan selama intro agar tidak tampil ganda. */}
-          <span data-mei-target="" className={`mb-[18px] flex ${intro === "running" ? "invisible" : ""}`}>
-            <MeiMark size={44} state={typing ? "listening" : "idle"} />
+          {/* Target tali intro. Selama intro hanya titiknya yang tampil; cincinnya dibawa oleh tali.
+              Kunci berganti saat intro selesai agar tanda dipasang ulang dan cincinnya muncul
+              seketika (tanpa transisi), tepat di frame overlay dilepas. */}
+          <span data-mei-target="" className="mb-[18px] flex">
+            <MeiMark key={intro} size={44} state={intro === "running" ? "intro" : typing ? "listening" : "idle"} />
           </span>
           <div className={intro === "running" ? "opacity-0" : "anim-msg"}>
             <h1 className="text-[28px] leading-[1.15] font-semibold tracking-[-0.02em]">

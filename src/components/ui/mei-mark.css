@@ -48,18 +48,12 @@
   transform-box: fill-box;
   transform-origin: center;
 }
-
-/* Cincin spektrum: conic-gradient yang dipotong menjadi cincin tepat di garis SVG. */
-.mm-spectrum {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  pointer-events: none;
-  opacity: 0;
-  background: conic-gradient(from 0deg, #6ee7ff, #7c8cff, #c77dff, #ff7ab6, #ffb86b, #f5f07a, #7dffb0, #6ee7ff);
-  -webkit-mask: radial-gradient(closest-side, transparent calc(var(--mm-inner) - 1%), #000 calc(var(--mm-inner) + 1.5%), #000 calc(var(--mm-outer) - 1.5%), transparent calc(var(--mm-outer) + 1%));
-  mask: radial-gradient(closest-side, transparent calc(var(--mm-inner) - 1%), #000 calc(var(--mm-inner) + 1.5%), #000 calc(var(--mm-outer) - 1.5%), transparent calc(var(--mm-outer) + 1%));
-  transition: opacity 400ms var(--ease-standard);
+.mm-liquid {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--mm-stroke, 3);
+  transform-box: view-box;
+  transform-origin: 26px 26px;
 }
 
 /* Idle: bernapas pelan. */
@@ -78,26 +72,25 @@
   animation: mm-listen 1.8s ease-in-out infinite;
 }
 
-/* Berpikir: cincin menjadi spektrum yang berputar dan berdenyut, titik berdenyut pelan. */
+/* Berpikir: cincin menjadi lingkaran cair yang berubah bentuk dan berputar pelan, titik berdenyut pelan. */
 .mei-mark[data-state="thinking"] .mm-ring {
   opacity: 0;
 }
-.mei-mark[data-state="thinking"] .mm-spectrum {
-  opacity: 1;
+.mei-mark[data-state="thinking"] .mm-liquid {
   animation:
-    mm-spin 1.6s linear infinite,
-    mm-hue 6s linear infinite;
+    mm-liquid 3s ease-in-out infinite alternate,
+    mm-spin 6s linear infinite;
 }
 .mei-mark[data-state="thinking"] .mm-core {
-  animation: mm-pulse 1.6s ease-in-out infinite;
+  animation: mm-pulse 2.4s ease-in-out infinite;
 }
 
-/* Menjawab: titik berdenyut, cincin berpendar. */
+/* Menjawab: titik berdenyut, cincin berdenyut redup-terang (opacity, bukan filter). */
 .mei-mark[data-state="streaming"] .mm-core {
   animation: mm-pulse 0.9s ease-in-out infinite;
 }
-.mei-mark[data-state="streaming"] svg {
-  animation: mm-glow 1.8s ease-in-out infinite;
+.mei-mark[data-state="streaming"] .mm-ring {
+  animation: mm-fade 1.8s ease-in-out infinite;
 }
 
 /* Menunggu kuota: titik berekor mengorbit, cincin meredup. */
@@ -125,23 +118,11 @@
   animation: mm-alert 1.4s var(--ease-standard) 1;
 }
 
-/* Intro: cincin tergambar melingkar, kilau spektrum menyapu lalu memudar, titik muncul. */
+/* Intro: hanya titik. Cincinnya digambar oleh tali di IntroOverlay, lalu tanda ini dipasang ulang
+   dalam fase idle tepat saat tali tiba, sehingga cincin muncul tanpa transisi. */
 .mei-mark[data-state="intro"] .mm-ring {
-  stroke-dasharray: 145 145;
-  stroke-dashoffset: 145;
-  transform-box: view-box;
-  transform-origin: 26px 26px;
-  transform: rotate(-90deg);
-  animation: mm-draw 720ms var(--ease-enter) forwards;
-}
-.mei-mark[data-state="intro"] .mm-spectrum {
-  animation:
-    mm-flash 1000ms var(--ease-standard) 200ms both,
-    mm-spin 1.2s linear infinite;
-}
-.mei-mark[data-state="intro"] .mm-core {
-  transform: scale(0);
-  animation: mm-pop 520ms var(--ease-enter) 380ms forwards;
+  opacity: 0;
+  transition: none;
 }
 
 @keyframes mm-breathe {
@@ -163,17 +144,18 @@
 @keyframes mm-spin {
   to { transform: rotate(360deg); }
 }
-@keyframes mm-hue {
-  to { filter: hue-rotate(360deg); }
-}
 /* Ekor mengikuti titik orbit: titik di jam 12, ekor 36° di belakangnya. */
 @keyframes mm-tail {
   from { transform: rotate(-126deg); }
   to { transform: rotate(234deg); }
 }
-@keyframes mm-glow {
-  0%, 100% { filter: drop-shadow(0 0 0 transparent); }
-  50% { filter: drop-shadow(0 0 3px currentColor); }
+@keyframes mm-fade {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+@keyframes mm-liquid {
+  from { d: path("M49.50 26.00C50.00 28.98 50.11 32.68 49.07 35.56C48.03 38.43 45.67 41.40 43.24 43.24C40.82 45.08 37.41 45.98 34.53 46.60C31.66 47.23 28.82 47.07 26.00 47.00C23.18 46.92 20.44 46.88 17.64 46.18C14.84 45.48 11.60 44.58 9.22 42.78C6.83 40.98 4.47 38.18 3.35 35.38C2.23 32.58 2.14 28.98 2.50 26.00C2.85 23.02 4.20 20.13 5.49 17.50C6.78 14.88 8.33 12.45 10.26 10.26C12.18 8.06 14.40 5.71 17.03 4.34C19.65 2.96 23.04 1.93 26.00 2.00C28.96 2.08 32.25 3.31 34.80 4.76C37.34 6.21 39.40 8.56 41.28 10.72C43.17 12.87 44.72 15.13 46.09 17.68C47.46 20.23 49.01 23.02 49.50 26.00Z"); }
+  to { d: path("M49.31 26.00C48.77 28.96 47.19 31.69 45.84 34.22C44.48 36.74 42.99 38.98 41.15 41.15C39.31 43.32 37.32 45.73 34.80 47.24C32.27 48.75 28.98 50.08 26.00 50.19C23.02 50.30 19.57 49.30 16.92 47.91C14.28 46.53 12.03 44.11 10.12 41.88C8.22 39.64 6.73 37.14 5.49 34.49C4.25 31.85 3.01 28.96 2.69 26.00C2.38 23.04 2.49 19.50 3.60 16.72C4.71 13.95 7.01 11.17 9.35 9.35C11.69 7.53 14.87 6.58 17.64 5.82C20.42 5.06 23.17 4.92 26.00 4.81C28.83 4.70 31.74 4.51 34.64 5.15C37.53 5.78 40.97 6.74 43.38 8.62C45.78 10.51 48.08 13.55 49.07 16.45C50.06 19.34 49.85 23.04 49.31 26.00Z"); }
 }
 @keyframes mm-shake {
   0%, 100% { transform: translateX(0); }
@@ -186,33 +168,10 @@
   0%, 60% { stroke: var(--danger); }
   100% { stroke: currentColor; }
 }
-@keyframes mm-draw {
-  to { stroke-dashoffset: 0; }
-}
-@keyframes mm-flash {
-  0% { opacity: 0; }
-  35% { opacity: 1; }
-  100% { opacity: 0; }
-}
-@keyframes mm-pop {
-  0% { transform: scale(0); }
-  70% { transform: scale(1.12); }
-  100% { transform: scale(1); }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .mei-mark,
   .mei-mark * {
     animation: none !important;
-  }
-  .mei-mark[data-state="intro"] .mm-ring {
-    stroke-dashoffset: 0;
-  }
-  .mei-mark[data-state="intro"] .mm-core {
-    transform: none;
-  }
-  /* Berpikir tetap terlihat berbeda walau tanpa gerakan. */
-  .mei-mark[data-state="thinking"] .mm-spectrum {
-    opacity: 1;
   }
 }

@@ -14,7 +14,6 @@ const STATES: { id: MeiState; label: string; when: string }[] = [
   { id: "streaming", label: "Menjawab", when: "Teks sedang mengalir" },
   { id: "waiting", label: "Menunggu", when: "Antrean kuota" },
   { id: "error", label: "Error", when: "Jawaban gagal (sekali)" },
-  { id: "intro", label: "Intro", when: "Aplikasi dibuka" },
   { id: "static", label: "Diam", when: "Pesan lama, sidebar" },
 ];
 
@@ -22,7 +21,7 @@ export function MarkPreviewScreen() {
   const navigate = useNavigate();
   const setIntro = useUi((s) => s.setIntro);
   const [state, setState] = useState<MeiState>("idle");
-  // Kunci baru setiap memilih fase agar animasi sekali jalan (error, intro) bisa diulang.
+  // Kunci baru setiap memilih fase agar animasi sekali jalan (error) bisa diulang.
   const [run, setRun] = useState(0);
   const info = STATES.find((s) => s.id === state)!;
 
@@ -72,7 +71,7 @@ export function MarkPreviewScreen() {
         >
           Putar intro pembuka
         </Button>
-        <p className="mt-2 text-center text-[12px] text-muted">Ikon tergambar di tengah, lalu meluncur ke layar sambutan.</p>
+        <p className="mt-2 text-center text-[12px] text-muted">Cincin tergambar di tengah, lalu lepas menjadi tali yang melilit titik di layar sambutan.</p>
       </main>
     </div>
   );

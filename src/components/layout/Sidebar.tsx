@@ -27,7 +27,6 @@ import { useBackToClose } from "../ui/useBackToClose";
 // - Tekan lama sebuah chat untuk ganti nama, sematkan, atau hapus.
 
 const OPEN_RATIO = 0.35;
-const RADIUS = 28;
 const FLING = 0.3; // px/ms
 
 type Mode = "none" | "actions" | "rename" | "delete";
@@ -280,19 +279,15 @@ export function Sidebar() {
 function applyDrawer(d: HTMLElement | null, s: HTMLElement | null, p: number, transition: string) {
   const content = document.querySelector<HTMLElement>("[data-app-content]");
   if (!d || !s || !content) return;
-  const w = d.offsetWidth;
-  const x = `translateX(${p * w}px)`;
-  for (const el of [content, s, d]) el.style.transition = transition === "none" ? "none" : `${transition}, border-radius var(--dur-enter) var(--ease-enter), box-shadow var(--dur-enter) var(--ease-enter)`;
+  // Hanya transform dan opacity: dikerjakan GPU tanpa menggambar ulang layar setiap frame.
+  // (Sudut bulat dan bayangan yang beranimasi sebelumnya membuat geseran terasa berat.)
+  const x = `translate3d(${p * d.offsetWidth}px, 0, 0)`;
+  for (const el of [content, s, d]) el.style.transition = transition;
   content.style.transform = x;
-  content.style.boxShadow = p > 0 ? `-10px 0 30px rgb(0 0 0 / ${0.35 * p})` : "none";
-  // Layar yang bergeser menjadi kartu bersudut bulat di atas dan bawah.
-  const radius = `${Math.round(RADIUS * p)}px`;
-  content.style.borderRadius = radius;
-  s.style.borderRadius = radius;
   s.style.transform = x;
   s.style.opacity = String(p);
   s.style.pointerEvents = p > 0 ? "auto" : "none";
-  d.style.transform = `translateX(${(p - 1) * 18}%)`;
+  d.style.transform = `translate3d(${(p - 1) * 18}%, 0, 0)`;
   d.style.visibility = p > 0 || transition !== "none" ? "visible" : "hidden";
 }
 
