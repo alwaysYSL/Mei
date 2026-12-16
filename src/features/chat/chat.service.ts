@@ -224,6 +224,28 @@ export async function continueMessage(conversationId: string, messageId: string)
   void runAssistant(job);
 }
 
+const AUTO_RETRY_WINDOW_MS = 30 * 60_000;
+
+/**
+ * Jawaban yang gagal karena offline dikirim ulang otomatis saat koneksi kembali (blueprint 8.F).
+ * Hanya jawaban terakhir di cabang yang tampil dan yang gagal dalam 30 menit terakhir. Setiap
+ * kali koneksi kembali, tiap pesan dicoba sekali. Mengembalikan fungsi pelepas listener.
+ */
+export function installAutoRetry(): () => void {
+  const onOnline = () => {
+    void (async () => {
+      const since = Date.now() - AUTO_RETRY_WINDOW_MS;
+      const failed = await db.messages.filter((m) => m.status === "error" && m.error?.code === "offline" && m.updatedAt >= since).toArray();
+      for (const m of failed) {
+        const conv = await db.conversations.get(m.conversationId);
+        if (conv?.currentLeafId === m.id && !jobs.has(conv.id)) await retryMessage(conv.id, m.id).catch(() => {});
+      }
+    })();
+  };
+  window.addEventListener("online", onOnline);
+  return () => window.removeEventListener("online", onOnline);
+}
+
 /** Mengulang jawaban yang gagal, terputus, atau diantrekan di pesan yang sama. */
 export async function retryMessage(conversationId: string, messageId: string, opts: { modelRef?: string } = {}) {
   let job: Job;

@@ -1,11 +1,12 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowUp, Pencil, Square, X } from "lucide-react";
+import { ArrowUp, Pencil, Square, WifiOff, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { db } from "../../../core/db/db";
 import { useLive } from "../../../stores/live";
 import { useUi } from "../../../stores/ui";
 import { haptic } from "../../../core/platform/native";
+import { useOnline } from "../../../core/platform/online";
 import { COPY } from "../../persona/microcopy";
 import { useBackToClose } from "../../../components/ui/useBackToClose";
 import { BusyError, editMessage, NoModelError, sendMessage, stopConversation } from "../chat.service";
@@ -27,6 +28,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
   const providerCount = useLiveQuery(() => db.providers.count(), []);
   const busy = useLive((s) => (conversationId ? !!s.active[conversationId] : false));
   const [sending, setSending] = useState(false);
+  const online = useOnline();
   const editing = useUi((s) => (conversationId && s.editing && s.editing.conversationId === conversationId ? s.editing : null));
   const endEdit = useUi((s) => s.endEdit);
   useBackToClose(!!editing, endEdit);
@@ -84,6 +86,12 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
 
   return (
     <div className="pb-safe shrink-0 bg-bg px-3 pt-2">
+      {!online && (
+        <div className="anim-fade mb-1.5 flex items-center gap-2 px-2 text-[12.5px] text-muted" role="status">
+          <WifiOff size={14} />
+          {COPY.offline}
+        </div>
+      )}
       {editing && (
         <div className="anim-fade mb-1.5 flex items-center gap-2 px-2 text-[12.5px] text-muted">
           <Pencil size={14} />

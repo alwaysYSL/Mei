@@ -191,3 +191,14 @@ body {
 .composer-overflow {
   mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
 }
+
+/* Chat panjang: pesan di luar layar tidak di-layout dan digambar (Phase 6). `auto` di
+   contain-intrinsic-size membuat browser mengingat tinggi terakhir, sehingga posisi gulir stabil.
+   Margin negatif + padding memberi ruang bagi isi yang sedikit keluar kotak (tombol -ml, ring edit),
+   karena content-visibility ikut memotong gambar di tepi elemen. */
+.msg-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+  margin: -4px -8px;
+  padding: 4px 8px;
+}

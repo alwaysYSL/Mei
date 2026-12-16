@@ -28,7 +28,8 @@ function csp(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), csp()],
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    // CI rilis mengisi MEI_VERSION_NAME dari tag (v1.2.3 → 1.2.3) agar versi web sama dengan APK.
+    __APP_VERSION__: JSON.stringify(process.env.MEI_VERSION_NAME ?? pkg.version),
     __BUILD__: JSON.stringify(process.env.VERSION_CODE ?? "local"),
     // "dev" untuk Mei Dev (alat pengembang tampil di pengaturan), "release" untuk rilis.
     __CHANNEL__: JSON.stringify(process.env.MEI_CHANNEL ?? "dev"),

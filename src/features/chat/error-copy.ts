@@ -40,7 +40,7 @@ export function errorCopy(code: string, v: CopyVars): ErrorCopy {
     case "network":
       return { title: "Tidak bisa terhubung", body: `Saya tidak bisa menghubungi ${v.provider}. Gateway mungkin sedang bermasalah atau memblokir akses dari aplikasi.`, actions: ["retry", "test_connection"] };
     case "offline":
-      return { title: "Tidak ada internet", body: "Periksa koneksi, lalu coba lagi.", actions: ["retry"] };
+      return { title: "Tidak ada internet", body: "Saya kirim ulang otomatis begitu koneksi kembali.", actions: ["retry"] };
     case "interrupted":
       return { title: "Jawaban terputus", body: "Koneksi terputus di tengah jawaban. Bagian yang sudah masuk saya simpan.", actions: ["retry"] };
     case "timeout":

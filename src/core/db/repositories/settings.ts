@@ -19,7 +19,26 @@ export interface Settings {
   keepAwake: boolean;
   checkUpdates: boolean;
   lastExportAt: number | null;
+  /** Cek update terakhir (maksimal sekali sehari). */
+  lastUpdateCheckAt: number | null;
+  /** Hasil cek terakhir yang lebih baru dari versi terpasang saat dicek. */
+  availableUpdate: UpdateInfo | null;
+  /** Versi yang banner-nya ditutup dengan "Nanti". */
+  dismissedUpdate: string | null;
 }
+
+export interface UpdateInfo {
+  /** "1.1.0" untuk rilis, nomor build untuk Mei Dev. */
+  version: string;
+  /** Judul untuk ditampilkan, misalnya "Mei 1.1.0" atau "Mei Dev build 15". */
+  label: string;
+  notes: string;
+  apkUrl: string | null;
+  pageUrl: string;
+}
+
+/** Pengaturan milik perangkat ini, tidak ikut file cadangan. */
+export const DEVICE_SETTING_KEYS = ["lastExportAt", "lastUpdateCheckAt", "availableUpdate", "dismissedUpdate"];
 
 export const DEFAULT_SETTINGS: Settings = {
   address: "Bos",
@@ -34,6 +53,9 @@ export const DEFAULT_SETTINGS: Settings = {
   keepAwake: true,
   checkUpdates: true,
   lastExportAt: null,
+  lastUpdateCheckAt: null,
+  availableUpdate: null,
+  dismissedUpdate: null,
 };
 
 export async function getSettings(): Promise<Settings> {

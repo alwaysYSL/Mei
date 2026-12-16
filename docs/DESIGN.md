@@ -279,7 +279,7 @@ Tanda Mei (cincin dan titik) adalah identitas aplikasi. Bentuknya tidak berubah;
 | Error | Jawaban gagal | Goyang sekali (420 ms), cincin sempat merah lalu kembali |
 | Diam | Pesan lama, sidebar | Tanpa gerakan |
 
-Dipakai di intro (44 px), layar sambutan (44 px), sidebar (28 px), label "Mei" di atas setiap jawaban (18 px), dan header chat (14 px). Di bawah 20 px garis cincin ditebalkan agar tetap terbaca.
+Dipakai di intro (44 px), layar sambutan (44 px), sidebar (28 px), dan label "Mei" di atas setiap jawaban (18 px). Header chat tidak memakai tanda Mei; fase berpikir dan menjawab sudah terlihat di label jawaban. Di bawah 20 px garis cincin ditebalkan agar tetap terbaca.
 
 **Splash:** splash sistem Android hanya warna latar polos (`#141414` gelap, `#FAFAFA` terang), tanpa gambar. Splash bawaan yang bisa beranimasi baru ada di Android 12+, jadi animasi identitas dibuat di dalam aplikasi agar sama di semua versi.
 

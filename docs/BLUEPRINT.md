@@ -1027,11 +1027,18 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ### Phase 6 — Finalisasi
 
-- [ ] Uji di perangkat Android (checklist bagian 14).
-- [ ] Optimasi performa: ukuran bundle, render saat streaming, chat panjang.
-- [ ] Uji offline.
-- [ ] Cek update dari GitHub Releases.
-- [ ] Polishing UI.
+**Status: selesai di kode, menunggu uji di HP lalu tag `v1.0.0`** (16 Desember 2026).
+
+- [ ] Uji di perangkat Android: checklist di docs/device-test-v1.md.
+- [x] Optimasi performa:
+  - Bundle awal 1.284 KB → 516 KB (gzip 402 → 166 KB). Layar chat, layar pengaturan, KaTeX, dan Shiki dimuat terpisah; layar chat, KaTeX, dan Shiki dimuat di latar belakang setelah intro.
+  - KaTeX baru dimuat saat jawaban berisi rumus (atau di latar belakang), sebelum siap rumus tampil sebagai teks.
+  - Saat streaming, hanya pesan yang mengalir yang dirender ulang (pesan di-memo).
+  - Chat panjang: `content-visibility: auto` per pesan. Uji 300 pesan: terbuka dalam ±350 ms di desktop, gulir stabil.
+- [x] Offline: penanda di atas composer, jawaban yang gagal karena offline dikirim ulang otomatis saat koneksi kembali (30 menit terakhir, jawaban terakhir di cabang yang tampil).
+- [x] Cek update dari GitHub Releases (maksimal sekali sehari, bisa dimatikan, "Cek update sekarang" di Tentang). Mei rilis membaca `/releases/latest`; Mei Dev membandingkan nomor build di rilis `dev`. Banner di layar utama dengan Unduh APK, Catatan rilis, dan Nanti.
+- [x] Polishing UI: tanda Mei di header chat dihapus; catatan privasi di Tentang.
+- [x] Versi web mengikuti tag rilis (`MEI_VERSION_NAME`), catatan rilis dari docs/release-notes/.
 - [ ] Rilis `v1.0.0`: APK bertanda tangan di GitHub Releases, lalu instal di HP.
 
 ---

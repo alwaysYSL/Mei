@@ -14,6 +14,7 @@ import { isNative } from "../../core/platform";
 import { deleteApiKey, readApiKey, saveApiKey } from "../../core/platform/secrets";
 import { useUi } from "../../stores/ui";
 import { exportAgo } from "../persona/microcopy";
+import { checkForUpdate, isNewer } from "../updates/updates";
 
 // Pengaturan (mockup arah E, layar lanjutan; docs/BLUEPRINT.md 5).
 
@@ -24,6 +25,22 @@ export function SettingsScreen() {
   const defaultModel = useModel(settings?.defaultModelRef);
   const [editAddress, setEditAddress] = useState(false);
   const [version, setVersion] = useState(`${__APP_VERSION__}`);
+  const [checking, setChecking] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
+  const showToast = useUi((s) => s.showToast);
+
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      const u = await checkForUpdate({ force: true });
+      if (u) await setSetting("dismissedUpdate", null);
+      showToast(u ? `${u.label} tersedia. Lihat banner di layar utama.` : "Mei sudah versi terbaru.");
+    } catch {
+      showToast("Tidak bisa mengecek update. Periksa koneksi.");
+    } finally {
+      setChecking(false);
+    }
+  };
 
   useEffect(() => {
     if (!isNative) return;
@@ -97,10 +114,26 @@ export function SettingsScreen() {
 
         <Group label="Tentang">
           <Row label={`Versi ${version}`} sub={__CHANNEL__ === "dev" ? `Mei Dev · build ${__BUILD__}` : undefined} />
+          <Row label="Cek update sekarang" sub={updateSub(settings, checking)} onClick={checking ? undefined : () => void checkNow()} chevron />
+          <Row label="Cek update otomatis" sub="Sekali sehari saat aplikasi dibuka">
+            <Toggle label="Cek update otomatis" checked={settings.checkUpdates} onChange={set("checkUpdates")} />
+          </Row>
+          <Row label="Privasi" onClick={() => setPrivacy(true)} chevron />
         </Group>
 
         {__CHANNEL__ === "dev" && <DevTools />}
       </main>
+
+      <Dialog open={privacy} onClose={() => setPrivacy(false)} title="Privasi">
+        <div className="mb-4 space-y-2 text-[14px] leading-[1.5] text-muted">
+          <p>Semua chat, pengaturan, dan daftar model tersimpan di HP ini saja. API key disimpan di penyimpanan aman Android.</p>
+          <p>Pesan hanya dikirim ke provider yang kamu tambahkan, saat kamu mengirimnya. Mei tidak punya server dan tidak mengirim analitik.</p>
+          <p>Cek update menghubungi api.github.com tanpa data pribadi. Bisa dimatikan di atas.</p>
+        </div>
+        <div className="flex justify-end">
+          <Button variant="primary" onClick={() => setPrivacy(false)}>Mengerti</Button>
+        </div>
+      </Dialog>
 
       <Dialog open={editAddress} onClose={() => setEditAddress(false)} title="Sapaan">
         {editAddress && <AddressForm initial={settings.address} onClose={() => setEditAddress(false)} />}
@@ -168,3 +201,11 @@ function DevTools() {
   );
 }
 
+
+function updateSub(s: Settings, checking: boolean): string {
+  if (checking) return "Mengecek…";
+  if (s.availableUpdate && isNewer(s.availableUpdate)) return `${s.availableUpdate.label} tersedia`;
+  if (!s.lastUpdateCheckAt) return "Belum pernah dicek";
+  const d = new Date(s.lastUpdateCheckAt);
+  return `Versi terbaru · dicek ${d.toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+}
