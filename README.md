@@ -24,10 +24,10 @@ npm install
 npm run dev        # jalankan di browser
 npm run build      # typecheck + build web ke dist/
 npm test           # unit test (Vitest)
-npx oxlint src     # lint
+npm run lint       # lint (oxlint src)
 ```
 
-Di browser, plugin native tidak tersedia. API key hanya disimpan di memori dan tombol back Android tidak aktif. Itu normal.
+Di browser, plugin native tidak tersedia. API key hanya disimpan di memori (hilang saat halaman dimuat ulang) dan tombol back Android tidak aktif. Itu normal. CSP hanya dipasang di build, jadi dev server tetap jalan.
 
 APK dibangun di GitHub Actions, jadi Android Studio tidak wajib. Untuk build lokal: `npm run build && npx cap sync android && cd android && ./gradlew assembleDebug` (butuh JDK 21 dan Android SDK).
 
@@ -41,7 +41,7 @@ src/
     db/           schema Dexie, tipe data, repositories
     platform/     pembungkus plugin Capacitor dengan fallback browser
     utils/
-  features/       chat, models, persona, settings
+  features/       chat, models, providers, response (renderer), persona, settings
   stores/         state UI (Zustand)
   styles/         token desain dan CSS global
 android/          proyek Android (Capacitor)

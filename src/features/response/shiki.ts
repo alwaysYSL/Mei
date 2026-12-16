@@ -64,6 +64,10 @@ function getHighlighter() {
       engine: createJavaScriptRegexEngine({ forgiving: true }),
     });
   })();
+  // Gagal memuat (misalnya chunk gagal diunduh) tidak boleh mematikan highlight selama sesi.
+  highlighter.catch(() => {
+    highlighter = null;
+  });
   return highlighter;
 }
 
@@ -71,7 +75,12 @@ async function ensureLang(h: HighlighterCore, id: string) {
   if (h.getLoadedLanguages().includes(id)) return;
   let p = loading.get(id);
   if (!p) {
-    p = LANGS[id]().then((m) => h.loadLanguage(...m.default));
+    p = LANGS[id]()
+      .then((m) => h.loadLanguage(...m.default))
+      .catch((e: unknown) => {
+        loading.delete(id);
+        throw e;
+      });
     loading.set(id, p);
   }
   await p;

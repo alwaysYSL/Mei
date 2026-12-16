@@ -11,10 +11,11 @@ import { useSettings } from "../../core/db/repositories/settings";
 import type { Conversation } from "../../core/db/types";
 import { haptic } from "../../core/platform/native";
 import { GROUP_ORDER, dateGroup } from "../../core/utils/date-groups";
+import { stopConversation } from "../../features/chat/chat.service";
 import { COPY } from "../../features/persona/microcopy";
 import { useUi } from "../../stores/ui";
 import { Button, IconButton } from "../ui/controls";
-import { ENTER, EXIT, inHorizontalScroller, moveTrack, startTrack, type Track } from "../ui/gesture";
+import { CANCEL_GESTURE, cancelGestures, ENTER, EXIT, inHorizontalScroller, moveTrack, startTrack, type Track } from "../ui/gesture";
 import { MeiMark } from "../ui/MeiMark";
 import { Dialog, Sheet } from "../ui/overlay";
 import { useBackToClose } from "../ui/useBackToClose";
@@ -68,12 +69,13 @@ export function Sidebar() {
       const el = e.target as Element;
       const d = drawer.current;
       const isOpen = useUi.getState().sidebarOpen;
+      // Jangan bersaing dengan sheet, dialog, atau gambar layar penuh.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (isOpen) {
         if (!d?.contains(el) && el !== scrim.current) return;
       } else {
         if (!gestureEnabled) return;
-        // Jangan bersaing dengan sheet/dialog, input, atau elemen yang digeser horizontal.
-        if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+        // Jangan bersaing dengan input atau elemen yang digeser horizontal.
         if (inHorizontalScroller(el, document.body)) return;
       }
       tr = startTrack(e.touches[0]);
@@ -117,11 +119,20 @@ export function Sidebar() {
       useUi.getState().setSidebar(next);
     };
 
+    // Tekan lama (misalnya pada chat di sidebar) membatalkan tarikan yang sedang dilacak.
+    const onCancel = () => {
+      const wasDragging = dragging;
+      tr = null;
+      dragging = false;
+      if (wasDragging) applyDrawer(drawer.current, scrim.current, wasOpen ? 1 : 0, ENTER);
+    };
+    window.addEventListener(CANCEL_GESTURE, onCancel);
     document.addEventListener("touchstart", onStart, { passive: true });
     document.addEventListener("touchmove", onMove, { passive: false });
     document.addEventListener("touchend", onEnd);
     document.addEventListener("touchcancel", onEnd);
     return () => {
+      window.removeEventListener(CANCEL_GESTURE, onCancel);
       document.removeEventListener("touchstart", onStart);
       document.removeEventListener("touchmove", onMove);
       document.removeEventListener("touchend", onEnd);
@@ -190,6 +201,7 @@ export function Sidebar() {
                   active={c.id === activeId}
                   onOpen={() => go(`/c/${c.id}`)}
                   onLongPress={() => {
+                    cancelGestures();
                     haptic.press();
                     setTarget(c);
                     act("actions");
@@ -241,7 +253,8 @@ export function Sidebar() {
             variant="danger"
             onClick={() => {
               if (!target) return;
-              void deleteConversation(target.id);
+              // Hentikan stream atau antrean dulu agar tidak memakai kuota untuk chat yang dihapus.
+              void stopConversation(target.id).then(() => deleteConversation(target.id));
               if (target.id === activeId) navigate("/", { replace: true });
               act("none");
             }}
@@ -286,6 +299,10 @@ function ConversationItem({ c, active, onOpen, onLongPress }: { c: Conversation;
       }}
       onPointerMove={(e) => {
         if (Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 8) cancel();
+      }}
+      onTouchMove={(e) => {
+        const t = e.touches[0];
+        if (Math.hypot(t.clientX - start.current.x, t.clientY - start.current.y) > 8) cancel();
       }}
       onPointerUp={cancel}
       onPointerLeave={cancel}

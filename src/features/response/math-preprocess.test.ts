@@ -23,4 +23,17 @@ describe("preprocessMarkdown", () => {
   it("rumus dengan $ tetap rumus", () => {
     expect(preprocessMarkdown("$\\theta$ = sudut, $5$ dan $2^n$")).toBe("$\\theta$ = sudut, $5$ dan $2^n$");
   });
+
+  it("fence empat backtick dan inline code dua backtick tetap utuh", () => {
+    const src = "````md\n```\n$25 \\(x\\)\n```\n````\nlalu ``a ` $5 b`` dan $10";
+    expect(preprocessMarkdown(src)).toBe("````md\n```\n$25 \\(x\\)\n```\n````\nlalu ``a ` $5 b`` dan \\$10");
+  });
+
+  it("code block yang belum ditutup (streaming) tidak diproses", () => {
+    expect(preprocessMarkdown("teks\n```py\nharga = \"$25\"")).toBe("teks\n```py\nharga = \"$25\"");
+  });
+
+  it("\\[ \\] di baris sendiri menjadi blok rumus", () => {
+    expect(preprocessMarkdown("Rumus:\n\\[ \\int_0^1 x\\,dx \\]\nselesai")).toBe("Rumus:\n$$\n\\int_0^1 x\\,dx\n$$\nselesai");
+  });
 });

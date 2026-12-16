@@ -1,6 +1,6 @@
 import { createMathPlugin } from "@streamdown/math";
 import "katex/dist/katex.min.css";
-import { memo, useMemo, type ComponentProps } from "react";
+import { isValidElement, memo, useMemo, type ComponentProps, type ReactNode } from "react";
 import remarkBreaks from "remark-breaks";
 import { defaultRemarkPlugins, Streamdown, type Components } from "streamdown/core";
 import "streamdown/styles.css";
@@ -20,7 +20,6 @@ const plugins = { code: codePlugin, math };
 // Baris baru tunggal dari model ditampilkan sebagai baris baru, seperti yang dimaksud model.
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkBreaks];
 
-
 function domainOf(href: string): string | null {
   try {
     return new URL(href).hostname.replace(/^www\./, "");
@@ -29,12 +28,36 @@ function domainOf(href: string): string | null {
   }
 }
 
+/** Teks polos dari isi link, termasuk yang dibungkus tebal/miring. */
+function textOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (isValidElement(node)) return textOf((node.props as { children?: ReactNode }).children);
+  return "";
+}
+
 function Link({ href, children }: ComponentProps<"a">) {
   if (!href) return <span>{children}</span>;
-  const text = typeof children === "string" ? children : null;
+  // Link anchor (misalnya catatan kaki GFM) menggulir di dalam jawaban.
+  if (href.startsWith("#")) {
+    return (
+      <a
+        href={href}
+        onClick={(e) => {
+          e.preventDefault();
+          const id = decodeURIComponent(href.slice(1));
+          document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }}
+        className="font-medium underline decoration-[var(--line)] decoration-1 underline-offset-[3px]"
+      >
+        {children}
+      </a>
+    );
+  }
+  const text = textOf(children);
   const domain = domainOf(href);
-  // Tampilkan domain jika teks link berbeda dari URL-nya, agar link tidak menyesatkan.
-  const showDomain = domain && text !== null && !text.includes(domain);
+  // Tampilkan domain jika teks link tidak menyebut domain tujuannya, agar link tidak menyesatkan.
+  const showDomain = domain && !text.toLowerCase().includes(domain.toLowerCase());
   return (
     <a
       href={href}

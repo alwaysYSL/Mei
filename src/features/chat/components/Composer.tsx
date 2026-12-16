@@ -11,15 +11,21 @@ import { NoModelError, sendMessage, stopConversation } from "../chat.service";
 
 // Composer (docs/DESIGN.md 5). Saat Mei menjawab, tombol kirim berubah menjadi tombol stop.
 
-export function Composer({ conversationId, text, setText }: { conversationId: string | null; text: string; setText: (v: string) => void }) {
+export function Composer({ conversationId }: { conversationId: string | null }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  // Draf disimpan per percakapan di store UI, agar tidak hilang saat pindah layar atau ke pengaturan.
+  const draftKey = conversationId ?? "home";
+  const text = useUi((s) => s.drafts[draftKey] ?? "");
+  const setDraft = useUi((s) => s.setDraft);
+  const setText = (v: string) => setDraft(draftKey, v);
   const navigate = useNavigate();
   const showToast = useUi((s) => s.showToast);
   const setModelSheet = useUi((s) => s.setModelSheet);
-  const providerCount = useLiveQuery(() => db.providers.count(), [], 0);
+  // `undefined` selama memuat, agar kirim cepat setelah aplikasi dibuka tidak salah dialihkan.
+  const providerCount = useLiveQuery(() => db.providers.count(), []);
   const busy = useLive((s) => (conversationId ? !!s.active[conversationId] : false));
   const [sending, setSending] = useState(false);
-  const canSend = text.trim().length > 0 && !busy && !sending;
+  const canSend = text.trim().length > 0 && !busy && !sending && providerCount !== undefined;
 
   // Tinggi textarea mengikuti isi, maksimal 6 baris.
   useEffect(() => {

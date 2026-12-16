@@ -39,10 +39,21 @@ export function moveTrack(tr: Track, t: Touch) {
   }
 }
 
-/** True jika titik sentuh berada di elemen yang bisa digeser horizontal (code block, tabel, rumus). */
+/** Event untuk membatalkan gesture tarik yang sedang berjalan (dipakai saat tekan lama terpicu). */
+export const CANCEL_GESTURE = "mei:cancel-gesture";
+export function cancelGestures() {
+  window.dispatchEvent(new Event(CANCEL_GESTURE));
+}
+
+/**
+ * True jika titik sentuh berada di elemen yang bisa digeser horizontal (code block, tabel, rumus).
+ * Wadah gulir utama layar ditandai `data-vscroll` dan dilewati, karena overflow-y:auto membuat
+ * overflow-x ikut "auto" dan satu elemen yang meluber akan mematikan gesture di seluruh layar.
+ */
 export function inHorizontalScroller(el: Element | null, stop: Element | null): boolean {
   for (let n = el; n && n !== stop; n = n.parentElement) {
     if (n instanceof HTMLInputElement || n instanceof HTMLTextAreaElement) return true;
+    if (n instanceof HTMLElement && n.dataset.vscroll !== undefined) continue;
     if (n.scrollWidth > n.clientWidth + 1) {
       const o = getComputedStyle(n).overflowX;
       if (o === "auto" || o === "scroll") return true;

@@ -4,6 +4,7 @@ import { ENTER, EXIT, moveTrack, startTrack, usePresence, verticalScroller, type
 import { useBackToClose } from "./useBackToClose";
 
 // Overlay: bottom sheet dan dialog, dengan animasi masuk/keluar ala Android.
+// Lapisan: konten < sidebar (z-30/40) < sheet & dialog (z-50) < toast (z-60) < gambar penuh (z-70).
 // Sheet bisa ditarik ke bawah untuk ditutup (dari handle, judul, atau isi yang sudah di paling atas).
 
 const DISMISS_RATIO = 0.25;
@@ -121,14 +122,14 @@ export function Sheet({
   if (!mounted) return null;
   return (
     <>
-      <div ref={scrim} className="absolute inset-0 z-30 bg-scrim" onClick={onClose} aria-hidden="true" style={{ opacity: 0 }} />
+      <div ref={scrim} className="absolute inset-0 z-50 bg-scrim" onClick={onClose} aria-hidden="true" style={{ opacity: 0 }} />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         style={{ transform: "translateY(100%)" }}
-        className={`pb-safe absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-sheet bg-sheet px-[18px] pt-2.5 shadow-[0_-8px_30px_rgb(0_0_0/0.18)] will-change-transform ${tall ? "h-[76%]" : "max-h-[85%]"}`}
+        className={`pb-safe absolute inset-x-0 bottom-0 z-50 flex flex-col rounded-t-sheet bg-sheet px-[18px] pt-2.5 shadow-[0_-8px_30px_rgb(0_0_0/0.18)] will-change-transform ${tall ? "h-[76%]" : "max-h-[85%]"}`}
       >
         <div className="-mx-[18px] -mt-2.5 mb-1.5 flex justify-center pt-2.5 pb-2">
           <div className="h-1 w-10 rounded-full bg-fg/25" />
@@ -140,10 +141,6 @@ export function Sheet({
   );
 }
 
-export function Scrim({ onClick }: { onClick: () => void }) {
-  return <div className="anim-fade absolute inset-0 z-30 bg-scrim" onClick={onClick} aria-hidden="true" />;
-}
-
 /** Dialog kecil di tengah layar untuk input satu baris atau konfirmasi. */
 export function Dialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   useBackToClose(open, onClose);
@@ -152,7 +149,7 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
   return (
     <>
       <div
-        className={`absolute inset-0 z-30 bg-scrim transition-opacity duration-150 ${open ? "anim-fade opacity-100" : "opacity-0"}`}
+        className={`absolute inset-0 z-50 bg-scrim transition-opacity duration-150 ${open ? "anim-fade opacity-100" : "opacity-0"}`}
         onClick={onClose}
         aria-hidden="true"
       />
@@ -160,7 +157,7 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`absolute inset-x-6 top-[28%] z-40 rounded-md border border-line bg-sheet p-5 shadow-xl transition-[opacity,transform] duration-150 ${open ? "anim-pop" : "scale-95 opacity-0"}`}
+        className={`absolute inset-x-6 top-[28%] z-50 rounded-md border border-line bg-sheet p-5 shadow-xl transition-[opacity,transform] duration-150 ${open ? "anim-pop" : "scale-95 opacity-0"}`}
       >
         <h2 className="mb-3 text-base font-semibold">{title}</h2>
         {children}

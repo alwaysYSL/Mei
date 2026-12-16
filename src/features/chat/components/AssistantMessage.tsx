@@ -136,13 +136,13 @@ function Notice({
   const run = async (a: ErrorAction) => {
     switch (a) {
       case "retry":
-        return retryMessage(m.id);
+        return retryMessage(conversation.id, m.id);
       case "open_provider":
       case "test_connection":
         return navigate(providerId ? `/settings/providers/${providerId}` : "/settings/providers");
       case "pick_free":
         if (queued) await stopConversation(conversation.id);
-        return alt ? retryMessage(m.id, { modelRef: alt.id }) : setModelSheet(true);
+        return alt ? retryMessage(conversation.id, m.id, { modelRef: alt.id }) : setModelSheet(true);
       case "pick_model":
         if (queued) await stopConversation(conversation.id);
         return setModelSheet(true);
@@ -150,13 +150,13 @@ function Notice({
         return stopConversation(conversation.id);
       case "retry_no_limit":
         await db.conversations.update(conversation.id, { params: { ...conversation.params, maxTokens: undefined } });
-        return retryMessage(m.id);
+        return retryMessage(conversation.id, m.id);
       case "lower_reasoning": {
         const model = models.find((x) => x.id === conversation.modelRef);
         const levels = model?.reasoningLevels ?? [];
         const lowest = ["none", "minimal", "low"].find((l) => levels.includes(l)) ?? levels[0] ?? "low";
         await db.conversations.update(conversation.id, { params: { ...conversation.params, reasoningEffort: lowest } });
-        return retryMessage(m.id);
+        return retryMessage(conversation.id, m.id);
       }
     }
   };

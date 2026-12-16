@@ -37,7 +37,8 @@ export function AppShell() {
     () =>
       installBackButton({
         isHome: () => path.current === "/",
-        goBack: () => (window.history.length > 1 ? navigate(-1) : navigate("/", { replace: true })),
+        // React Router menyimpan posisi riwayat di history.state.idx; history.length ikut menghitung entri maju.
+        goBack: () => (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0 ? navigate(-1) : navigate("/", { replace: true })),
         onExitHint: () => showToast(COPY.exitHint),
       }),
     [navigate, showToast],

@@ -6,6 +6,8 @@ name: Mei Dev APK
 
 on:
   push:
+    # Filter branch membuat push tag (v*) tidak ikut memicu build dev.
+    branches: ["**"]
     paths-ignore:
       - "docs/**"
       - "spikes/**"
@@ -30,6 +32,8 @@ jobs:
       MEI_WEBVIEW_DEBUG: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -73,9 +77,10 @@ jobs:
       - name: Terbitkan ke rilis "dev"
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           APK="out/mei-dev-build-${VERSION_CODE}.apk"
-          NOTES="Mei Dev, build ${VERSION_CODE} dari commit ${GITHUB_SHA::7}. Build pengembangan, bukan rilis. Bisa dipasang sebagai update di atas build dev sebelumnya."
+          NOTES="Mei Dev, build ${VERSION_CODE} dari branch ${GITHUB_REF_NAME}, commit ${GITHUB_SHA::7}. Build pengembangan, bukan rilis. Bisa dipasang sebagai update di atas build dev sebelumnya. Arsip kode sumber di halaman ini bisa lebih lama; lihat commit di atas."
           if ! gh release view dev >/dev/null 2>&1; then
             gh release create dev --prerelease --target "$GITHUB_SHA" --title "Mei Dev (build pengembangan)" --notes "$NOTES"
           else

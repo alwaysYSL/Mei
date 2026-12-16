@@ -5,6 +5,7 @@ import { FORMAT_GUIDE, formatDate, personaPrompt } from "./prompts";
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
 
 export const DEFAULT_CONTEXT_TOKENS = 32_000;
+const DEFAULT_OUTPUT_RESERVE = 4096;
 const CHARS_PER_TOKEN = 3.5;
 
 export function estimateTokens(text: string): number {
@@ -60,7 +61,9 @@ export function buildContext(input: ContextInput): ContextResult {
   );
 
   const limit = input.contextLength ?? DEFAULT_CONTEXT_TOKENS;
-  const budget = Math.floor((limit - (input.maxTokens ?? 0)) * 0.9) - estimateTokens(system);
+  // Sisakan ruang untuk jawaban walaupun max_tokens tidak dikirim.
+  const reserve = input.maxTokens ?? Math.min(DEFAULT_OUTPUT_RESERVE, Math.floor(limit * 0.25));
+  const budget = Math.floor((limit - reserve) * 0.9) - estimateTokens(system);
 
   // Ambil dari yang terbaru ke belakang sampai anggaran habis. Pesan user terakhir selalu ikut.
   const picked: Message[] = [];

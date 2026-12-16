@@ -10,6 +10,10 @@ name: Mei Release APK
 #
 # PENTING: jika keystore rilis hilang, versi baru tidak bisa dipasang sebagai update.
 # Simpan salinannya di luar GitHub (docs/BLUEPRINT.md 11.D).
+#
+# versionCode dihitung dari nomor versi (MAJOR*1000000 + MINOR*1000 + PATCH), bukan dari nomor run,
+# agar selalu naik walaupun workflow ini diganti nama atau dibuat ulang.
+# Dijalankan manual (workflow_dispatch): APK diunggah sebagai artifact untuk diuji, tidak diterbitkan.
 
 on:
   push:
@@ -24,7 +28,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      VERSION_CODE: ${{ github.run_number }}
       MEI_CHANNEL: release
     steps:
       - name: Periksa secrets signing
@@ -45,6 +48,9 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+        with:
+          # Token tidak disimpan di .git/config, agar skrip dependensi (npm, Gradle) tidak bisa membacanya.
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -69,28 +75,50 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Tentukan versi
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(node -p "require('./package.json').version")"; fi
+          if ! [[ "$V" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then echo "::error::Versi harus MAJOR.MINOR.PATCH, didapat '$V'"; exit 1; fi
+          CODE=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] ))
+          echo "MEI_VERSION_NAME=$V" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "Versi $V, versionCode $CODE"
+
       - name: Build APK rilis
         working-directory: android
         env:
+          KS: ${{ secrets.MEI_KEYSTORE_BASE64 }}
           MEI_KEYSTORE_PASSWORD: ${{ secrets.MEI_KEYSTORE_PASSWORD }}
           MEI_KEY_ALIAS: ${{ secrets.MEI_KEY_ALIAS }}
           MEI_KEY_PASSWORD: ${{ secrets.MEI_KEY_PASSWORD }}
         run: |
-          echo "${{ secrets.MEI_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          # Secret lewat env, bukan disisipkan ke teks skrip.
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
           export MEI_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            export MEI_VERSION_NAME="${GITHUB_REF_NAME#v}"
-          else
-            export MEI_VERSION_NAME="$(node -p "require('../package.json').version")"
-          fi
           ./gradlew assembleRelease --no-daemon
-          rm -f "$RUNNER_TEMP/release.jks"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/mei-v${MEI_VERSION_NAME}.apk"
+
+      - name: Hapus keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Unggah artifact (jalan manual)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mei-release-${{ env.MEI_VERSION_NAME }}-test
+          path: ${{ runner.temp }}/mei-v*.apk
 
       - name: Terbitkan rilis
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          APK="mei-${GITHUB_REF_NAME}.apk"
-          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
-          gh release create "$GITHUB_REF_NAME" "$APK" --title "Mei ${GITHUB_REF_NAME}" --generate-notes
+          APK="$RUNNER_TEMP/mei-${GITHUB_REF_NAME}.apk"
+          # Jalankan ulang tag yang sebagian gagal: unggah ulang APK ke rilis yang sudah ada.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$APK" --title "Mei ${GITHUB_REF_NAME}" --generate-notes
+          fi

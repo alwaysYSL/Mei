@@ -9,6 +9,9 @@ interface UiState {
   /** Pesan yang info-nya sedang ditampilkan. */
   infoMessageId: string | null;
   toast: { id: number; text: string; leaving: boolean } | null;
+  /** Draf composer per percakapan ("home" untuk layar utama), agar tidak hilang saat berpindah layar. */
+  drafts: Record<string, string>;
+  setDraft: (key: string, text: string) => void;
   setSidebar: (open: boolean) => void;
   setModelSheet: (open: boolean) => void;
   setChatSettings: (open: boolean) => void;
@@ -25,6 +28,14 @@ export const useUi = create<UiState>((set) => ({
   chatSettingsOpen: false,
   infoMessageId: null,
   toast: null,
+  drafts: {},
+  setDraft: (key, text) =>
+    set((s) => {
+      const drafts = { ...s.drafts };
+      if (text) drafts[key] = text;
+      else delete drafts[key];
+      return { drafts };
+    }),
   setSidebar: (open) => set({ sidebarOpen: open }),
   setModelSheet: (open) => set({ modelSheetOpen: open }),
   setChatSettings: (open) => set({ chatSettingsOpen: open }),

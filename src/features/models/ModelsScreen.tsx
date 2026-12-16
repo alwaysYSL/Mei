@@ -71,8 +71,8 @@ function ModelRow({ m, isDefault, providerLabel, now }: { m: Model; isDefault: b
   const soon = m.sunsetAt && m.sunsetAt > now ? m.sunsetAt : null;
   const ctx = m.contextLength ? `${Math.round(m.contextLength / 1000)}K konteks` : null;
   return (
-    <div className={`ripple flex items-center gap-1 rounded-md px-2 transition-colors duration-200 ${isDefault ? "bg-surface-2" : ""} ${m.available ? "" : "opacity-50"}`}>
-      <button type="button" onClick={() => void setSetting("defaultModelRef", m.id)} className="min-w-0 flex-1 rounded-md py-2.5 text-left" disabled={!m.available}>
+    <div className={`flex items-center gap-1 rounded-md px-2 transition-colors duration-200 ${isDefault ? "bg-surface-2" : ""} ${m.available ? "" : "opacity-50"}`}>
+      <button type="button" onClick={() => void setSetting("defaultModelRef", m.id)} className="ripple -ml-2 min-w-0 flex-1 rounded-md py-2.5 pl-2 text-left" disabled={!m.available}>
         <span className="flex items-center gap-1.5">
           <span className="truncate text-[14.5px] font-medium">{m.name}</span>
           {isDefault && <Check size={15} className="shrink-0" aria-label="Model default" />}
