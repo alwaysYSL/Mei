@@ -1,6 +1,6 @@
 // Teks error bersuara Mei (docs/DESIGN.md 6, "Pesan error").
 
-export type ErrorAction = "retry" | "open_provider" | "pick_free" | "pick_model" | "retry_no_limit" | "lower_reasoning" | "cancel" | "test_connection";
+export type ErrorAction = "retry" | "continue" | "open_provider" | "pick_free" | "pick_model" | "retry_no_limit" | "lower_reasoning" | "cancel" | "test_connection";
 
 export interface ErrorCopy {
   title: string;
@@ -58,6 +58,7 @@ export function errorCopy(code: string, v: CopyVars): ErrorCopy {
 
 export const ACTION_LABEL: Record<ErrorAction, string> = {
   retry: "Coba lagi",
+  continue: "Lanjutkan",
   open_provider: "Buka provider",
   pick_free: "Pilih model gratis",
   pick_model: "Model lain",

@@ -50,3 +50,17 @@ export const FORMAT_GUIDE = `Formatting:
 export function formatDate(now: Date): string {
   return now.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
+
+/**
+ * Dikirim sebagai pesan user setelah jawaban yang terpotong (Continue). Tidak memakai prefill
+ * assistant karena banyak gateway OpenAI-compatible tidak mendukungnya.
+ */
+export const CONTINUE_PROMPT = `Your previous reply was cut off. Continue it exactly from where it
+stopped, as if you never paused. Do not repeat any earlier text, do not
+add a preamble or summary, and keep the same language and formatting.
+If you stopped inside a code block, table, or list, continue inside it.`;
+
+/** Judul otomatis lewat model (docs/BLUEPRINT.md 4.F). */
+export const TITLE_PROMPT = `Write a short title for this conversation: at most 6 words, in the
+same language as the user's message. Reply with the title only: no
+quotes, no trailing punctuation, no Markdown, no emoji.`;

@@ -82,7 +82,8 @@ export interface ChatParams {
 export interface Conversation {
   id: string;
   title: string;
-  titleSource: "auto" | "user";
+  /** "auto": potongan pesan pertama, "model": dibuat model (judul otomatis), "user": diganti pengguna. */
+  titleSource: "auto" | "model" | "user";
   /** `models.id` untuk pesan berikutnya. */
   modelRef: string | null;
   persona: Persona;

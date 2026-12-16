@@ -53,3 +53,55 @@ export const haptic = {
     if (isNative && !reduced()) void Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});
   },
 };
+
+// ---- File (export cadangan) ----
+
+function downloadInBrowser(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Membagikan file lewat share sheet Android (simpan ke Drive, kirim ke chat, dan lain-lain).
+ * File ditulis dulu ke cache aplikasi. Di browser, file diunduh.
+ * Mengembalikan false jika pengguna menutup share sheet tanpa memilih.
+ */
+export async function shareFile(name: string, text: string): Promise<boolean> {
+  if (!isNative) {
+    downloadInBrowser(name, text);
+    return true;
+  }
+  const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
+  const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+  try {
+    await Share.share({ files: [uri], title: name, dialogTitle: "Simpan cadangan" });
+    return true;
+  } catch (e) {
+    if (/cancel/i.test(String((e as Error)?.message))) return false;
+    throw e;
+  }
+}
+
+/**
+ * Menyimpan file ke folder Documents/Mei di penyimpanan HP. Android 10 ke bawah butuh izin
+ * penyimpanan; Android 11 ke atas tidak, tetapi aplikasi hanya bisa membaca file buatannya sendiri.
+ * Mengembalikan lokasi yang bisa ditampilkan ke pengguna.
+ */
+export async function saveToDocuments(name: string, text: string): Promise<string> {
+  if (!isNative) {
+    downloadInBrowser(name, text);
+    return "Unduhan";
+  }
+  const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
+  const perm = await Filesystem.checkPermissions();
+  if (perm.publicStorage !== "granted") {
+    const asked = await Filesystem.requestPermissions();
+    if (asked.publicStorage !== "granted") throw new Error("Izin penyimpanan ditolak.");
+  }
+  await Filesystem.writeFile({ path: `Mei/${name}`, data: text, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
+  return `Documents/Mei/${name}`;
+}

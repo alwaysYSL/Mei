@@ -1,0 +1,183 @@
+import { db, SCHEMA_VERSION } from "./db";
+import { markStaleStreamsInterrupted } from "./repositories/conversations";
+import type { AppSetting, Conversation, Message, Model, Provider } from "./types";
+
+// Export, import, dan hapus semua data (docs/BLUEPRINT.md 7.G).
+// - File JSON berversi. API key TIDAK ikut: key ada di secure storage dan tidak dibaca di sini.
+// - Import memvalidasi format dan versi schema, lalu "gabungkan" atau "ganti semua".
+
+export const BACKUP_APP = "mei";
+export const BACKUP_FORMAT = 1;
+
+export interface BackupData {
+  providers: Provider[];
+  models: Model[];
+  conversations: Conversation[];
+  messages: Message[];
+  settings: AppSetting[];
+}
+
+export interface Backup {
+  app: typeof BACKUP_APP;
+  format: typeof BACKUP_FORMAT;
+  schemaVersion: number;
+  exportedAt: number;
+  appVersion: string;
+  data: BackupData;
+}
+
+export async function buildBackup(appVersion: string, now = Date.now()): Promise<Backup> {
+  const [providers, models, conversations, messages, settings] = await Promise.all([
+    db.providers.toArray(),
+    db.models.toArray(),
+    db.conversations.toArray(),
+    db.messages.toArray(),
+    db.settings.toArray(),
+  ]);
+  return {
+    app: BACKUP_APP,
+    format: BACKUP_FORMAT,
+    schemaVersion: SCHEMA_VERSION,
+    exportedAt: now,
+    appVersion,
+    // Waktu export terakhir milik perangkat ini, bukan bagian dari cadangan.
+    data: { providers, models, conversations, messages, settings: settings.filter((s) => s.key !== "lastExportAt") },
+  };
+}
+
+export function backupFileName(now = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `mei-backup-${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}.json`;
+}
+
+export class BackupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BackupError";
+  }
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const str = (v: unknown) => typeof v === "string" && v.length > 0;
+
+function rows<T>(v: unknown, name: string, ok: (r: Record<string, unknown>) => boolean): T[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v)) throw new BackupError(`Bagian "${name}" di file rusak.`);
+  for (const r of v) if (!isObj(r) || !ok(r)) throw new BackupError(`Ada data "${name}" yang tidak valid di file.`);
+  return v as T[];
+}
+
+/** Memeriksa isi file cadangan. Melempar BackupError dengan pesan yang bisa ditampilkan. */
+export function parseBackup(text: string): Backup {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new BackupError("File ini bukan JSON yang valid.");
+  }
+  if (!isObj(raw) || raw.app !== BACKUP_APP) throw new BackupError("File ini bukan cadangan Mei.");
+  if (raw.format !== BACKUP_FORMAT) throw new BackupError("Format cadangan ini tidak dikenal. Perbarui Mei lalu coba lagi.");
+  if (typeof raw.schemaVersion !== "number" || raw.schemaVersion > SCHEMA_VERSION) {
+    throw new BackupError("Cadangan ini dibuat oleh Mei versi lebih baru. Perbarui Mei lalu coba lagi.");
+  }
+  const d = isObj(raw.data) ? raw.data : null;
+  if (!d) throw new BackupError("File cadangan tidak berisi data.");
+
+  const conversations = rows<Conversation>(d.conversations, "chat", (r) => str(r.id) && typeof r.title === "string");
+  const ids = new Set(conversations.map((c) => c.id));
+  const messages = rows<Message>(
+    d.messages,
+    "pesan",
+    (r) => str(r.id) && str(r.conversationId) && (r.role === "user" || r.role === "assistant") && typeof r.content === "string",
+  ).filter((m) => ids.has(m.conversationId));
+  const providers = rows<Provider>(d.providers, "provider", (r) => str(r.id) && typeof r.baseUrl === "string" && typeof r.name === "string");
+  const providerIds = new Set(providers.map((p) => p.id));
+  const models = rows<Model>(d.models, "model", (r) => str(r.id) && str(r.providerId) && str(r.modelId)).filter((m) => providerIds.has(m.providerId));
+  const settings = rows<AppSetting>(d.settings, "pengaturan", (r) => str(r.key)).filter((s) => s.key !== "lastExportAt");
+
+  return {
+    app: BACKUP_APP,
+    format: BACKUP_FORMAT,
+    schemaVersion: raw.schemaVersion,
+    exportedAt: typeof raw.exportedAt === "number" ? raw.exportedAt : 0,
+    appVersion: typeof raw.appVersion === "string" ? raw.appVersion : "",
+    data: { providers, models, conversations, messages, settings },
+  };
+}
+
+export type ImportMode = "merge" | "replace";
+
+export interface ImportResult {
+  conversations: number;
+  /** Provider dari file yang belum punya API key di perangkat ini. */
+  providersNeedingKey: string[];
+  /** Provider di perangkat ini yang hilang karena "ganti semua"; key-nya perlu dihapus. */
+  removedProviderIds: string[];
+}
+
+/**
+ * - merge: chat dan pesan dari file ditambahkan (id yang sama ditimpa versi file). Provider dan
+ *   model hanya ditambahkan jika belum ada; pengaturan perangkat ini tidak diubah.
+ * - replace: semua data diganti isi file.
+ * Pemanggil bertanggung jawab menghentikan stream yang berjalan dan mengurus API key.
+ */
+export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (providerId: string) => Promise<boolean>): Promise<ImportResult> {
+  const { data } = b;
+  const before = await db.providers.toCollection().primaryKeys();
+  let added: Provider[] = [];
+
+  await db.transaction("rw", [db.providers, db.models, db.conversations, db.messages, db.settings], async () => {
+    if (mode === "replace") {
+      const lastExport = await db.settings.get("lastExportAt");
+      await Promise.all([db.providers.clear(), db.models.clear(), db.conversations.clear(), db.messages.clear(), db.settings.clear()]);
+      await db.providers.bulkAdd(data.providers);
+      await db.models.bulkAdd(data.models);
+      await db.settings.bulkAdd(data.settings);
+      if (lastExport) await db.settings.put(lastExport);
+      added = data.providers;
+    } else {
+      const existing = new Set(before);
+      added = data.providers.filter((p) => !existing.has(p.id));
+      const addedIds = new Set(added.map((p) => p.id));
+      await db.providers.bulkAdd(added);
+      await db.models.bulkPut(data.models.filter((m) => addedIds.has(m.providerId)));
+    }
+    await db.conversations.bulkPut(data.conversations);
+    await db.messages.bulkPut(data.messages);
+  });
+  await markStaleStreamsInterrupted();
+
+  const needing: string[] = [];
+  for (const p of added) if (!(await hasKey(p.id))) needing.push(p.name);
+  const keep = new Set(data.providers.map((p) => p.id));
+  return {
+    conversations: data.conversations.length,
+    providersNeedingKey: needing,
+    removedProviderIds: mode === "replace" ? before.filter((id) => !keep.has(id)) : [],
+  };
+}
+
+/** Menghapus semua tabel. API key dihapus terpisah lewat clearAllSecrets(). */
+export async function wipeDatabase() {
+  await db.transaction("rw", [db.providers, db.models, db.conversations, db.messages, db.settings], async () => {
+    await Promise.all([db.providers.clear(), db.models.clear(), db.conversations.clear(), db.messages.clear(), db.settings.clear()]);
+  });
+}
+
+export interface DataStats {
+  conversations: number;
+  messages: number;
+  /** Perkiraan ukuran penyimpanan web dalam byte, jika browser menyediakannya. */
+  bytes: number | null;
+}
+
+export async function dataStats(): Promise<DataStats> {
+  const [conversations, messages] = await Promise.all([db.conversations.count(), db.messages.count()]);
+  let bytes: number | null = null;
+  try {
+    bytes = (await navigator.storage?.estimate?.())?.usage ?? null;
+  } catch {
+    bytes = null;
+  }
+  return { conversations, messages, bytes };
+}

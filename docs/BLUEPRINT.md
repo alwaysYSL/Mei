@@ -1015,11 +1015,15 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ### Phase 5 — Riwayat dan data
 
-- [ ] Daftar percakapan berkelompok, rename, delete, pin.
-- [ ] Search.
-- [ ] Regenerate, edit prompt, navigasi cabang, Continue.
-- [ ] Judul otomatis.
-- [ ] Export, import, hapus semua data.
+**Status: selesai di kode, menunggu uji di HP** (16 Desember 2026).
+
+- [x] Daftar percakapan berkelompok, rename, delete, pin (sudah ada sejak Phase 2).
+- [x] Search di judul dan isi pesan (semua cabang), dengan cuplikan dan kata yang dicari ditebalkan.
+- [x] Regenerate di setiap jawaban (tekan lama tombolnya untuk memakai model lain), edit prompt lewat composer, navigasi cabang `‹ 2/3 ›` di pesan user dan jawaban. Pindah cabang membuka ujung cabang yang terakhir diperbarui.
+- [x] Continue untuk jawaban yang terpotong (`finish_reason: length`), dihentikan, atau terputus. Riwayat, jawaban yang terpotong, dan instruksi "lanjutkan" dikirim ke model, lalu teks baru disambung ke pesan yang sama (tanpa prefill assistant karena tidak semua gateway mendukungnya).
+- [x] Judul otomatis lewat model (setting, default mati): satu request setelah jawaban pertama, memakai model chat itu, dilewati jika kuota diketahui habis, tidak menimpa judul yang diganti pengguna.
+- [x] Layar Data dan cadangan: ukuran data, export JSON berversi (share sheet atau Documents/Mei), import dengan validasi dan pilihan gabungkan/ganti semua, hapus semua data dengan mengetik HAPUS (termasuk API key). API key tidak pernah ikut export.
+- [x] `spikes/phase0` dan workflow `phase0-apk.yml` dihapus.
 
 ### Phase 6 — Finalisasi
 

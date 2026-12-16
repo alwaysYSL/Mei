@@ -18,6 +18,7 @@
     "@capacitor/browser": "^9.0.2",
     "@capacitor/clipboard": "^9.0.2",
     "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
     "@capacitor/haptics": "^9.0.0",
     "@capacitor/keyboard": "^9.0.0",
     "@capacitor/share": "^9.0.2",

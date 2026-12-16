@@ -1,6 +1,6 @@
 import type { WireMessage } from "../api/request-builder";
 import type { Message, Persona } from "../db/types";
-import { FORMAT_GUIDE, formatDate, personaPrompt } from "./prompts";
+import { CONTINUE_PROMPT, FORMAT_GUIDE, formatDate, personaPrompt } from "./prompts";
 
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
 
@@ -24,6 +24,11 @@ export interface ContextInput {
   providerName: string;
   contextLength: number | null;
   maxTokens?: number;
+  /**
+   * Continue: isi jawaban yang terpotong. Dikirim sebagai pesan assistant setelah jalur,
+   * diikuti instruksi untuk melanjutkan.
+   */
+  continuation?: string;
   now?: Date;
 }
 
@@ -63,7 +68,13 @@ export function buildContext(input: ContextInput): ContextResult {
   const limit = input.contextLength ?? DEFAULT_CONTEXT_TOKENS;
   // Sisakan ruang untuk jawaban walaupun max_tokens tidak dikirim.
   const reserve = input.maxTokens ?? Math.min(DEFAULT_OUTPUT_RESERVE, Math.floor(limit * 0.25));
-  const budget = Math.floor((limit - reserve) * 0.9) - estimateTokens(system);
+  const tail: WireMessage[] = input.continuation
+    ? [
+        { role: "assistant", content: input.continuation },
+        { role: "user", content: CONTINUE_PROMPT },
+      ]
+    : [];
+  const budget = Math.floor((limit - reserve) * 0.9) - estimateTokens(system) - tail.reduce((n, m) => n + estimateTokens(m.content) + 4, 0);
 
   // Ambil dari yang terbaru ke belakang sampai anggaran habis. Pesan user terakhir selalu ikut.
   const picked: Message[] = [];
@@ -81,7 +92,7 @@ export function buildContext(input: ContextInput): ContextResult {
   while (picked.length > 1 && picked[0].role === "assistant") picked.shift();
 
   return {
-    messages: [{ role: "system", content: system }, ...picked.map((m) => ({ role: m.role, content: m.content }))],
+    messages: [{ role: "system", content: system }, ...picked.map((m) => ({ role: m.role, content: m.content })), ...tail],
     trimmed: picked.length < history.length,
   };
 }

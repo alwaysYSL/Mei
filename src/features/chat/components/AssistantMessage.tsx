@@ -1,4 +1,4 @@
-import { ChevronDown, Clock, Copy, Info, Share2, TriangleAlert } from "lucide-react";
+import { ChevronDown, Clock, Copy, Info, ListEnd, RefreshCw, Share2, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, IconButton } from "../../../components/ui/controls";
@@ -12,7 +12,9 @@ import { alternativeFree } from "../../models/model-utils";
 import { COPY } from "../../persona/microcopy";
 import { MarkdownRenderer } from "../../response/MarkdownRenderer";
 import { markStateFor } from "../mark-state";
-import { retryMessage, stopConversation } from "../chat.service";
+import { BusyError, continueMessage, NoModelError, regenerateMessage, retryMessage, stopConversation } from "../chat.service";
+import { useLongPress } from "../../../components/ui/useLongPress";
+import { BranchNav, type Branch } from "./BranchNav";
 import { ACTION_LABEL, errorCopy, type ErrorAction } from "../error-copy";
 
 // Pesan Mei (docs/DESIGN.md 5): blok "Berpikir", jawaban Markdown, aksi, dan pemberitahuan.
@@ -23,6 +25,12 @@ interface Props {
   models: Model[];
   providers: Provider[];
   address: string;
+  /** Alternatif jawaban ini (hasil regenerate). */
+  branch: Branch;
+  /** Jawaban terakhir di cabang yang tampil (Continue hanya untuk jawaban terakhir). */
+  isLast: boolean;
+  /** Mei sedang menjawab di percakapan ini. */
+  busy: boolean;
 }
 
 function useNow(active: boolean) {
@@ -35,7 +43,7 @@ function useNow(active: boolean) {
   return now;
 }
 
-export function AssistantMessage({ message: m, conversation, models, providers, address }: Props) {
+export function AssistantMessage({ message: m, conversation, models, providers, address, branch, isLast, busy }: Props) {
   const live: LiveMessage | undefined = useLive((s) => s.messages[m.id]);
   const rate = useLive((s) => s.rates[`${m.providerId}::${m.modelId}`]);
   const streaming = m.status === "streaming";
@@ -89,7 +97,12 @@ export function AssistantMessage({ message: m, conversation, models, providers, 
 
       {m.status === "stopped" && <p className="mt-1 text-[12.5px] text-muted">{COPY.stopped}</p>}
 
-      {!streaming && !queued && text && <Actions message={m} />}
+      {!streaming && !queued && text && <Actions message={m} conversation={conversation} branch={branch} isLast={isLast} busy={busy} />}
+      {!streaming && !queued && !text && branch.siblings.length > 1 && (
+        <div className="-ml-2 mt-1">
+          <BranchNav conversationId={conversation.id} branch={branch} disabled={busy} />
+        </div>
+      )}
 
       {(queued || m.status === "error" || m.status === "interrupted") && m.error && (
         <Notice
@@ -101,6 +114,7 @@ export function AssistantMessage({ message: m, conversation, models, providers, 
           modelName={modelName}
           limit={currentQuota(rate)?.limit ?? rate?.limit ?? null}
           now={now}
+          canContinue={isLast && !!m.content.trim()}
         />
       )}
 
@@ -118,6 +132,7 @@ function Notice({
   modelName,
   limit,
   now,
+  canContinue,
 }: {
   message: Message;
   conversation: Conversation;
@@ -127,6 +142,7 @@ function Notice({
   modelName: string;
   limit: number | null;
   now: number;
+  canContinue: boolean;
 }) {
   const navigate = useNavigate();
   const setModelSheet = useUi((s) => s.setModelSheet);
@@ -142,6 +158,8 @@ function Notice({
     switch (a) {
       case "retry":
         return retryMessage(conversation.id, m.id);
+      case "continue":
+        return continueMessage(conversation.id, m.id).catch(() => {});
       case "open_provider":
       case "test_connection":
         return navigate(providerId ? `/settings/providers/${providerId}` : "/settings/providers");
@@ -166,8 +184,11 @@ function Notice({
     }
   };
 
-  const label = (a: ErrorAction) => (a === "pick_free" && alt ? `Pakai ${alt.name}` : ACTION_LABEL[a]);
-  const actions = copy.actions.filter((a) => !(a === "pick_free" && !alt && copy.actions.includes("pick_model")));
+  const label = (a: ErrorAction) => (a === "pick_free" && alt ? `Pakai ${alt.name}` : a === "retry" && continuable ? "Ulang dari awal" : ACTION_LABEL[a]);
+  // Jawaban yang sudah sebagian masuk bisa dilanjutkan, kecuali masalahnya ada di key, kredit, atau model.
+  const continuable = canContinue && !queued && !["auth", "credit", "model_not_found", "missing_key", "no_model", "reasoning_exhausted"].includes(code);
+  const base = copy.actions.filter((a) => !(a === "pick_free" && !alt && copy.actions.includes("pick_model")));
+  const actions: ErrorAction[] = continuable ? ["continue", ...base] : base;
 
   return (
     <div className="mt-1 rounded-md border border-warn-line bg-warn-bg p-3.5">
@@ -192,10 +213,31 @@ function Notice({
   );
 }
 
-/** Aksi di bawah jawaban: salin, bagikan, info (docs/DESIGN.md 5). */
-function Actions({ message: m }: { message: Message }) {
+/**
+ * Aksi di bawah jawaban (docs/DESIGN.md 5): salin, ulangi, bagikan, info, Lanjutkan untuk jawaban
+ * yang terpotong, dan navigasi cabang di kanan. Tekan lama tombol ulangi untuk memilih model lain.
+ */
+function Actions({ message: m, conversation, branch, isLast, busy }: { message: Message; conversation: Conversation; branch: Branch; isLast: boolean; busy: boolean }) {
   const showToast = useUi((s) => s.showToast);
   const setInfo = useUi((s) => s.setInfoMessage);
+  const setModelSheet = useUi((s) => s.setModelSheet);
+  const setRegenFor = useUi((s) => s.setRegenFor);
+  const canContinue = isLast && !busy && (m.finishReason === "length" || m.status === "stopped");
+
+  const regenerate = () => {
+    haptic.tap();
+    regenerateMessage(conversation.id, m.id).catch((e) => {
+      if (e instanceof NoModelError) {
+        showToast(COPY.pickModelFirst);
+        setModelSheet(true);
+      } else if (e instanceof BusyError) showToast(e.message);
+      else showToast(String((e as Error)?.message ?? e));
+    });
+  };
+  const press = useLongPress(() => {
+    if (!busy) setRegenFor({ conversationId: conversation.id, messageId: m.id });
+  });
+
   return (
     <div className="anim-fade -ml-2 mt-1 flex items-center text-muted">
       <IconButton
@@ -209,6 +251,17 @@ function Actions({ message: m }: { message: Message }) {
         <Copy size={17} />
       </IconButton>
       <IconButton
+        label="Ulangi jawaban (tekan lama untuk model lain)"
+        className="size-9 text-muted select-none disabled:opacity-35"
+        disabled={busy}
+        {...press.handlers}
+        onClick={() => {
+          if (!press.fired()) regenerate();
+        }}
+      >
+        <RefreshCw size={17} />
+      </IconButton>
+      <IconButton
         label="Bagikan"
         className="size-9 text-muted"
         onClick={() => void shareText(m.content).then((r) => r === "copied" && showToast("Tersalin untuk dibagikan"))}
@@ -218,6 +271,21 @@ function Actions({ message: m }: { message: Message }) {
       <IconButton label="Info" className="size-9 text-muted" onClick={() => setInfo(m.id)}>
         <Info size={17} />
       </IconButton>
+      {canContinue && (
+        <button
+          type="button"
+          onClick={() => {
+            haptic.tap();
+            void continueMessage(conversation.id, m.id).catch(() => {});
+          }}
+          className="ripple ml-1 flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5 text-[13px] font-medium text-fg"
+        >
+          <ListEnd size={15} /> Lanjutkan
+        </button>
+      )}
+      <div className="ml-auto">
+        <BranchNav conversationId={conversation.id} branch={branch} disabled={busy} />
+      </div>
     </div>
   );
 }

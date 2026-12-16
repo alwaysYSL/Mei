@@ -124,8 +124,9 @@ Tema Shiki: `github-dark-default` untuk mode gelap dan `github-light-default` un
 | Header | Ikon menu (kiri), pemilih model di tengah tanpa kotak (nama + badge + kuota + panah), ikon chat baru (kanan) |
 | Pemilih model | Bottom sheet tinggi ±75% layar, kolom cari, bagian Gratis · {provider}, Favorit, lalu Semua model per provider. Item terpilih berlatar `--surface-2` dengan tanda centang |
 | Composer | `--surface`, sudut `--r-lg`. Tombol kirim lingkaran 40 px berwarna `--fg`. Saat streaming berubah menjadi tombol stop (kotak) |
-| Pesan pengguna | Gelembung `--user-bg`, maksimal 82% lebar, rata kanan |
-| Pesan Mei | Lebar penuh, tanpa gelembung. Di atasnya satu baris: tanda Mei (fasenya menunjukkan berpikir/menjawab), "Mei · {model} · Berpikir {n} dtk", dan panah untuk membuka teks reasoning. Di bawahnya: salin, bagikan, info |
+| Pesan pengguna | Gelembung `--user-bg`, maksimal 82% lebar, rata kanan. Jika punya versi lain (hasil edit), navigasi `‹ 2/3 ›` tampil di bawahnya. Saat diedit, gelembung diberi garis tepi |
+| Pesan Mei | Lebar penuh, tanpa gelembung. Di atasnya satu baris: tanda Mei (fasenya menunjukkan berpikir/menjawab), "Mei · {model} · Berpikir {n} dtk", dan panah untuk membuka teks reasoning. Di bawahnya: salin, ulangi (tekan lama untuk memilih model lain), bagikan, info, tombol "Lanjutkan" untuk jawaban yang terpotong atau dihentikan, dan navigasi cabang `‹ 2/3 ›` di kanan |
+| Mode edit | Teks pesan lama dimuat ke composer dengan label "Mengedit pesan · Batal" di atasnya. Mengirim membuat cabang baru; jawaban lama tetap bisa dibuka. Tombol back membatalkan edit |
 | Kursor stream | Balok 8 × 16 px warna `--fg` di akhir teks |
 | Tabel | Garis `--line`, header `--surface`, bisa digeser horizontal |
 | Code block | Header `--surface-2` berisi nama bahasa dan "Salin", isi `--code-bg` |
@@ -251,7 +252,8 @@ Jika Android meminta gerakan dikurangi (`prefers-reduced-motion`), semua durasi 
 | Geser ke kiri | Sidebar atau layar yang meredup | Layar kembali menutupi sidebar |
 | Tarik ke bawah | Sheet (handle, judul, atau isi yang sudah di paling atas) | Sheet tertutup jika lewat 25% tinggi atau ditarik cepat; jika tidak, kembali ke posisi |
 | Tekan lama | Chat di sidebar | Sheet aksi (ganti nama, sematkan, hapus) + getaran |
-| Tekan lama | Pesan pengguna | Pesan disalin + getaran |
+| Tekan lama | Pesan pengguna | Sheet aksi (salin, edit) + getaran |
+| Tekan lama | Tombol ulangi di bawah jawaban | Pemilih model "Ulangi dengan model" + getaran |
 | Tombol back | Di mana saja | Menutup overlay teratas, lalu kembali, lalu (di layar utama) tekan dua kali untuk keluar |
 
 Gesture sidebar tidak aktif jika sentuhan dimulai di elemen yang bisa digeser horizontal (tabel, code block, rumus panjang), di input, atau saat ada sheet/dialog terbuka. Arah dikunci setelah 8 px: gerak vertikal tetap menggulir chat.

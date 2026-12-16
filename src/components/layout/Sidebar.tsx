@@ -4,8 +4,10 @@ import { useLocation, useNavigate } from "react-router";
 import {
   deleteConversation,
   renameConversation,
+  searchConversations,
   setPinned,
   useConversations,
+  type SearchHit,
 } from "../../core/db/repositories/conversations";
 import { useSettings } from "../../core/db/repositories/settings";
 import type { Conversation } from "../../core/db/types";
@@ -25,8 +27,10 @@ import { useBackToClose } from "../ui/useBackToClose";
 //   bergeser mengikuti jari dan memperlihatkan sidebar di bawahnya (seperti Grok).
 // - Geser ke kiri di laci atau latar gelap untuk menutup.
 // - Tekan lama sebuah chat untuk ganti nama, sematkan, atau hapus.
+// - Cari mencakup judul dan isi pesan; hasilnya menampilkan cuplikan dengan kata yang dicari tebal.
 
 const OPEN_RATIO = 0.35;
+const SEARCH_DEBOUNCE_MS = 200;
 const FLING = 0.3; // px/ms
 
 type Mode = "none" | "actions" | "rename" | "delete";
@@ -39,6 +43,20 @@ export function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const [query, setQuery] = useState("");
+  // Hasil cari isi pesan untuk `hits.q`. Dibaca dari database setelah jeda mengetik singkat.
+  const [hits, setHits] = useState<{ q: string; map: Map<string, SearchHit> } | null>(null);
+  const q = query.trim().toLowerCase();
+  useEffect(() => {
+    if (!q) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      void searchConversations(q).then((map) => alive && setHits({ q, map }));
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [q, conversations]);
   const [target, setTarget] = useState<Conversation | null>(null);
   const [mode, setMode] = useState<Mode>("none");
   const drawer = useRef<HTMLElement>(null);
@@ -142,9 +160,15 @@ export function Sidebar() {
   }, [gestureEnabled]);
 
   const sections = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = (conversations ?? []).filter((c) => !q || c.title.toLowerCase().includes(q));
     const out: { label: string; items: Conversation[] }[] = [];
+    if (q) {
+      // Selama hasil isi pesan belum siap, judul yang cocok tampil lebih dulu.
+      const map = hits?.q === q ? hits.map : null;
+      const items = (conversations ?? []).filter((c) => (map ? map.has(c.id) : c.title.toLowerCase().includes(q)));
+      if (items.length) out.push({ label: "Hasil", items });
+      return out;
+    }
+    const list = conversations ?? [];
     const pinned = list.filter((c) => c.pinned);
     if (pinned.length) out.push({ label: "Disematkan", items: pinned });
     for (const g of GROUP_ORDER) {
@@ -152,7 +176,8 @@ export function Sidebar() {
       if (items.length) out.push({ label: g, items });
     }
     return out;
-  }, [conversations, query]);
+  }, [conversations, q, hits]);
+  const snippetOf = (id: string) => (q && hits?.q === q ? (hits.map.get(id)?.snippet ?? "") : "");
 
   const activeId = pathname.startsWith("/c/") ? pathname.slice(3) : null;
   const act = (m: Mode) => setMode(m);
@@ -190,7 +215,7 @@ export function Sidebar() {
 
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1">
           {conversations && conversations.length === 0 && <p className="px-3 pt-6 text-[13.5px] text-muted">{COPY.emptyHistory}</p>}
-          {conversations && conversations.length > 0 && sections.length === 0 && (
+          {conversations && conversations.length > 0 && sections.length === 0 && hits?.q === q && (
             <p className="px-3 pt-6 text-[13.5px] text-muted">{COPY.noSearchResult(query.trim())}</p>
           )}
           {sections.map((s) => (
@@ -201,6 +226,8 @@ export function Sidebar() {
                   key={c.id}
                   c={c}
                   active={c.id === activeId}
+                  query={q}
+                  snippet={snippetOf(c.id)}
                   onOpen={() => go(`/c/${c.id}`)}
                   onLongPress={() => {
                     cancelGestures();
@@ -291,7 +318,21 @@ function applyDrawer(d: HTMLElement | null, s: HTMLElement | null, p: number, tr
   d.style.visibility = p > 0 || transition !== "none" ? "visible" : "hidden";
 }
 
-function ConversationItem({ c, active, onOpen, onLongPress }: { c: Conversation; active: boolean; onOpen: () => void; onLongPress: () => void }) {
+function ConversationItem({
+  c,
+  active,
+  query,
+  snippet,
+  onOpen,
+  onLongPress,
+}: {
+  c: Conversation;
+  active: boolean;
+  query: string;
+  snippet: string;
+  onOpen: () => void;
+  onLongPress: () => void;
+}) {
   const timer = useRef<number | null>(null);
   const fired = useRef(false);
   const start = useRef({ x: 0, y: 0 });
@@ -324,9 +365,14 @@ function ConversationItem({ c, active, onOpen, onLongPress }: { c: Conversation;
       onClick={() => {
         if (!fired.current) onOpen();
       }}
-      className={`ripple block w-full truncate rounded-xl px-3 py-[9px] text-left text-[14px] select-none ${active ? "bg-surface-2 font-semibold" : ""}`}
+      className={`ripple block w-full rounded-xl px-3 py-[9px] text-left text-[14px] select-none ${active ? "bg-surface-2 font-semibold" : ""}`}
     >
-      {c.title}
+      <span className="block truncate">{c.title}</span>
+      {snippet && (
+        <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-[1.4] font-normal text-muted">
+          <Highlight text={snippet} query={query} />
+        </span>
+      )}
     </button>
   );
 }
@@ -362,4 +408,23 @@ function RenameForm({ conversation, onClose }: { conversation: Conversation; onC
       </div>
     </form>
   );
+}
+
+/** Menebalkan setiap kemunculan `query` (tanpa membedakan huruf besar-kecil). */
+function Highlight({ text, query }: { text: string; query: string }) {
+  if (!query) return <>{text}</>;
+  const lower = text.toLowerCase();
+  const parts: ReactNode[] = [];
+  let from = 0;
+  for (let i = lower.indexOf(query); i >= 0; i = lower.indexOf(query, from)) {
+    if (i > from) parts.push(text.slice(from, i));
+    parts.push(
+      <b key={i} className="font-semibold text-fg">
+        {text.slice(i, i + query.length)}
+      </b>,
+    );
+    from = i + query.length;
+  }
+  parts.push(text.slice(from));
+  return <>{parts}</>;
 }
