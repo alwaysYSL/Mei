@@ -4,7 +4,8 @@ import { ENTER, EXIT, moveTrack, startTrack, usePresence, verticalScroller, type
 import { useBackToClose } from "./useBackToClose";
 
 // Overlay: bottom sheet dan dialog, dengan animasi masuk/keluar ala Android.
-// Lapisan: konten < sidebar (z-30/40) < sheet & dialog (z-50) < toast (z-60) < gambar penuh (z-70).
+// Lapisan: sidebar (z-0, di belakang) < layar aplikasi (z-10) < peredup sidebar (z-20)
+// < sheet & dialog (z-50) < toast (z-60) < gambar penuh (z-70) < intro (z-80).
 // Sheet bisa ditarik ke bawah untuk ditutup (dari handle, judul, atau isi yang sudah di paling atas).
 
 const DISMISS_RATIO = 0.25;

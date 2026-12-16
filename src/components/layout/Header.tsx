@@ -7,7 +7,9 @@ import { isFree } from "../../features/models/mappers";
 import { currentQuota, useLive } from "../../stores/live";
 import { useUi } from "../../stores/ui";
 import { Badge, IconButton } from "../ui/controls";
-import { MeiMark } from "../ui/MeiMark";
+import { MeiMark, type MeiState } from "../ui/MeiMark";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "../../core/db/db";
 
 // Header layar chat (docs/DESIGN.md 5): menu, pemilih model di tengah, chat baru.
 
@@ -21,7 +23,11 @@ export function Header() {
   const ref = (match ? conversation?.modelRef : null) ?? settings?.defaultModelRef ?? null;
   const model = useModel(ref);
   const rate = useLive((s) => (ref ? s.rates[ref] : undefined));
-  const streaming = useLive((s) => (match?.params.id ? !!s.active[match.params.id] : false));
+  // Fase tanda Mei di header mengikuti pesan yang sedang dikerjakan di percakapan ini.
+  const activeId = useLive((s) => (match?.params.id ? s.active[match.params.id] : undefined));
+  const hasText = useLive((s) => (activeId ? !!s.messages[activeId]?.text : false));
+  const activeStatus = useLiveQuery(async () => (activeId && activeId !== "pending" ? (await db.messages.get(activeId))?.status : undefined), [activeId]);
+  const markState: MeiState = !activeId ? "static" : activeStatus === "queued" ? "waiting" : hasText ? "streaming" : "thinking";
   const quota = currentQuota(rate);
 
   return (
@@ -35,7 +41,7 @@ export function Header() {
           onClick={() => setModelSheet(true)}
           className="flex min-w-0 items-center gap-2 rounded-pill px-2 py-1.5 text-[15px] font-semibold ripple"
         >
-          {match && <MeiMark size={14} active={streaming} className="shrink-0 text-fg" />}
+          {match && <MeiMark size={14} state={markState} className="shrink-0" />}
           <span className="truncate">{model ? model.name : "Pilih model"}</span>
           {model && isFree(model) && <Badge solid>Gratis</Badge>}
           {quota && <span className="shrink-0 text-[11px] font-normal text-muted">{quota.remaining}/{quota.limit}</span>}

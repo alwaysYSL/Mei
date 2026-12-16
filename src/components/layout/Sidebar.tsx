@@ -21,7 +21,8 @@ import { Dialog, Sheet } from "../ui/overlay";
 import { useBackToClose } from "../ui/useBackToClose";
 
 // Sidebar (mockup arah E, layar lanjutan): chat baru, cari, disematkan, riwayat per tanggal, profil.
-// - Geser ke kanan dari mana saja di layar utama atau chat untuk membuka; laci mengikuti jari.
+// - Sidebar ada di belakang layar: geser ke kanan dari mana saja di layar utama atau chat, layar
+//   bergeser mengikuti jari dan memperlihatkan sidebar di bawahnya (seperti Grok).
 // - Geser ke kiri di laci atau latar gelap untuk menutup.
 // - Tekan lama sebuah chat untuk ganti nama, sematkan, atau hapus.
 
@@ -158,17 +159,18 @@ export function Sidebar() {
 
   return (
     <>
-      <div ref={scrim} className="absolute inset-0 z-30 bg-scrim" style={{ opacity: 0, pointerEvents: "none" }} onClick={close} aria-hidden="true" />
+      {/* Peredup di atas layar aplikasi yang bergeser; ketuk untuk menutup. */}
+      <div ref={scrim} className="absolute inset-0 z-20 bg-scrim" style={{ opacity: 0, pointerEvents: "none" }} onClick={close} aria-hidden="true" />
       <nav
         ref={drawer}
         aria-label="Riwayat chat"
         aria-hidden={!open}
         inert={!open}
-        style={{ transform: "translateX(-100%)", visibility: "hidden" }}
-        className="pt-safe pb-safe absolute inset-y-0 left-0 z-40 flex w-[min(320px,85%)] flex-col border-r border-line bg-sheet px-3.5 will-change-transform"
+        style={{ transform: "translateX(-18%)", visibility: "hidden" }}
+        className="pt-safe pb-safe absolute inset-y-0 left-0 z-0 flex w-[min(320px,85%)] flex-col bg-sheet px-3.5 will-change-transform"
       >
         <div className="flex items-center gap-2.5 px-1.5 pt-3 pb-4 text-lg font-bold">
-          <MeiMark size={28} className="text-fg" /> Mei
+          <MeiMark size={28} /> Mei
           <IconButton label="Tutup sidebar" className="ml-auto size-9" onClick={close}>
             <X size={20} />
           </IconButton>
@@ -212,7 +214,9 @@ export function Sidebar() {
           ))}
         </div>
 
-        <button type="button" onClick={() => go("/settings")} className="ripple -mx-1 flex items-center gap-2.5 rounded-md border-t border-line px-3 pt-3.5 pb-3 text-left">
+        {/* Garis pemisah terpisah dari tombol, agar tetap lurus walau tombolnya bersudut bulat. */}
+        <div className="-mx-3.5 border-t border-line" />
+        <button type="button" onClick={() => go("/settings")} className="ripple -mx-1 my-1.5 flex items-center gap-2.5 rounded-md px-3 py-2.5 text-left">
           <span className="grid size-[34px] place-items-center rounded-full bg-surface-2 text-[14px] font-bold">
             {(settings?.address || "M").slice(0, 1).toUpperCase()}
           </span>
@@ -267,14 +271,23 @@ export function Sidebar() {
   );
 }
 
-/** Posisi laci: 0 tertutup, 1 terbuka. Ditulis langsung ke DOM agar menggeser tetap lancar. */
+/**
+ * Posisi laci: 0 tertutup, 1 terbuka. Ditulis langsung ke DOM agar menggeser tetap lancar.
+ * Sidebar berada di belakang layar; yang bergeser adalah layar aplikasi ([data-app-content])
+ * beserta lapisan peredupnya. Sidebar sendiri ikut bergeser sedikit (parallax) agar terasa hidup.
+ */
 function applyDrawer(d: HTMLElement | null, s: HTMLElement | null, p: number, transition: string) {
-  if (!d || !s) return;
-  d.style.transition = transition;
-  s.style.transition = transition;
-  d.style.transform = `translateX(${(p - 1) * 100}%)`;
+  const content = document.querySelector<HTMLElement>("[data-app-content]");
+  if (!d || !s || !content) return;
+  // Hanya transform dan opacity: dikerjakan GPU tanpa menggambar ulang layar setiap frame.
+  // (Sudut bulat dan bayangan yang beranimasi sebelumnya membuat geseran terasa berat.)
+  const x = `translate3d(${p * d.offsetWidth}px, 0, 0)`;
+  for (const el of [content, s, d]) el.style.transition = transition;
+  content.style.transform = x;
+  s.style.transform = x;
   s.style.opacity = String(p);
   s.style.pointerEvents = p > 0 ? "auto" : "none";
+  d.style.transform = `translate3d(${(p - 1) * 18}%, 0, 0)`;
   d.style.visibility = p > 0 || transition !== "none" ? "visible" : "hidden";
 }
 

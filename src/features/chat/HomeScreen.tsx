@@ -13,6 +13,7 @@ export function HomeScreen() {
   const setDraft = useUi((s) => s.setDraft);
   // Saran disembunyikan begitu pengguna mulai mengetik, agar composer yang memanjang tidak menimpanya.
   const typing = useUi((s) => !!s.drafts.home);
+  const intro = useUi((s) => s.intro);
   // Contoh di kartu saran diganti setiap layar dibuka (docs/DESIGN.md 6).
   const [seed] = useState(() => Math.floor(Math.random() * 1000));
 
@@ -21,13 +22,20 @@ export function HomeScreen() {
       <Header />
       <main data-vscroll="" className="relative flex min-h-0 flex-1 flex-col px-5">
         <div className="flex flex-1 flex-col items-center justify-center pb-10 text-center">
-          <MeiMark size={44} className="mb-[18px] text-fg" />
-          <h1 className="text-[28px] leading-[1.15] font-semibold tracking-[-0.02em]">
-            {settings ? greeting(settings.address) : "\u00a0"}
-          </h1>
-          <p className="mt-2 text-[15px] text-muted">{GREETING_SUB}</p>
+          {/* Target tali intro. Selama intro hanya titiknya yang tampil; cincinnya dibawa oleh tali.
+              Kunci berganti saat intro selesai agar tanda dipasang ulang dan cincinnya muncul
+              seketika (tanpa transisi), tepat di frame overlay dilepas. */}
+          <span data-mei-target="" className="mb-[18px] flex">
+            <MeiMark key={intro} size={44} state={intro === "running" ? "intro" : typing ? "listening" : "idle"} />
+          </span>
+          <div className={intro === "running" ? "opacity-0" : "anim-msg"}>
+            <h1 className="text-[28px] leading-[1.15] font-semibold tracking-[-0.02em]">
+              {settings ? greeting(settings.address) : "\u00a0"}
+            </h1>
+            <p className="mt-2 text-[15px] text-muted">{GREETING_SUB}</p>
+          </div>
         </div>
-        <div className={`grid grid-cols-2 gap-2.5 pb-3 ${typing ? "hidden" : "anim-fade"}`}>
+        <div className={`grid grid-cols-2 gap-2.5 pb-3 ${typing ? "hidden" : intro === "running" ? "opacity-0" : "anim-msg"}`}>
           {SUGGESTIONS.map((s) => {
             const example = pickExample(s, seed);
             return (

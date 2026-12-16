@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Latar Mei (docs/DESIGN.md 2). Splash sistem hanya warna polos; animasi intro ada di aplikasi. -->
+    <color name="mei_bg">#FAFAFA</color>
+</resources>

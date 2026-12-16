@@ -1,4 +1,4 @@
-import { ChevronDown, Clock, Copy, Info, Share2, Sparkles, TriangleAlert } from "lucide-react";
+import { ChevronDown, Clock, Copy, Info, Share2, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, IconButton } from "../../../components/ui/controls";
@@ -11,6 +11,7 @@ import { useUi } from "../../../stores/ui";
 import { alternativeFree } from "../../models/model-utils";
 import { COPY } from "../../persona/microcopy";
 import { MarkdownRenderer } from "../../response/MarkdownRenderer";
+import { markStateFor } from "../mark-state";
 import { retryMessage, stopConversation } from "../chat.service";
 import { ACTION_LABEL, errorCopy, type ErrorAction } from "../error-copy";
 
@@ -54,28 +55,32 @@ export function AssistantMessage({ message: m, conversation, models, providers, 
 
   return (
     <div className="text-[15px] leading-[1.6]">
-      <div className="mb-1.5 flex items-center gap-2 text-[12.5px] text-muted">
-        <MeiMark size={18} active={streaming || queued} className="text-fg" /> Mei · {modelName}
-      </div>
+      {/* Satu baris: tanda Mei (fasenya menunjukkan berpikir/menjawab), model, dan lama berpikir.
+          Jika ada teks reasoning, baris ini bisa diketuk untuk membukanya. */}
+      <button
+        type="button"
+        disabled={!reasoning}
+        onClick={() => setOpen(!open)}
+        aria-expanded={reasoning ? open : undefined}
+        className="-ml-1 mb-1.5 flex max-w-full items-center gap-2 rounded-pill py-0.5 pr-2 pl-1 text-left text-[12.5px] text-muted enabled:active:bg-surface-2"
+      >
+        <MeiMark size={18} state={markStateFor(m, !!text)} />
+        {/* Nama model yang terpotong jika panjang; lama berpikir selalu terlihat. */}
+        <span className="shrink-0">Mei ·</span>
+        <span className="-ml-1 min-w-0 truncate">{modelName}</span>
+        {(reasoning || thinking) && (
+          <span className={`-ml-1 shrink-0 ${thinking ? "text-fg" : ""}`}>
+            · {thinking ? `Berpikir${secs ? ` ${secs} dtk` : "…"}` : `Berpikir ${secs ?? 1} dtk`}
+          </span>
+        )}
+        {reasoning && <ChevronDown size={14} className={`shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />}
+      </button>
 
-      {(reasoning || thinking) && (
-        <div className="mb-2.5">
-          <button
-            type="button"
-            onClick={() => reasoning && setOpen(!open)}
-            className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface px-2.5 py-1.5 text-[12.5px] text-muted"
-          >
-            <Sparkles size={13} className={thinking ? "animate-pulse" : ""} />
-            {thinking ? `Berpikir${secs ? ` · ${secs} dtk` : "…"}` : `Berpikir${secs ? ` · ${secs} dtk` : ""}`}
-            {reasoning && <ChevronDown size={14} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />}
-          </button>
-          {reasoning && (
-            <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-              <div className="overflow-hidden">
-                <p className="mt-2 border-l-2 border-line pl-3 text-[13.5px] leading-[1.55] whitespace-pre-wrap text-muted">{reasoning}</p>
-              </div>
-            </div>
-          )}
+      {reasoning && (
+        <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+          <div className="overflow-hidden">
+            <p className="mb-2.5 border-l-2 border-line pl-3 text-[13.5px] leading-[1.55] whitespace-pre-wrap text-muted">{reasoning}</p>
+          </div>
         </div>
       )}
 

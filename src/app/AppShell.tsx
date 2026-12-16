@@ -11,6 +11,7 @@ import { ModelSheet } from "../features/models/ModelSheet";
 import { COPY } from "../features/persona/microcopy";
 import { warmUpHighlighter } from "../features/response/shiki";
 import { useUi } from "../stores/ui";
+import { IntroOverlay } from "./IntroOverlay";
 import { useApplyTheme } from "./useTheme";
 
 // Kerangka aplikasi: layar aktif + overlay global (sidebar, pemilih model, toast).
@@ -28,6 +29,7 @@ export function AppShell() {
   const location = useLocation();
   const navType = useNavigationType();
   const showToast = useUi((s) => s.showToast);
+  const intro = useUi((s) => s.intro);
   const path = useRef(location.pathname);
   useEffect(() => {
     path.current = location.pathname;
@@ -64,14 +66,18 @@ export function AppShell() {
 
   return (
     <div className="relative mx-auto h-dvh max-w-[640px] overflow-hidden bg-bg">
-      <div key={group} className={`h-full ${anim}`}>
-        <Outlet />
+      {/* Layar aplikasi. Bergeser ke kanan saat sidebar (di belakangnya) dibuka. */}
+      <div data-app-content="" className="absolute inset-0 z-10 overflow-hidden bg-bg will-change-transform">
+        <div key={group} className={`h-full ${anim}`}>
+          <Outlet />
+        </div>
       </div>
       <Sidebar />
       <ModelSheet />
       <ChatSettingsSheet />
       <MessageInfoSheet />
       <Toast />
+      {intro === "running" && <IntroOverlay />}
     </div>
   );
 }

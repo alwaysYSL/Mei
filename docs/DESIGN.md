@@ -125,7 +125,7 @@ Tema Shiki: `github-dark-default` untuk mode gelap dan `github-light-default` un
 | Pemilih model | Bottom sheet tinggi ±75% layar, kolom cari, bagian Gratis · {provider}, Favorit, lalu Semua model per provider. Item terpilih berlatar `--surface-2` dengan tanda centang |
 | Composer | `--surface`, sudut `--r-lg`. Tombol kirim lingkaran 40 px berwarna `--fg`. Saat streaming berubah menjadi tombol stop (kotak) |
 | Pesan pengguna | Gelembung `--user-bg`, maksimal 82% lebar, rata kanan |
-| Pesan Mei | Lebar penuh, tanpa gelembung. Di atasnya: blok "Berpikir · {n} dtk" yang bisa dilipat. Di bawahnya: salin, ulangi, bagikan, dan navigasi cabang `‹ 2/2 ›` di kanan |
+| Pesan Mei | Lebar penuh, tanpa gelembung. Di atasnya satu baris: tanda Mei (fasenya menunjukkan berpikir/menjawab), "Mei · {model} · Berpikir {n} dtk", dan panah untuk membuka teks reasoning. Di bawahnya: salin, bagikan, info |
 | Kursor stream | Balok 8 × 16 px warna `--fg` di akhir teks |
 | Tabel | Garis `--line`, header `--surface`, bisa digeser horizontal |
 | Code block | Header `--surface-2` berisi nama bahasa dan "Salin", isi `--code-bg` |
@@ -139,7 +139,7 @@ Tema Shiki: `github-dark-default` untuk mode gelap dan `github-light-default` un
 
 Lingkaran luar bergaris tebal dengan titik penuh di tengah, satu warna `--fg`. Dipakai di layar utama (44 px), header pesan dan chip (18 px), sidebar (28 px), dan ikon aplikasi (versi adaptif: tanda putih di atas `#141414`).
 
-Saat Mei sedang menjawab, titik tengah berdenyut pelan (skala 1 → 0.85, 1,2 detik). Animasi ini dimatikan jika pengaturan aksesibilitas Android meminta gerakan dikurangi.
+Tanda Mei beranimasi sesuai fase. Lihat bagian 9.
 
 ---
 
@@ -247,8 +247,8 @@ Jika Android meminta gerakan dikurangi (`prefers-reduced-motion`), semua durasi 
 
 | Gesture | Tempat | Hasil |
 |---|---|---|
-| Geser ke kanan | Di mana saja di layar utama atau chat | Sidebar terbuka, mengikuti jari. Lepas lewat 35% lebar atau dengan ayunan cepat untuk membuka |
-| Geser ke kiri | Sidebar atau latar gelapnya | Sidebar tertutup |
+| Geser ke kanan | Di mana saja di layar utama atau chat | Layar bergeser ke kanan mengikuti jari (hanya transform, tanpa sudut bulat atau bayangan agar ringan), meredup, dan memperlihatkan sidebar di belakangnya (sidebar ikut bergeser sedikit). Lepas lewat 35% lebar atau dengan ayunan cepat untuk membuka |
+| Geser ke kiri | Sidebar atau layar yang meredup | Layar kembali menutupi sidebar |
 | Tarik ke bawah | Sheet (handle, judul, atau isi yang sudah di paling atas) | Sheet tertutup jika lewat 25% tinggi atau ditarik cepat; jika tidak, kembali ke posisi |
 | Tekan lama | Chat di sidebar | Sheet aksi (ganti nama, sematkan, hapus) + getaran |
 | Tekan lama | Pesan pengguna | Pesan disalin + getaran |
@@ -259,3 +259,28 @@ Gesture sidebar tidak aktif jika sentuhan dimulai di elemen yang bisa digeser ho
 ### Getaran
 
 Ringan saat kirim, stop, toggle, memilih model, dan sidebar terbuka lewat geser. Sedang saat tekan lama.
+
+---
+
+## 9. Identitas: tanda Mei yang hidup
+
+Tanda Mei (cincin dan titik) adalah identitas aplikasi. Bentuknya tidak berubah; gerakannya menunjukkan apa yang sedang dikerjakan Mei. Pratinjau semua fase ada di Mei Dev: Pengaturan → Alat pengembang → Pratinjau ikon Mei.
+
+| Fase | Kapan | Gerakan |
+|---|---|---|
+| Intro | Aplikasi dibuka | Cincin 44 px tergambar di tengah layar (650 ms) dan titiknya muncul dengan sedikit pantulan. Lalu cincin lepas menjadi tali yang meluncur sepanjang kurva dan melilit titik Mei di layar sambutan (780 ms), sementara titik tengah mengecil dan latar memudar. Selama intro tanda di layar sambutan hanya berupa titik; cincinnya muncul tepat saat tali selesai. Di layar lain cincin ditarik habis lalu memudar. Posisi target dibaca sekali setelah tata letak stabil (maks. 600 ms) |
+| Idle | Layar sambutan | Titik bernapas pelan (skala 1 → 0,86, 4 detik) |
+| Mendengar | Pengguna mengetik di layar sambutan | Cincin menebal 35%, gelombang memancar keluar seperti sonar (1,8 detik), titik bernapas lebih cepat |
+| Berpikir | Model berpikir, belum ada teks | Cincin menjadi lingkaran cair yang berubah bentuk (3 detik bolak-balik) dan berputar pelan (6 detik), titik berdenyut pelan (2,4 detik) |
+| Menjawab | Teks mengalir | Titik berdenyut (0,9 detik), cincin berdenyut redup-terang (1,8 detik) |
+| Menunggu | Antrean kuota | Titik kecil berekor mengorbit cincin (3 detik), cincin meredup |
+| Error | Jawaban gagal | Goyang sekali (420 ms), cincin sempat merah lalu kembali |
+| Diam | Pesan lama, sidebar | Tanpa gerakan |
+
+Dipakai di intro (44 px), layar sambutan (44 px), sidebar (28 px), label "Mei" di atas setiap jawaban (18 px), dan header chat (14 px). Di bawah 20 px garis cincin ditebalkan agar tetap terbaca.
+
+**Splash:** splash sistem Android hanya warna latar polos (`#141414` gelap, `#FAFAFA` terang), tanpa gambar. Splash bawaan yang bisa beranimasi baru ada di Android 12+, jadi animasi identitas dibuat di dalam aplikasi agar sama di semua versi.
+
+Semua animasi mati jika Android meminta gerakan dikurangi; intro dilewati.
+
+Aturan performa: yang beranimasi hanya transform, opacity, dan garis SVG kecil (stroke-dashoffset, bentuk path). Tidak ada filter (blur, drop-shadow, hue-rotate), tidak ada pewarnaan ulang latar layar penuh per frame, dan tidak ada pembacaan posisi elemen di setiap frame. Animasi memakai CSS atau Web Animations API, bukan loop JavaScript.

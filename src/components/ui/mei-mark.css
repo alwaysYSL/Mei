@@ -1,0 +1,177 @@
+/* Animasi tanda Mei (docs/DESIGN.md 9). */
+
+.mei-mark {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  color: var(--fg);
+  line-height: 0;
+}
+.mei-mark svg {
+  display: block;
+  overflow: visible;
+}
+.mei-mark circle,
+.mei-mark g {
+  transition:
+    opacity 300ms var(--ease-standard),
+    stroke-width 300ms var(--ease-standard),
+    stroke 300ms var(--ease-standard);
+}
+
+.mm-ring,
+.mm-wave,
+.mm-arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--mm-stroke, 3);
+}
+.mm-wave {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 26px 26px;
+}
+.mm-arc {
+  stroke-linecap: round;
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 26px 26px;
+}
+.mm-orbit {
+  fill: currentColor;
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 26px 26px;
+}
+.mm-core {
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mm-liquid {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--mm-stroke, 3);
+  transform-box: view-box;
+  transform-origin: 26px 26px;
+}
+
+/* Idle: bernapas pelan. */
+.mei-mark[data-state="idle"] .mm-core {
+  animation: mm-breathe 4s ease-in-out infinite;
+}
+
+/* Mendengar: cincin menebal, gelombang memancar keluar seperti sonar. */
+.mei-mark[data-state="listening"] .mm-ring {
+  stroke-width: calc(var(--mm-stroke, 3) * 1.35);
+}
+.mei-mark[data-state="listening"] .mm-wave {
+  animation: mm-sonar 1.8s var(--ease-enter) infinite;
+}
+.mei-mark[data-state="listening"] .mm-core {
+  animation: mm-listen 1.8s ease-in-out infinite;
+}
+
+/* Berpikir: cincin menjadi lingkaran cair yang berubah bentuk dan berputar pelan, titik berdenyut pelan. */
+.mei-mark[data-state="thinking"] .mm-ring {
+  opacity: 0;
+}
+.mei-mark[data-state="thinking"] .mm-liquid {
+  animation:
+    mm-liquid 3s ease-in-out infinite alternate,
+    mm-spin 6s linear infinite;
+}
+.mei-mark[data-state="thinking"] .mm-core {
+  animation: mm-pulse 2.4s ease-in-out infinite;
+}
+
+/* Menjawab: titik berdenyut, cincin berdenyut redup-terang (opacity, bukan filter). */
+.mei-mark[data-state="streaming"] .mm-core {
+  animation: mm-pulse 0.9s ease-in-out infinite;
+}
+.mei-mark[data-state="streaming"] .mm-ring {
+  animation: mm-fade 1.8s ease-in-out infinite;
+}
+
+/* Menunggu kuota: titik berekor mengorbit, cincin meredup. */
+.mei-mark[data-state="waiting"] .mm-ring {
+  opacity: 0.3;
+}
+.mei-mark[data-state="waiting"] .mm-orbit {
+  opacity: 1;
+  animation: mm-spin 3s linear infinite;
+}
+.mei-mark[data-state="waiting"] .mm-arc {
+  opacity: 0.55;
+  stroke-dasharray: 10 90;
+  animation: mm-tail 3s linear infinite;
+}
+.mei-mark[data-state="waiting"] .mm-core {
+  animation: mm-breathe 4s ease-in-out infinite;
+}
+
+/* Error: goyang sekali, cincin sempat merah lalu kembali. */
+.mei-mark[data-state="error"] {
+  animation: mm-shake 420ms var(--ease-standard) 1;
+}
+.mei-mark[data-state="error"] .mm-ring {
+  animation: mm-alert 1.4s var(--ease-standard) 1;
+}
+
+/* Intro: hanya titik. Cincinnya digambar oleh tali di IntroOverlay, lalu tanda ini dipasang ulang
+   dalam fase idle tepat saat tali tiba, sehingga cincin muncul tanpa transisi. */
+.mei-mark[data-state="intro"] .mm-ring {
+  opacity: 0;
+  transition: none;
+}
+
+@keyframes mm-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(0.86); }
+}
+@keyframes mm-listen {
+  0%, 100% { transform: scale(1.08); }
+  50% { transform: scale(0.96); }
+}
+@keyframes mm-sonar {
+  0% { transform: scale(1); opacity: 0.5; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+@keyframes mm-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.72); opacity: 0.75; }
+}
+@keyframes mm-spin {
+  to { transform: rotate(360deg); }
+}
+/* Ekor mengikuti titik orbit: titik di jam 12, ekor 36° di belakangnya. */
+@keyframes mm-tail {
+  from { transform: rotate(-126deg); }
+  to { transform: rotate(234deg); }
+}
+@keyframes mm-fade {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+@keyframes mm-liquid {
+  from { d: path("M49.50 26.00C50.00 28.98 50.11 32.68 49.07 35.56C48.03 38.43 45.67 41.40 43.24 43.24C40.82 45.08 37.41 45.98 34.53 46.60C31.66 47.23 28.82 47.07 26.00 47.00C23.18 46.92 20.44 46.88 17.64 46.18C14.84 45.48 11.60 44.58 9.22 42.78C6.83 40.98 4.47 38.18 3.35 35.38C2.23 32.58 2.14 28.98 2.50 26.00C2.85 23.02 4.20 20.13 5.49 17.50C6.78 14.88 8.33 12.45 10.26 10.26C12.18 8.06 14.40 5.71 17.03 4.34C19.65 2.96 23.04 1.93 26.00 2.00C28.96 2.08 32.25 3.31 34.80 4.76C37.34 6.21 39.40 8.56 41.28 10.72C43.17 12.87 44.72 15.13 46.09 17.68C47.46 20.23 49.01 23.02 49.50 26.00Z"); }
+  to { d: path("M49.31 26.00C48.77 28.96 47.19 31.69 45.84 34.22C44.48 36.74 42.99 38.98 41.15 41.15C39.31 43.32 37.32 45.73 34.80 47.24C32.27 48.75 28.98 50.08 26.00 50.19C23.02 50.30 19.57 49.30 16.92 47.91C14.28 46.53 12.03 44.11 10.12 41.88C8.22 39.64 6.73 37.14 5.49 34.49C4.25 31.85 3.01 28.96 2.69 26.00C2.38 23.04 2.49 19.50 3.60 16.72C4.71 13.95 7.01 11.17 9.35 9.35C11.69 7.53 14.87 6.58 17.64 5.82C20.42 5.06 23.17 4.92 26.00 4.81C28.83 4.70 31.74 4.51 34.64 5.15C37.53 5.78 40.97 6.74 43.38 8.62C45.78 10.51 48.08 13.55 49.07 16.45C50.06 19.34 49.85 23.04 49.31 26.00Z"); }
+}
+@keyframes mm-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8%); }
+  40% { transform: translateX(7%); }
+  60% { transform: translateX(-5%); }
+  80% { transform: translateX(3%); }
+}
+@keyframes mm-alert {
+  0%, 60% { stroke: var(--danger); }
+  100% { stroke: currentColor; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mei-mark,
+  .mei-mark * {
+    animation: none !important;
+  }
+}

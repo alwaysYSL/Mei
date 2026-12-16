@@ -11,6 +11,9 @@ interface UiState {
   toast: { id: number; text: string; leaving: boolean } | null;
   /** Draf composer per percakapan ("home" untuk layar utama), agar tidak hilang saat berpindah layar. */
   drafts: Record<string, string>;
+  /** Intro pembuka aplikasi (docs/DESIGN.md 9): "running" sampai tanda Mei mendarat di layar sambutan. */
+  intro: "running" | "done";
+  setIntro: (v: "running" | "done") => void;
   setDraft: (key: string, text: string) => void;
   setSidebar: (open: boolean) => void;
   setModelSheet: (open: boolean) => void;
@@ -29,6 +32,8 @@ export const useUi = create<UiState>((set) => ({
   infoMessageId: null,
   toast: null,
   drafts: {},
+  intro: "running",
+  setIntro: (v) => set({ intro: v }),
   setDraft: (key, text) =>
     set((s) => {
       const drafts = { ...s.drafts };
