@@ -7,10 +7,25 @@ import type { ChatParams, ProviderOptions } from "../db/types";
 
 export type WirePart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 
+export interface WireToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+}
+
 export interface WireMessage {
-  role: "system" | "user" | "assistant";
+  role: "system" | "user" | "assistant" | "tool";
   /** Teks biasa, atau beberapa bagian jika pesan membawa lampiran (docs/BLUEPRINT.md 15.B). */
-  content: string | WirePart[];
+  content: string | WirePart[] | null;
+  /** Assistant meminta alat (docs/BLUEPRINT.md 15.D). */
+  tool_calls?: WireToolCall[];
+  /** Hasil alat untuk tool call ini. */
+  tool_call_id?: string;
+}
+
+export interface WireTool {
+  type: "function";
+  function: { name: string; description: string; parameters: Record<string, unknown> };
 }
 
 export function buildChatBody(opts: {
@@ -19,6 +34,7 @@ export function buildChatBody(opts: {
   params: ChatParams;
   providerOptions: ProviderOptions;
   rejectedParams?: string[];
+  tools?: WireTool[];
 }): Record<string, unknown> {
   const { modelId, messages, params, providerOptions: po } = opts;
   const rejected = new Set(opts.rejectedParams ?? []);
@@ -34,5 +50,6 @@ export function buildChatBody(opts: {
   put(po.maxTokensField, params.maxTokens);
   put(po.reasoningParam, params.reasoningEffort);
   if (po.streamUsage) put("stream_options", { include_usage: true });
+  if (opts.tools?.length) put("tools", opts.tools);
   return body;
 }

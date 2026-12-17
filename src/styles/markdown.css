@@ -193,3 +193,38 @@
     animation: none;
   }
 }
+
+/* Sitasi [n] ke sumber internet (docs/BLUEPRINT.md 15.E). */
+.mei-md a.mei-cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  margin-left: 2px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  vertical-align: 2px;
+}
+
+/* Layar penuh tabel bawaan renderer: jangan tertutup status bar dan navigation bar. */
+[data-streamdown="table-fullscreen"] {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Penampil dokumen (docs/BLUEPRINT.md 15.J): kertas putih dengan judul berwarna, apa pun temanya. */
+.mei-paper .mei-md { color: #1a1a1a; font-size: 13.5px; line-height: 1.55; }
+.mei-paper .mei-md .mei-h { color: #1f3864; }
+.mei-paper .mei-md h2.mei-h2 { color: #2b579a; border-bottom: 1px solid #c7d2e5; padding-bottom: 2px; }
+.mei-paper .mei-md table th { background: #2b579a; color: #fff; }
+.mei-paper .mei-md table td, .mei-paper .mei-md table th { border-color: #e5e7eb; }
+.mei-paper .mei-md code { background: #f3f4f6; color: #1a1a1a; }
+
+/* Komponen Mei di dalam jawaban (kartu dokumen): --muted kembali menjadi warna teks sekunder. */
+.mei-md .mei-embed { --muted: var(--muted-fg); }

@@ -25,11 +25,21 @@ export interface Settings {
   availableUpdate: UpdateInfo | null;
   /** Versi yang banner-nya ditutup dengan "Nanti". */
   dismissedUpdate: string | null;
+  /** Penyedia pencarian web (docs/BLUEPRINT.md 15.E). Kuncinya di secure storage. */
+  searchProvider: SearchProvider;
+  /** Model boleh mencari sendiri walau ikon internet tidak dinyalakan. */
+  autoSearch: boolean;
+  /** Alat "buka halaman". */
+  fetchPages: boolean;
+  /** Batas langkah alat per jawaban. */
+  maxToolSteps: number;
   /** Gambar dari Wikimedia di posisi relevan dalam jawaban (docs/BLUEPRINT.md 15.C). */
   inlineImages: boolean;
   /** Tawaran pengecualian optimasi baterai sudah pernah ditampilkan. */
   batteryPromptShown: boolean;
 }
+
+export type SearchProvider = "tavily" | "exa";
 
 export interface UpdateInfo {
   /** "1.1.0" untuk rilis, nomor build untuk Mei Dev. */
@@ -62,6 +72,10 @@ export const DEFAULT_SETTINGS: Settings = {
   dismissedUpdate: null,
   batteryPromptShown: false,
   inlineImages: true,
+  searchProvider: "tavily",
+  autoSearch: true,
+  fetchPages: true,
+  maxToolSteps: 8,
 };
 
 export async function getSettings(): Promise<Settings> {

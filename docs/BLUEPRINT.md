@@ -137,8 +137,8 @@ v1 adalah aplikasi chat yang benar-benar bisa dipakai sehari-hari. Kolom kanan m
 | B. Response Renderer | Markdown, heading, divider, list, tabel, code block, math, link aman, gambar Markdown | Pratinjau HTML/CSS/JS dan kartu dokumen buatan Mei (v1.2) |
 | C. Gambar kontekstual | Render gambar dari Markdown dengan aman | Gambar di posisi relevan dalam jawaban (v1.1) |
 | D. Provider Manager | Preset Kenari + custom, uji koneksi, simpan API key | Kunci API pencarian (v1.2) |
-| E. Model Explorer | Sinkronisasi model, badge gratis, favorit, search, filter, peringatan sunset | Model untuk tugas berat (v1.2) |
-| F. Pengaturan chat | Persona on/off, instruksi khusus per chat, temperature, max tokens, reasoning effort | Sakelar alat per chat (v1.2) |
+| E. Model Explorer | Sinkronisasi model, badge gratis, favorit, search, filter, peringatan sunset | — |
+| F. Pengaturan chat | Persona on/off, instruksi khusus per chat, temperature, max tokens, reasoning effort | Ikon internet per pesan di composer (v1.2) |
 | G. Penyimpanan lokal | Riwayat, provider, model, pengaturan, export/import, hapus semua data | Lampiran dan cache gambar (v1.1) |
 | H. Aplikasi Android | Ikon, splash, status bar, tombol back, keyboard, share, cek update dari GitHub Releases | Foreground service (v1.1); akses file, galeri, kalender, kelola file (v1.3); Termux nanti |
 | I. Lampiran dan dokumen | — | Gambar (vision), PDF, DOCX, TXT, Markdown (v1.1); membuat dan mengedit dokumen (v1.2) |
@@ -1050,7 +1050,7 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ## 14. Kriteria keberhasilan v1
 
-- [ ] APK rilis dari GitHub Releases bisa diinstal di Android 8.0 ke atas, dan APK versi berikutnya terpasang sebagai update tanpa kehilangan data. (Terpasang di Android 11; update ke versi berikutnya baru bisa diuji di rilis berikutnya.)
+- [x] APK rilis dari GitHub Releases bisa diinstal di Android 8.0 ke atas, dan APK versi berikutnya terpasang sebagai update tanpa kehilangan data. (Teruji di Android 11: v1.0.0 → v1.1.0 tanpa kehilangan data.)
 - [x] Tombol back, status bar, dan keyboard berperilaku benar.
 - [x] API key tersimpan di secure storage dan tidak ada di IndexedDB.
 - [x] Bisa menambahkan Kenari dan minimal satu gateway lain, dan uji koneksi menunjukkan hasil per langkah.
@@ -1089,7 +1089,7 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 | Versi | Isi |
 |---|---|
 | v1.1 | Foreground service (15.A), lampiran gambar dan dokumen (15.B), gambar di dalam jawaban (15.C) |
-| v1.2 | Dasar tool calling (15.D), akses internet (15.E), pratinjau HTML/CSS/JS (15.F), membuat dan mengedit dokumen (15.J) |
+| v1.2 | Dasar tool calling (15.D), akses internet (15.E), pratinjau HTML/CSS/JS (15.F), membuat dan mengedit dokumen (15.J), layar penuh tabel tidak tertutup status bar |
 | v1.3 | Akses file, galeri, dan kalender (15.G), kelola file dengan persetujuan (15.H) |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
 
@@ -1097,7 +1097,7 @@ Sebelum setiap versi dikerjakan, rincian fitur dan tampilannya disepakati dulu d
 
 ### Prinsip untuk semua fitur baru
 
-- **Model.** Fitur yang memakai alat butuh model dengan `tool_call`, dan gambar butuh model vision. Data Kenari 16 Desember 2026: dari 10 model gratis, 10 mendukung tool calling dan 3 mendukung gambar. Dari 85 model berbayar, 61 mendukung tool calling, 66 gambar, dan 52 keduanya. Model gratis (5 request per menit) bukan pilihan utama untuk tugas berat. Mei memberi peringatan jika tugas beralat dijalankan di model gratis, dan menyediakan pengaturan "Model untuk tugas berat" yang dipakai otomatis saat butuh alat.
+- **Model.** Fitur yang memakai alat butuh model dengan `tool_call`, dan gambar butuh model vision. Data Kenari 16 Desember 2026: dari 10 model gratis, 10 mendukung tool calling dan 3 mendukung gambar. Dari 85 model berbayar, 61 mendukung tool calling, 66 gambar, dan 52 keduanya. Tidak ada model khusus untuk tugas berat (diputuskan 17 Desember 2026): alat selalu memakai model yang dipilih di chat, dan pengguna mengganti model sendiri sesuai kebutuhan. Jika model tidak mendukung alat, ikon internet tidak bisa dinyalakan; jika modelnya gratis (5 request per menit), Mei menampilkan peringatan kecil.
 - **Persetujuan.** Aksi yang hanya membaca boleh berjalan otomatis jika fiturnya diaktifkan. Aksi yang mengubah sesuatu (file, perintah) selalu menunggu tombol Setujui atau Tolak dari pengguna.
 - **Privasi.** Isi file, foto, kalender, atau halaman web yang dibaca Mei ikut terkirim ke provider AI. Ini dijelaskan saat izin diminta dan di catatan Privasi.
 - **Izin Android** diminta saat fitur pertama kali dipakai, bukan saat aplikasi dibuka. Setiap fitur akses bisa dimatikan di Pengaturan.
@@ -1153,6 +1153,8 @@ interface ImageResult {
 
 ### D. Dasar tool calling (v1.2)
 
+**Status v1.2: selesai di kode** (17 Desember 2026). Langkah alat disimpan di pesan (`toolSteps`). Teks pengantar sebelum memanggil alat tidak menjadi bagian jawaban. Kuota habis di tengah putaran alat ditunggu di tempat (maks. 2 kali) agar hasil alat tidak dibuang. Gateway yang menolak `tools` diingat per model. Tampilan: langkah per baris selama riset, terlipat menjadi satu baris "Mencari dan membaca N sumber" begitu jawaban muncul.
+
 - Request mengirim daftar `tools` jika model mendukung dan fiturnya aktif. Mesin chat menjalankan putaran: model meminta alat, Mei menjalankannya, hasilnya dikirim balik, sampai model menjawab. Maksimal 8 langkah per jawaban.
 - Pesan menyimpan langkah alat (nama, argumen, hasil ringkas, status) agar riwayat dan konteks berikutnya lengkap.
 - Di UI, setiap langkah tampil sebagai satu baris yang bisa dibuka, misalnya "Mencari: harga emas hari ini · 5 hasil".
@@ -1161,12 +1163,16 @@ interface ImageResult {
 
 ### E. Akses internet (v1.2)
 
+**Status v1.2: selesai di kode.** Ikon **Internet** di composer (tata letak B: kotak teks selebar penuh, baris + · Internet · kirim di bawahnya) meminta Mei mencari untuk pesan itu. Pengaturan "Pencarian otomatis" (default nyala) membolehkan model mencari sendiri. Pengaturan → Alat dan internet: penyedia Tavily/Exa, kunci API (diuji dengan satu pencarian), sisa kredit Tavily (`GET /usage`), sakelar Buka halaman, batas langkah 4/8/12. Sitasi [n] menjadi chip yang membuka sumber; sumber tampil satu baris (2 chip + "+N") yang bisa dibuka dan ditutup. HTTP lewat `CapacitorHttp` di HP. Alamat lokal/jaringan rumah ditolak oleh `fetch_page`.
+
 - **Alat `web_search`:** penyedia utama Tavily (1.000 kredit per bulan gratis, tanpa kartu). Alternatif Exa (kredit US$10 per bulan gratis, tanpa kartu). Kunci API dimasukkan pengguna dan disimpan di secure storage seperti API key provider.
 - **Alat `fetch_page`:** membuka halaman lewat HTTP native (tidak terhalang CORS), mengambil teks utamanya, dan memotongnya sesuai batas.
 - Jawaban yang memakai internet menyertakan sumber sebagai link bernomor.
 - Isi halaman web diperlakukan sebagai data, bukan perintah. Instruksi yang tertanam di halaman tidak boleh memicu aksi yang mengubah sesuatu tanpa persetujuan (15.H).
 
 ### F. Pratinjau HTML/CSS/JS (v1.2)
+
+**Status v1.2: selesai di kode.** Karena iframe `srcdoc` mewarisi CSP aplikasi (script inline diblokir), kode dijalankan di `public/preview.html` (CSP sendiri, iframe sandbox tanpa `allow-same-origin`) dan dikirim lewat postMessage. Tab Hasil, Kode, Konsol (console dan error ditangkap). Library CDN boleh dimuat.
 
 - Code block HTML (atau HTML+CSS+JS) mendapat tombol "Pratinjau" yang menjalankan kodenya di panel terisolasi: iframe `srcdoc` dengan `sandbox="allow-scripts"`, tanpa akses ke data Mei.
 - Panel bisa layar penuh, dimuat ulang, dan dibagikan sebagai file `.html`.
@@ -1193,6 +1199,8 @@ interface ImageResult {
 - **Virtualisasi penuh** daftar pesan (`@tanstack/react-virtual`), hanya jika chat panjang terasa berat. Saat ini `content-visibility` sudah cukup (uji 300 pesan lancar).
 
 ### J. Membuat dan mengedit dokumen (v1.2)
+
+**Status v1.2: selesai di kode.** Blok ` ```dokumen nama="…" dasar="…" perubahan="…; …" ` dirender sebagai kartu (custom renderer Streamdown). DOCX ditulis langsung sebagai WordprocessingML: dokumen baru memakai template bawaan Mei; edit memakai DOCX asli sebagai template, sehingga styles, tema, header/footer, dan pengaturan halaman tetap sama, dan tabel baru meniru tabel pertama dokumen asli. Lampiran DOCX dibaca sebagai Markdown (heading, list, tabel) ditambah ringkasan format (font, ukuran, warna judul) agar model mengikuti polanya. PDF lewat `jspdf` + `jspdf-autotable` (teks bisa dipilih, font standar Latin). Simpan ke HP tidak menimpa file yang sudah ada. Penampil dokumen dan semua layar penuh memakai jarak aman status bar.
 
 Ditempatkan di v1.2 karena mengedit butuh lampiran dokumen (v1.1) sudah ada.
 

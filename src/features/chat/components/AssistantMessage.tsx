@@ -1,5 +1,5 @@
 import { ChevronDown, Clock, Copy, Info, ListEnd, RefreshCw, Share2, TriangleAlert } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, IconButton } from "../../../components/ui/controls";
 import { MeiMark } from "../../../components/ui/MeiMark";
@@ -16,6 +16,9 @@ import { markStateFor } from "../mark-state";
 import { BusyError, continueMessage, NoModelError, regenerateMessage, retryMessage, stopConversation } from "../chat.service";
 import { useLongPress } from "../../../components/ui/useLongPress";
 import { BranchNav, type Branch } from "./BranchNav";
+import { Sources } from "./Sources";
+import { DocContext } from "../../documents/DocContext";
+import { ToolSteps } from "./ToolSteps";
 import { ACTION_LABEL, errorCopy, type ErrorAction } from "../error-copy";
 
 // Pesan Mei (docs/DESIGN.md 5): blok "Berpikir", jawaban Markdown, aksi, dan pemberitahuan.
@@ -56,6 +59,7 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
   const thinking = streaming && !text && (!!reasoning || !live);
   const now = useNow(thinking || queued);
   const [open, setOpen] = useState(false);
+  const docCtx = useMemo(() => ({ conversationId: conversation.id }), [conversation.id]);
 
   const model = models.find((x) => x.providerId === m.providerId && x.modelId === m.modelId);
   const provider = providers.find((p) => p.id === m.providerId);
@@ -94,7 +98,14 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
         </div>
       )}
 
-      {text && <MarkdownRenderer text={text} streaming={streaming} />}
+      {m.toolSteps && m.toolSteps.length > 0 && <ToolSteps steps={m.toolSteps} answering={!!text} />}
+
+      {text && (
+        <DocContext.Provider value={docCtx}>
+          <MarkdownRenderer text={text} streaming={streaming} sources={m.sources} />
+        </DocContext.Provider>
+      )}
+      {!streaming && !queued && text && m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
       {streaming && !text && !reasoning && <span className="inline-block h-4 w-2 animate-pulse rounded-[2px] bg-fg" aria-hidden="true" />}
 
       {m.status === "stopped" && <p className="mt-1 text-[12.5px] text-muted">{COPY.stopped}</p>}

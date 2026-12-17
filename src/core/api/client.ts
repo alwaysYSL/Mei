@@ -22,8 +22,16 @@ export interface RateInfo {
   resetAt: number | null;
 }
 
+export interface ToolCall {
+  id: string;
+  name: string;
+  /** JSON mentah dari model; bisa tidak valid. */
+  arguments: string;
+}
+
 export type StreamEvent =
   | { type: "text"; text: string }
+  | { type: "tool_calls"; calls: ToolCall[] }
   | { type: "reasoning"; text: string }
   | { type: "usage"; usage: TokenUsage }
   | { type: "finish"; reason: string | null };
@@ -188,6 +196,8 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
       const r = reasoningOf(msg);
       if (r) yield { type: "reasoning", text: r };
       if (typeof msg.content === "string" && msg.content) yield { type: "text", text: msg.content };
+      const calls = toolCallsOf(msg.tool_calls);
+      if (calls.length) yield { type: "tool_calls", calls };
       const u = usageOf(json.usage);
       if (u) yield { type: "usage", usage: u };
       yield { type: "finish", reason: choice?.finish_reason ?? null };
@@ -214,6 +224,14 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
 
     let finished = false;
     let sawDone = false;
+    // Potongan tool call dari delta, dikumpulkan per index (docs/BLUEPRINT.md 15.D).
+    const calls = new Map<number, ToolCall>();
+    let callsSent = false;
+    const flushCalls = (): StreamEvent | null => {
+      if (callsSent || !calls.size) return null;
+      callsSent = true;
+      return { type: "tool_calls", calls: [...calls.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c).filter((c) => c.name) };
+    };
     try {
       for await (const data of readSse(sseBody)) {
         if (data === "[DONE]") {
@@ -235,16 +253,31 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
         const r = reasoningOf(delta);
         if (r) yield { type: "reasoning", text: r };
         if (typeof delta.content === "string" && delta.content) yield { type: "text", text: delta.content };
+        if (Array.isArray(delta.tool_calls)) {
+          for (const raw of delta.tool_calls as Record<string, unknown>[]) {
+            const idx = typeof raw.index === "number" ? raw.index : calls.size;
+            const fn = (raw.function ?? {}) as { name?: string; arguments?: string };
+            const cur = calls.get(idx) ?? { id: "", name: "", arguments: "" };
+            if (typeof raw.id === "string" && raw.id) cur.id = raw.id;
+            if (fn.name) cur.name += fn.name;
+            if (typeof fn.arguments === "string") cur.arguments += fn.arguments;
+            calls.set(idx, cur);
+          }
+        }
         const u = usageOf(json.usage);
         if (u) yield { type: "usage", usage: u };
         if (choice?.finish_reason) {
           finished = true;
+          const tc = flushCalls();
+          if (tc) yield tc;
           yield { type: "finish", reason: String(choice.finish_reason) };
         }
       }
     } catch (e) {
       await fail(e);
     }
+    const tc = flushCalls();
+    if (tc) yield tc;
     if (!finished) {
       // Ditutup tanpa finish_reason: selesai normal jika ada [DONE], terputus jika tidak.
       if (!sawDone) throw new ApiError({ code: "interrupted", message: "Koneksi ditutup sebelum jawaban selesai." });
@@ -265,4 +298,18 @@ function concat(parts: Uint8Array[]): Uint8Array {
     o += p.length;
   }
   return out;
+}
+
+function toolCallsOf(v: unknown): ToolCall[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((raw: Record<string, unknown>, i) => {
+      const fn = (raw?.function ?? {}) as { name?: string; arguments?: unknown };
+      return {
+        id: typeof raw?.id === "string" ? raw.id : `call_${i}`,
+        name: fn.name ?? "",
+        arguments: typeof fn.arguments === "string" ? fn.arguments : JSON.stringify(fn.arguments ?? {}),
+      };
+    })
+    .filter((c) => c.name);
 }

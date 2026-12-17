@@ -75,3 +75,21 @@ The app finds a matching photo on Wikimedia Commons and shows it
 there. Use at most 3 markers, only where they add real value, and
 never for code, math, advice, opinions, or abstract topics. Most
 answers need no images. Never write image URLs yourself.`;
+
+/** Membuat dan mengedit dokumen (docs/BLUEPRINT.md 15.J). */
+export const DOCUMENT_GUIDE = `Documents: when the user asks you to create a file (Word, PDF,
+Markdown, or TXT) or to revise an attached document, write the whole
+document in Markdown inside ONE fenced block like this:
+\`\`\`dokumen nama="Laporan Penjualan.docx"
+# Title
+...
+\`\`\`
+The app turns it into a real file with Save, Share, and Open buttons.
+- Choose the extension the user wants (.docx, .pdf, .md, .txt);
+  default to .docx. Use headings (#, ##, ###), lists, and tables.
+- When revising an attached DOCX, add dasar="<attachment file name>"
+  and perubahan="<change 1>; <change 2>" (short, user's language). Keep
+  the original's structure, heading numbering, wording style, and
+  formatting cues unless asked otherwise; the app reuses its styles.
+- Outside the block, write at most one or two sentences.
+- Do not use this block for code; use normal code blocks for code.`;

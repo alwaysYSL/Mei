@@ -1,6 +1,6 @@
 import type { WireMessage, WirePart } from "../api/request-builder";
 import type { Message, Persona } from "../db/types";
-import { CONTINUE_PROMPT, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
+import { CONTINUE_PROMPT, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
 
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
 
@@ -37,6 +37,8 @@ export interface ContextInput {
    * diikuti instruksi untuk melanjutkan.
    */
   continuation?: string;
+  /** Panduan alat (docs/BLUEPRINT.md 15.D), jika alat dikirim. */
+  toolGuide?: string;
   /** Izinkan model menyisipkan penanda gambar (docs/BLUEPRINT.md 15.C). */
   inlineImages?: boolean;
   /** messageId → lampiran pesan itu. */
@@ -63,8 +65,9 @@ export function buildSystemPrompt(input: ContextInput): string {
       }),
     );
   }
-  parts.push(FORMAT_GUIDE);
+  parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE);
   if (input.inlineImages) parts.push(IMAGE_GUIDE);
+  if (input.toolGuide) parts.push(input.toolGuide);
   if (input.globalInstructions.trim()) parts.push(`User instructions:\n${input.globalInstructions.trim()}`);
   if (input.customInstructions.trim()) parts.push(`Instructions for this conversation:\n${input.customInstructions.trim()}`);
   return parts.join("\n\n");
@@ -123,7 +126,8 @@ function docChars(atts: ContextAttachment[]): number {
   return atts.reduce((n, a) => n + (a.kind === "document" ? a.text.length : 0), 0);
 }
 
-function costOf(w: WireMessage): number {
+export function costOf(w: WireMessage): number {
+  if (w.content === null) return estimateTokens(JSON.stringify(w.tool_calls ?? [])) + 4;
   if (typeof w.content === "string") return estimateTokens(w.content) + 4;
   return w.content.reduce((n, p) => n + (p.type === "text" ? estimateTokens(p.text) : IMAGE_TOKENS), 4);
 }

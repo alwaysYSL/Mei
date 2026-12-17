@@ -52,7 +52,23 @@ function splitFences(markdown: string): { code: boolean; text: string }[] {
   return out;
 }
 
-export function preprocessMarkdown(markdown: string): string {
+export interface PreprocessOptions {
+  /** Nomor sumber → URL, untuk mengubah sitasi [n] menjadi link (docs/BLUEPRINT.md 15.E). */
+  cites?: Map<number, string>;
+  citeTitle?: string;
+}
+
+function linkCites(text: string, o: PreprocessOptions): string {
+  const cites = o.cites;
+  if (!cites) return text;
+  // [3] atau [1][2], tetapi bukan [3](…) yang sudah link atau [^3] catatan kaki.
+  return text.replace(/\[(\d{1,2})\](?!\()/g, (m, n: string) => {
+    const url = cites.get(Number(n));
+    return url ? `[${n}](<${url.replace(/>/g, "%3E")}> "${o.citeTitle ?? ""}")` : m;
+  });
+}
+
+export function preprocessMarkdown(markdown: string, opts: PreprocessOptions = {}): string {
   return splitFences(markdown)
     .map((seg) => {
       if (seg.code) return seg.text;
@@ -60,10 +76,10 @@ export function preprocessMarkdown(markdown: string): string {
       let result = "";
       let last = 0;
       for (const m of seg.text.matchAll(INLINE_CODE)) {
-        result += transformText(seg.text.slice(last, m.index)) + m[0];
+        result += linkCites(transformText(seg.text.slice(last, m.index)), opts) + m[0];
         last = m.index + m[0].length;
       }
-      return result + transformText(seg.text.slice(last));
+      return result + linkCites(transformText(seg.text.slice(last)), opts);
     })
     .join("\n");
 }
