@@ -7,6 +7,7 @@ interface MeiSystemPlugin {
   isIgnoringBatteryOptimizations(): Promise<{ ignoring: boolean }>;
   requestIgnoreBatteryOptimizations(): Promise<void>;
   openAppSettings(): Promise<void>;
+  openFile(o: { path: string; mimeType: string }): Promise<void>;
 }
 
 const MeiSystem = registerPlugin<MeiSystemPlugin>("MeiSystem");
@@ -27,4 +28,9 @@ export async function requestIgnoreBatteryOptimizations(): Promise<void> {
 
 export async function openAppSettings(): Promise<void> {
   if (isNative) await MeiSystem.openAppSettings();
+}
+
+/** Membuka file di aplikasi bawaan HP (native) atau tab baru (browser). */
+export async function openFile(path: string, mimeType: string): Promise<void> {
+  await MeiSystem.openFile({ path, mimeType });
 }

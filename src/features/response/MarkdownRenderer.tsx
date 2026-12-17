@@ -4,6 +4,8 @@ import { defaultRemarkPlugins, Streamdown, type Components } from "streamdown/co
 import "streamdown/styles.css";
 import { openExternal } from "../../core/platform/native";
 import { ImageCard } from "./ImageCard";
+import { InlineImage } from "../images/InlineImage";
+import { parseImageSrc } from "../images/markers";
 import { mayHaveMath, useMathPlugin } from "./math-loader";
 import { preprocessMarkdown } from "./math-preprocess";
 import { codePlugin, THEMES } from "./shiki";
@@ -82,7 +84,13 @@ const components: Components = {
   h5: ({ children }) => <h5 className="mei-h mei-h3">{children}</h5>,
   h6: ({ children }) => <h6 className="mei-h mei-h3">{children}</h6>,
   a: Link as Components["a"],
-  img: ({ src, alt }) => (typeof src === "string" ? <ImageCard src={src} alt={alt ?? ""} /> : null),
+  img: ({ src, alt }) => {
+    if (typeof src !== "string") return null;
+    // Penanda gambar dari Mei (docs/BLUEPRINT.md 15.C): dicari, bukan dimuat dari URL.
+    const marker = parseImageSrc(src);
+    if (marker) return <InlineImage query={marker.query} caption={marker.caption || (alt ?? "")} />;
+    return <ImageCard src={src} alt={alt ?? ""} />;
+  },
 };
 
 const translations = {

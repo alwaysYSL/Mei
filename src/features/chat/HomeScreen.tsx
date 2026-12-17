@@ -13,7 +13,7 @@ export function HomeScreen() {
   const settings = useSettings();
   const setDraft = useUi((s) => s.setDraft);
   // Saran disembunyikan begitu pengguna mulai mengetik, agar composer yang memanjang tidak menimpanya.
-  const typing = useUi((s) => !!s.drafts.home);
+  const typing = useUi((s) => !!s.drafts.home || !!s.pending.home?.length);
   const intro = useUi((s) => s.intro);
   // Contoh di kartu saran diganti setiap layar dibuka (docs/DESIGN.md 6).
   const [seed] = useState(() => Math.floor(Math.random() * 1000));

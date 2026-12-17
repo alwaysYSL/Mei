@@ -104,6 +104,9 @@ export function SettingsScreen() {
           <Row label="Layar tetap menyala" sub="Selama Mei menjawab">
             <Toggle label="Layar tetap menyala" checked={settings.keepAwake} onChange={set("keepAwake")} />
           </Row>
+          <Row label="Gambar di jawaban" sub="Foto dari Wikimedia Commons, hanya jika membantu">
+            <Toggle label="Gambar di jawaban" checked={settings.inlineImages} onChange={set("inlineImages")} />
+          </Row>
           {isNative && <BackgroundRow />}
           <Row label="Judul otomatis" sub="Dibuat model setelah jawaban pertama, memakai 1 request kuota">
             <Toggle label="Judul otomatis" checked={settings.autoTitle} onChange={set("autoTitle")} />

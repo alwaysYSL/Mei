@@ -1,7 +1,7 @@
 import { db, SCHEMA_VERSION } from "./db";
 import { markStaleStreamsInterrupted } from "./repositories/conversations";
 import { DEVICE_SETTING_KEYS } from "./repositories/settings";
-import type { AppSetting, Conversation, Message, Model, Provider } from "./types";
+import type { AppSetting, Attachment, Conversation, Message, Model, Provider } from "./types";
 
 // Export, import, dan hapus semua data (docs/BLUEPRINT.md 7.G).
 // - File JSON berversi. API key TIDAK ikut: key ada di secure storage dan tidak dibaca di sini.
@@ -16,6 +16,26 @@ export interface BackupData {
   conversations: Conversation[];
   messages: Message[];
   settings: AppSetting[];
+  /** Hanya jika "Sertakan lampiran" dipilih saat export. Isi file dalam base64. */
+  attachments?: BackupAttachment[];
+}
+
+export type BackupAttachment = Omit<Attachment, "blob"> & { data: string };
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+function base64ToBlob(data: string, type: string): Blob {
+  const bin = atob(data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
 }
 
 export interface Backup {
@@ -27,7 +47,7 @@ export interface Backup {
   data: BackupData;
 }
 
-export async function buildBackup(appVersion: string, now = Date.now()): Promise<Backup> {
+export async function buildBackup(appVersion: string, now = Date.now(), opts: { attachments?: boolean } = {}): Promise<Backup> {
   const [providers, models, conversations, messages, settings] = await Promise.all([
     db.providers.toArray(),
     db.models.toArray(),
@@ -35,6 +55,14 @@ export async function buildBackup(appVersion: string, now = Date.now()): Promise
     db.messages.toArray(),
     db.settings.toArray(),
   ]);
+  let attachments: BackupAttachment[] | undefined;
+  if (opts.attachments) {
+    attachments = [];
+    for (const a of await db.attachments.toArray()) {
+      const { blob, ...rest } = a;
+      attachments.push({ ...rest, data: await blobToBase64(blob) });
+    }
+  }
   return {
     app: BACKUP_APP,
     format: BACKUP_FORMAT,
@@ -42,7 +70,7 @@ export async function buildBackup(appVersion: string, now = Date.now()): Promise
     exportedAt: now,
     appVersion,
     // Waktu export terakhir dan status update milik perangkat ini, bukan bagian dari cadangan.
-    data: { providers, models, conversations, messages, settings: settings.filter((s) => !DEVICE_SETTING_KEYS.includes(s.key)) },
+    data: { providers, models, conversations, messages, settings: settings.filter((s) => !DEVICE_SETTING_KEYS.includes(s.key)), ...(attachments ? { attachments } : {}) },
   };
 }
 
@@ -95,6 +123,12 @@ export function parseBackup(text: string): Backup {
   const providerIds = new Set(providers.map((p) => p.id));
   const models = rows<Model>(d.models, "model", (r) => str(r.id) && str(r.providerId) && str(r.modelId)).filter((m) => providerIds.has(m.providerId));
   const settings = rows<AppSetting>(d.settings, "pengaturan", (r) => str(r.key)).filter((s) => !DEVICE_SETTING_KEYS.includes(s.key));
+  const messageIds = new Set(messages.map((m) => m.id));
+  const attachments = rows<BackupAttachment>(
+    d.attachments,
+    "lampiran",
+    (r) => str(r.id) && str(r.messageId) && str(r.conversationId) && (r.kind === "image" || r.kind === "document") && typeof r.data === "string",
+  ).filter((a) => messageIds.has(a.messageId));
 
   return {
     app: BACKUP_APP,
@@ -102,7 +136,7 @@ export function parseBackup(text: string): Backup {
     schemaVersion: raw.schemaVersion,
     exportedAt: typeof raw.exportedAt === "number" ? raw.exportedAt : 0,
     appVersion: typeof raw.appVersion === "string" ? raw.appVersion : "",
-    data: { providers, models, conversations, messages, settings },
+    data: { providers, models, conversations, messages, settings, attachments },
   };
 }
 
@@ -127,10 +161,11 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
   const before = await db.providers.toCollection().primaryKeys();
   let added: Provider[] = [];
 
-  await db.transaction("rw", [db.providers, db.models, db.conversations, db.messages, db.settings], async () => {
+  const attachments: Attachment[] = (data.attachments ?? []).map(({ data: b64, ...a }) => ({ ...a, blob: base64ToBlob(b64, a.mimeType) }));
+  await db.transaction("rw", [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments], async () => {
     if (mode === "replace") {
       const device = (await db.settings.bulkGet(DEVICE_SETTING_KEYS)).filter((x) => x !== undefined);
-      await Promise.all([db.providers.clear(), db.models.clear(), db.conversations.clear(), db.messages.clear(), db.settings.clear()]);
+      await Promise.all([db.providers.clear(), db.models.clear(), db.conversations.clear(), db.messages.clear(), db.settings.clear(), db.attachments.clear()]);
       await db.providers.bulkAdd(data.providers);
       await db.models.bulkAdd(data.models);
       await db.settings.bulkAdd(data.settings);
@@ -145,6 +180,7 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
     }
     await db.conversations.bulkPut(data.conversations);
     await db.messages.bulkPut(data.messages);
+    if (attachments.length) await db.attachments.bulkPut(attachments);
   });
   await markStaleStreamsInterrupted();
 
@@ -160,8 +196,9 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
 
 /** Menghapus semua tabel. API key dihapus terpisah lewat clearAllSecrets(). */
 export async function wipeDatabase() {
-  await db.transaction("rw", [db.providers, db.models, db.conversations, db.messages, db.settings], async () => {
-    await Promise.all([db.providers.clear(), db.models.clear(), db.conversations.clear(), db.messages.clear(), db.settings.clear()]);
+  const tables = [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.imageCache];
+  await db.transaction("rw", tables, async () => {
+    await Promise.all(tables.map((t) => t.clear()));
   });
 }
 

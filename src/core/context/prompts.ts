@@ -64,3 +64,14 @@ If you stopped inside a code block, table, or list, continue inside it.`;
 export const TITLE_PROMPT = `Write a short title for this conversation: at most 6 words, in the
 same language as the user's message. Reply with the title only: no
 quotes, no trailing punctuation, no Markdown, no emoji.`;
+
+/** Gambar di dalam jawaban (docs/BLUEPRINT.md 15.C). Hanya dikirim jika pengaturannya aktif. */
+export const IMAGE_GUIDE = `Images: when a picture would genuinely help the user understand
+(a place, landmark, building, animal, plant, object, artwork,
+historical figure, or a well-known diagram), you may insert an image
+marker on its own line exactly where the image belongs:
+[[image: <specific English search query> | <short caption in the user's language>]]
+The app finds a matching photo on Wikimedia Commons and shows it
+there. Use at most 3 markers, only where they add real value, and
+never for code, math, advice, opinions, or abstract topics. Most
+answers need no images. Never write image URLs yourself.`;

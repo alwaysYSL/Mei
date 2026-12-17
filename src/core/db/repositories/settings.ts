@@ -25,6 +25,8 @@ export interface Settings {
   availableUpdate: UpdateInfo | null;
   /** Versi yang banner-nya ditutup dengan "Nanti". */
   dismissedUpdate: string | null;
+  /** Gambar dari Wikimedia di posisi relevan dalam jawaban (docs/BLUEPRINT.md 15.C). */
+  inlineImages: boolean;
   /** Tawaran pengecualian optimasi baterai sudah pernah ditampilkan. */
   batteryPromptShown: boolean;
 }
@@ -59,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   availableUpdate: null,
   dismissedUpdate: null,
   batteryPromptShown: false,
+  inlineImages: true,
 };
 
 export async function getSettings(): Promise<Settings> {

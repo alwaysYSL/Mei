@@ -5,7 +5,9 @@ import { Header } from "../../components/layout/Header";
 import { Sheet } from "../../components/ui/overlay";
 import { useLongPress } from "../../components/ui/useLongPress";
 import { activePath, childrenMap, siblingsOf, useConversation, useMessages } from "../../core/db/repositories/conversations";
-import type { Message, Model, Provider } from "../../core/db/types";
+import type { Attachment, Message, Model, Provider } from "../../core/db/types";
+import { useConversationAttachments } from "../../core/db/repositories/attachments";
+import { MessageAttachments } from "../attachments/MessageAttachments";
 import { useModels, useProviders } from "../../core/db/repositories/providers";
 import { useSettings } from "../../core/db/repositories/settings";
 import { copyText, haptic } from "../../core/platform/native";
@@ -34,6 +36,7 @@ export function ChatRoute() {
 function ChatScreen({ id }: { id: string | undefined }) {
   const conversation = useConversation(id);
   const messages = useMessages(id);
+  const attachments = useConversationAttachments(id);
   const models = useModels() ?? NO_MODELS;
   const providers = useProviders() ?? NO_PROVIDERS;
   const settings = useSettings();
@@ -158,6 +161,7 @@ function ChatScreen({ id }: { id: string | undefined }) {
                   branch={branchOf(m)}
                   busy={busy}
                   editing={m.id === editingId}
+                  attachments={attachments.get(m.id)}
                   onMenu={openMenu}
                 />
               ) : (
@@ -233,6 +237,7 @@ const UserBubble = memo(function UserBubble({
   branch,
   busy,
   editing,
+  attachments,
   onMenu,
 }: {
   message: Message;
@@ -241,24 +246,27 @@ const UserBubble = memo(function UserBubble({
   branch: Branch;
   busy: boolean;
   editing: boolean;
+  attachments?: Attachment[];
   onMenu: (m: Message) => void;
 }) {
   const press = useLongPress(() => onMenu(m));
 
   return (
     <div className={`msg-cv flex flex-col items-end ${fresh ? "anim-msg" : ""}`}>
-      <div
-        {...press.handlers}
-        className={`max-w-[82%] rounded-[24px_24px_6px_24px] bg-user px-[15px] py-[11px] text-[15px] leading-[1.45] whitespace-pre-wrap transition-[transform,box-shadow] duration-150 select-none active:scale-[0.98] ${editing ? "ring-2 ring-fg/60" : ""}`}
-      >
-        {m.content}
-      </div>
+      {attachments && attachments.length > 0 && <MessageAttachments items={attachments} />}
+      {(m.content.trim() || !attachments?.length) && (
+        <div
+          {...press.handlers}
+          className={`max-w-[82%] rounded-[24px_24px_6px_24px] bg-user px-[15px] py-[11px] text-[15px] leading-[1.45] whitespace-pre-wrap transition-[transform,box-shadow] duration-150 select-none active:scale-[0.98] ${editing ? "ring-2 ring-fg/60" : ""}`}
+        >
+          {m.content}
+        </div>
+      )}
       {branch.siblings.length > 1 && (
         <div className="-mr-2 mt-0.5">
           <BranchNav conversationId={conversationId} branch={branch} disabled={busy} />
         </div>
       )}
-
     </div>
   );
 });

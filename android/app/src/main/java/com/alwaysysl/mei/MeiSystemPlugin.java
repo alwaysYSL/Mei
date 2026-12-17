@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.PowerManager;
 import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import java.io.File;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -14,7 +16,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
  * Plugin kecil milik Mei untuk hal sistem yang tidak ada di plugin resmi.
- * Saat ini: status dan permintaan pengecualian optimasi baterai (docs/BLUEPRINT.md 15.A).
+ * - Status dan permintaan pengecualian optimasi baterai (docs/BLUEPRINT.md 15.A).
+ * - Membuka file (lampiran) di aplikasi bawaan HP lewat FileProvider (15.B).
  */
 @CapacitorPlugin(name = "MeiSystem")
 public class MeiSystemPlugin extends Plugin {
@@ -61,6 +64,31 @@ public class MeiSystemPlugin extends Plugin {
             call.resolve();
         } catch (Exception e) {
             call.reject("Pengaturan aplikasi tidak bisa dibuka.");
+        }
+    }
+
+    /** Membuka file milik Mei (path absolut atau file://) dengan aplikasi yang cocok. */
+    @PluginMethod
+    public void openFile(PluginCall call) {
+        String path = call.getString("path");
+        String mime = call.getString("mimeType", "*/*");
+        if (path == null) {
+            call.reject("Path kosong.");
+            return;
+        }
+        try {
+            Uri parsed = Uri.parse(path);
+            File file = new File("file".equals(parsed.getScheme()) ? parsed.getPath() : path);
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, mime);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent chooser = Intent.createChooser(intent, "Buka dengan");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Tidak ada aplikasi untuk membuka file ini.");
         }
     }
 }

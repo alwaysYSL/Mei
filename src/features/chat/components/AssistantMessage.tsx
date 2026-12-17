@@ -11,6 +11,7 @@ import { useUi } from "../../../stores/ui";
 import { alternativeFree } from "../../models/model-utils";
 import { COPY } from "../../persona/microcopy";
 import { MarkdownRenderer } from "../../response/MarkdownRenderer";
+import { stripImageMarkers } from "../../images/markers";
 import { markStateFor } from "../mark-state";
 import { BusyError, continueMessage, NoModelError, regenerateMessage, retryMessage, stopConversation } from "../chat.service";
 import { useLongPress } from "../../../components/ui/useLongPress";
@@ -246,7 +247,7 @@ function Actions({ message: m, conversation, branch, isLast, busy }: { message: 
         className="size-9 text-muted"
         onClick={() => {
           haptic.tap();
-          void copyText(m.content).then((ok) => showToast(ok ? "Tersalin" : "Gagal menyalin"));
+          void copyText(stripImageMarkers(m.content)).then((ok) => showToast(ok ? "Tersalin" : "Gagal menyalin"));
         }}
       >
         <Copy size={17} />
@@ -265,7 +266,7 @@ function Actions({ message: m, conversation, branch, isLast, busy }: { message: 
       <IconButton
         label="Bagikan"
         className="size-9 text-muted"
-        onClick={() => void shareText(m.content).then((r) => r === "copied" && showToast("Tersalin untuk dibagikan"))}
+        onClick={() => void shareText(stripImageMarkers(m.content)).then((r) => r === "copied" && showToast("Tersalin untuk dibagikan"))}
       >
         <Share2 size={17} />
       </IconButton>

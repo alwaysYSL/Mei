@@ -51,7 +51,7 @@ describe("buildContext", () => {
     const { messages, trimmed } = buildContext({ ...base, contextLength: 8000, path });
     expect(trimmed).toBe(true);
     expect(messages[messages.length - 1].content).toBe("terakhir");
-    const total = messages.reduce((s, m) => s + estimateTokens(m.content), 0);
+    const total = messages.reduce((s, m) => s + estimateTokens(String(m.content)), 0);
     expect(total).toBeLessThan(8000);
   });
 

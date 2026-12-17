@@ -1,18 +1,11 @@
 import { Button } from "../components/ui/controls";
 import { Dialog } from "../components/ui/overlay";
-import { getSettings, setSetting } from "../core/db/repositories/settings";
-import { isIgnoringBatteryOptimizations, requestIgnoreBatteryOptimizations } from "../core/platform/mei-system";
+import { requestIgnoreBatteryOptimizations } from "../core/platform/mei-system";
 import { useUi } from "../stores/ui";
 
 // Tawaran sekali untuk mengecualikan Mei dari optimasi baterai, setelah jawaban terputus saat
 // Mei di latar belakang (docs/BLUEPRINT.md 15.A). Bisa diatur lagi di Pengaturan → Chat.
 
-export async function offerBatteryException() {
-  const s = await getSettings();
-  if (s.batteryPromptShown || (await isIgnoringBatteryOptimizations())) return;
-  await setSetting("batteryPromptShown", true);
-  useUi.getState().setBatteryPrompt(true);
-}
 
 export function BatteryPrompt() {
   const open = useUi((s) => s.batteryPromptOpen);

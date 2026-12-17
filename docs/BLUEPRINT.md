@@ -1105,12 +1105,16 @@ Sebelum setiap versi dikerjakan, rincian fitur dan tampilannya disepakati dulu d
 
 ### A. Foreground service (v1.1)
 
+**Status v1.1: selesai di kode** (17 Desember 2026). Plugin `@capawesome-team/capacitor-android-foreground-service` (tipe `dataSync`, wake lock parsial). Uji di Realme RMX2193: jawaban tetap utuh saat aplikasi di latar belakang dan layar terkunci, jadi streaming tidak perlu dipindah ke native. Notifikasi selesai lewat `@capacitor/local-notifications`; tawaran optimasi baterai lewat plugin lokal `MeiSystem`.
+
 - Selama Mei menjawab, berjalan foreground service dengan notifikasi "Mei sedang menjawab…" dan tombol Hentikan. Notifikasi hilang saat jawaban selesai.
 - Tujuannya agar Android tidak menghentikan proses Mei saat pengguna pindah aplikasi.
 - **Risiko yang diuji lebih dulu:** streaming berjalan di WebView, dan WebView bisa diperlambat di latar belakang walaupun prosesnya hidup. Jika uji di HP menunjukkan stream tetap tersendat, request streaming dipindah ke kode native dan teksnya dikirim ke WebView.
 - Plugin native buatan sendiri (Kotlin). Izin: `FOREGROUND_SERVICE`, dan `POST_NOTIFICATIONS` untuk Android 13+.
 
 ### B. Lampiran gambar dan dokumen (v1.1)
+
+**Status v1.1: selesai di kode.** Gambar dari pesan user terakhir yang membawa gambar (maks. 2 pesan) dikirim sebagai data URL; gambar yang lebih lama diganti teks penanda agar biaya token tidak menumpuk. Dokumen dikirim sebagai teks berlabel sebelum isi pesan, dan dipotong otomatis jika melebihi sisa context. Uji input `file` langsung ke Kenari belum dilakukan.
 
 - Tombol lampiran di composer membuka pilihan Foto, Kamera, dan File (file picker Android). Beberapa lampiran sekaligus, tampil sebagai kartu kecil di atas composer dan di gelembung pesan.
 - **Gambar:** dikompres di HP (sisi terpanjang sekitar 1.600 px, JPEG/WebP), lalu dikirim sebagai `image_url` berisi data URL. Hanya untuk model vision; jika model tidak mendukung, Mei memberi tahu sebelum mengirim. Saat chat lama dikirim ke model tanpa vision, gambar diganti teks "[gambar tidak dikirim]".
@@ -1121,6 +1125,8 @@ Sebelum setiap versi dikerjakan, rincian fitur dan tampilannya disepakati dulu d
 Tabel `attachments`: `id`, `messageId`, `conversationId`, `kind` (`image` | `document`), `name`, `mimeType`, `size`, `extractedText`, `blob`, `createdAt`.
 
 ### C. Gambar di dalam jawaban (v1.1)
+
+**Status v1.1: selesai di kode.** Penanda: `[[image: <kueri bahasa Inggris> | <keterangan>]]` (juga menerima `gambar:`). Jika kueri tidak menemukan hasil, dicoba sekali dengan tiga kata pertamanya. Cache 30 hari (hasil kosong 1 hari).
 
 - Model menyisipkan penanda di tempat yang relevan di dalam jawaban, misalnya `[[gambar: Candi Borobudur dari udara]]`. Mei mencari gambar untuk penanda itu dan menampilkannya **di posisi penanda**, bukan di bawah jawaban.
 - Tidak setiap jawaban berisi gambar. Prompt meminta gambar hanya jika benar-benar membantu (tempat, benda, hewan, karya, diagram umum), maksimal 3 per jawaban.
