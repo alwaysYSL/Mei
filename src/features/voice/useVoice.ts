@@ -39,6 +39,7 @@ export function useVoice(opts: {
   const origin = useRef({ x: 0, y: 0 });
   const modeRef = useRef<VoiceMode>("idle");
   const sendAfter = useRef(false);
+  const held = useRef(false);
   const cb = useRef(opts);
   useEffect(() => {
     cb.current = opts;
@@ -93,12 +94,22 @@ export function useVoice(opts: {
   };
 
   const handlers = {
+    onClick: () => {
+      // Click setelah menahan (dikte) diabaikan.
+      if (held.current) {
+        held.current = false;
+        return;
+      }
+      cb.current.onTap();
+    },
     onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+      held.current = false;
       if (!cb.current.enabled || modeRef.current !== "idle") return;
       e.currentTarget.setPointerCapture(e.pointerId);
       origin.current = { x: e.clientX, y: e.clientY };
       timer.current = setTimeout(() => {
         timer.current = null;
+        held.current = true;
         modeRef.current = "hold";
         setState({ ...IDLE, mode: "hold", startedAt: Date.now() });
         void begin();
@@ -120,9 +131,10 @@ export function useVoice(opts: {
     },
     onPointerUp: () => {
       if (timer.current) {
+        // Ketukan biasa: ditangani di onClick. Kalau kirim dijalankan di sini, tombol berubah
+        // menjadi Stop sebelum event click datang, lalu click itu menghentikan jawaban.
         clearTimeout(timer.current);
         timer.current = null;
-        cb.current.onTap();
         return;
       }
       if (modeRef.current === "hold") {

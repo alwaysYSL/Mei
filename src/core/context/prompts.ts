@@ -154,10 +154,20 @@ Catat ke pengeluaran
 Simpan sebagai PDF
 \`\`\`
 At most 3 short lines (under 40 characters), in the user's language,
-written as the user would say them. Offer follow-ups that fit what the
+written as the user would say them. Each line is plain text, never tool-call markup: call tools only through
+the tool interface, not by writing tags. Offer follow-ups that fit what the
 user just shared (a receipt: log it or save it; an error screenshot:
 explain and fix; a draft: save it in their usual format). Skip the
 block when there is no clear next step.`;
+
+/** "Current time on the user's phone: Rabu, 17 Desember 2026, 18:42 (2026-12-17T18:42, UTC+07:00)." */
+export function nowLine(now: Date): string {
+  const p = (n: number) => String(Math.abs(n)).padStart(2, "0");
+  const off = -now.getTimezoneOffset();
+  const iso = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}T${p(now.getHours())}:${p(now.getMinutes())}`;
+  const tz = `UTC${off >= 0 ? "+" : "-"}${p(Math.floor(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}`;
+  return `Current time on the user's phone: ${formatDate(now)}, ${p(now.getHours())}:${p(now.getMinutes())} (${iso}, ${tz}). Use it for relative times like "1 menit lagi" or "besok"; never ask the user what time it is.`;
+}
 
 export function formatDate(now: Date): string {
   return now.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });

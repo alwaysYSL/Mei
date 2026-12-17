@@ -296,8 +296,16 @@ function Storage({ out }: { out: Extract<StepOutput, { type: "storage" }> }) {
 /** Hasil terakhir untuk tiap jenis. Foto yang sudah dilihat model lebih diutamakan daripada hasil cari. */
 function latestOutputs(steps: ToolStep[]): { step: ToolStep; out: StepOutput }[] {
   const byType = new Map<string, { step: ToolStep; out: StepOutput }>();
+  // File yang kemudian ditulis/diubah di jawaban ini sudah tampil sebagai kartu hasil tulis.
+  const written = new Set(steps.map((s) => s.approval?.file?.path).filter((p): p is string => !!p));
   for (const s of steps) {
     if (!s.output) continue;
+    if (s.output.type === "files" && written.size) {
+      const files = s.output.files.filter((f) => !written.has(f.path));
+      if (!files.length) continue;
+      byType.set("files", { step: s, out: { ...s.output, files } });
+      continue;
+    }
     const prev = byType.get(s.output.type);
     if (s.output.type === "photos" && prev?.out.type === "photos" && prev.out.viewed && !s.output.viewed) continue;
     byType.set(s.output.type, { step: s, out: s.output });

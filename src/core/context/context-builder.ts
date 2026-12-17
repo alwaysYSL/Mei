@@ -1,6 +1,6 @@
 import type { WireMessage, WirePart } from "../api/request-builder";
 import type { Message, Persona } from "../db/types";
-import { appGuide, type AppGuideVars, CHOICES_GUIDE, CONTINUE_PROMPT, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
+import { appGuide, type AppGuideVars, CHOICES_GUIDE, CONTINUE_PROMPT, nowLine, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
 
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
 
@@ -84,6 +84,8 @@ export function buildSystemPrompt(input: ContextInput): string {
       }),
     );
   }
+  // Waktu lokal untuk pengingat, kalender, dan "nanti sore" (kedua persona).
+  parts.push(nowLine(input.now ?? new Date()));
   if (input.memory) parts.push(input.memory);
   const imageCount = [...(input.attachments?.values() ?? [])].flat().filter((a) => a.kind === "image").length;
   parts.push(

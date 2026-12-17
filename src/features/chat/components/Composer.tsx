@@ -187,6 +187,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
     onMessage: showToast,
   });
   const listening = voice.state.mode !== "idle";
+  const stopPressed = useRef(false);
 
   return (
     <div className="pb-safe shrink-0 bg-bg px-3 pt-2">
@@ -265,9 +266,15 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
           {!listening && <span className="flex-1" />}
           {busy && conversationId ? (
             <button
+              key="stop"
               type="button"
               aria-label="Hentikan"
-              onClick={() => {
+              // Ketukan kirim yang sama tidak boleh menghentikan jawaban: stop hanya jika jari juga
+              // ditekan di tombol ini (atau lewat keyboard).
+              onPointerDown={() => (stopPressed.current = true)}
+              onClick={(e) => {
+                if (!stopPressed.current && e.detail !== 0) return;
+                stopPressed.current = false;
                 haptic.tap();
                 void stopConversation(conversationId);
               }}
@@ -277,6 +284,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
             </button>
           ) : (
             <button
+              key="send"
               type="button"
               aria-label={micMode ? "Tahan untuk bicara" : editing ? "Kirim versi baru" : "Kirim"}
               onClick={voiceOn ? undefined : () => void send()}
