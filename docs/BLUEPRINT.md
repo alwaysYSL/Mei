@@ -134,14 +134,14 @@ v1 adalah aplikasi chat yang benar-benar bisa dipakai sehari-hari. Kolom kanan m
 | Modul | v1 | Setelah v1 |
 |---|---|---|
 | A. Chat | Kirim, streaming, stop, regenerate, edit prompt (branching), copy, share, ganti model | Tool calling (v1.2). Virtualisasi penuh nanti, jika perlu |
-| B. Response Renderer | Markdown, heading, divider, list, tabel, code block, math, link aman, gambar Markdown | Pratinjau HTML/CSS/JS (v1.2) |
+| B. Response Renderer | Markdown, heading, divider, list, tabel, code block, math, link aman, gambar Markdown | Pratinjau HTML/CSS/JS dan kartu dokumen buatan Mei (v1.2) |
 | C. Gambar kontekstual | Render gambar dari Markdown dengan aman | Gambar di posisi relevan dalam jawaban (v1.1) |
 | D. Provider Manager | Preset Kenari + custom, uji koneksi, simpan API key | Kunci API pencarian (v1.2) |
 | E. Model Explorer | Sinkronisasi model, badge gratis, favorit, search, filter, peringatan sunset | Model untuk tugas berat (v1.2) |
 | F. Pengaturan chat | Persona on/off, instruksi khusus per chat, temperature, max tokens, reasoning effort | Sakelar alat per chat (v1.2) |
 | G. Penyimpanan lokal | Riwayat, provider, model, pengaturan, export/import, hapus semua data | Lampiran dan cache gambar (v1.1) |
 | H. Aplikasi Android | Ikon, splash, status bar, tombol back, keyboard, share, cek update dari GitHub Releases | Foreground service (v1.1); akses file, galeri, kalender, kelola file (v1.3); Termux nanti |
-| I. Lampiran | — | Gambar (vision), PDF, DOCX, TXT, Markdown (v1.1) |
+| I. Lampiran dan dokumen | — | Gambar (vision), PDF, DOCX, TXT, Markdown (v1.1); membuat dan mengedit dokumen (v1.2) |
 | J. Internet | — | Pencarian web dan baca halaman (v1.2) |
 
 ---
@@ -227,8 +227,8 @@ Model ID disimpan persis seperti dari gateway, termasuk akhiran seperti `:free`.
 | Temperature | Ya | Kosong berarti memakai default model |
 | Max output tokens | Ya | Kosong (default) berarti tidak dikirim. Untuk model reasoning, UI memberi peringatan bahwa token reasoning ikut terhitung |
 | Reasoning effort | Ya | Hanya tampil jika model mendukung. Pilihan diambil dari metadata (Kenari: `supported_reasoning_levels`) |
-| Top P, stop sequences | Opsional | Bagian 15.J |
-| Preset system prompt | Opsional | Bagian 15.J |
+| Top P, stop sequences | Opsional | Bagian 15.K |
+| Preset system prompt | Opsional | Bagian 15.K |
 
 Parameter yang kosong tidak dikirim. Ini mengurangi error dari model yang tidak mendukung parameter tertentu.
 
@@ -809,7 +809,7 @@ Kontrol tambahan:
 - Tombol hapus per provider dan hapus semua data.
 - Saran di UI: pakai key khusus untuk Mei dan atur batas pengeluaran di dashboard gateway jika tersedia.
 
-Kunci aplikasi dengan sidik jari atau PIN perangkat (biometric lock) bersifat opsional (bagian 15.J).
+Kunci aplikasi dengan sidik jari atau PIN perangkat (biometric lock) bersifat opsional (bagian 15.K).
 
 ### B. Content Security Policy
 
@@ -914,7 +914,7 @@ Versi terbaru dicek ulang saat setup proyek.
 | mammoth | Ekstraksi teks DOCX | v1.1 |
 | Plugin native Mei (Kotlin) | Foreground service, file, galeri, kalender, Termux | v1.1, v1.3, nanti |
 | @tanstack/react-virtual | Virtualisasi daftar pesan panjang | Nanti, jika perlu |
-| docx, jspdf | Membuat file DOCX dan PDF | Opsional |
+| docx, jspdf | Membuat file DOCX dan PDF | v1.2 |
 
 Dihapus dari v1.0: `react-syntax-highlighter` dan `rehype-highlight` (diganti Shiki), DOMPurify (sanitasi ditangani renderer), `vite-plugin-pwa` (tidak lagi PWA).
 
@@ -1089,7 +1089,7 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 | Versi | Isi |
 |---|---|
 | v1.1 | Foreground service (15.A), lampiran gambar dan dokumen (15.B), gambar di dalam jawaban (15.C) |
-| v1.2 | Dasar tool calling (15.D), akses internet (15.E), pratinjau HTML/CSS/JS (15.F) |
+| v1.2 | Dasar tool calling (15.D), akses internet (15.E), pratinjau HTML/CSS/JS (15.F), membuat dan mengedit dokumen (15.J) |
 | v1.3 | Akses file, galeri, dan kalender (15.G), kelola file dengan persetujuan (15.H) |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
 
@@ -1186,7 +1186,18 @@ interface ImageResult {
 - **Terminal lewat Termux.** Mei mengirim perintah ke Termux dengan [RUN_COMMAND intent](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent) dan menerima output, error, dan kode keluar (maksimal 100 KB). Syarat: Termux dari F-Droid atau GitHub, `allow-external-apps = true` di `~/.termux/termux.properties`, dan izin "Run commands in Termux environment" untuk Mei. Setiap perintah wajib disetujui. Dengan `proot-distro`, ini juga menjadi pengganti "komputer virtual" tanpa server. Dikerjakan setelah Termux terpasang di HP pengguna.
 - **Virtualisasi penuh** daftar pesan (`@tanstack/react-virtual`), hanya jika chat panjang terasa berat. Saat ini `content-visibility` sudah cukup (uji 300 pesan lancar).
 
-### J. Opsional (tidak dijadwalkan)
+### J. Membuat dan mengedit dokumen (v1.2)
+
+Ditempatkan di v1.2 karena mengedit butuh lampiran dokumen (v1.1) sudah ada.
+
+- **Membuat:** model menulis isi dokumen dalam blok khusus, misalnya ` ```dokumen nama="Laporan.docx" `, berisi Markdown. Mei menampilkannya sebagai kartu dokumen (nama, jenis, pratinjau singkat) dengan tombol **Simpan ke HP** (`Documents/Mei`), **Bagikan**, dan **Buka**.
+- **Format:** Markdown dan TXT langsung; DOCX lewat `docx` (heading, paragraf, tebal/miring, list, tabel); PDF lewat `jspdf` atau dicetak dari HTML hasil render. Rumus dan gambar di PDF/DOCX menyusul jika dibutuhkan.
+- **Mengedit:** pengguna melampirkan dokumen (15.B) dan meminta perubahan. Model mengembalikan versi revisi lengkap dalam blok yang sama, lalu Mei menyimpannya sebagai file baru (`Laporan (revisi 1).docx`), tidak menimpa file asli. Kartu menampilkan ringkasan perubahan dari model.
+- **Batasan yang dijelaskan ke pengguna:** DOCX yang diedit dibuat ulang dari teks, jadi gaya khusus file asli (font, warna, header/footer, tata letak rumit) tidak dipertahankan. PDF diedit dari teksnya, bukan tata letak aslinya.
+- Tidak butuh tool calling, jadi berfungsi di semua model. Di v1.3, dokumen yang dibuat bisa langsung disimpan ke folder pilihan lewat alat kelola file (15.H).
+- Library dimuat terpisah saat pertama kali membuat dokumen.
+
+### K. Opsional (tidak dijadwalkan)
 
 Ide dari rancangan sebelumnya. Dikerjakan hanya jika nanti dibutuhkan.
 
@@ -1196,7 +1207,6 @@ Ide dari rancangan sebelumnya. Dikerjakan hanya jika nanti dibutuhkan.
 - Perbandingan harga model.
 - Preset gateway selain Kenari.
 - Kunci aplikasi dengan sidik jari atau PIN.
-- Membuat dan mengedit dokumen DOCX/PDF (`docx`, `jspdf`).
 - Python di HP lewat Pyodide.
 - Komputer virtual di server atau layanan sandbox berbayar.
 
