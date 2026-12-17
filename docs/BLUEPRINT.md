@@ -1,12 +1,13 @@
 # Mei — Blueprint
 
-Versi 2.3 · 16 Desember 2026
+Versi 2.4 · 17 Desember 2026
 
 Dokumen ini adalah revisi dari blueprint "AI Client" di Notion (v1.0). Perubahan utama dirangkum di [bagian 16](#16-perubahan-dari-blueprint-v10).
 
 - v2.1: Mei didistribusikan sebagai APK Android (Capacitor), bukan PWA. Tidak ada hosting.
 - v2.2: Hasil Phase 0 dimasukkan: Streamdown dipakai, rate limit model gratis, `max_tokens` tidak dikirim secara default, pemetaan error berdasarkan `error.code`, preset Kenari.
 - v2.3: v1.0.0 dirilis. Rancangan "Fitur v2" diganti roadmap v1.1–v1.3 sesuai kebutuhan pengguna (bagian 15); fitur yang tidak diminta menjadi opsional.
+- v2.4: v1.3.0 dirilis. Roadmap diperpanjang ke v1.6 dari daftar kebutuhan yang disusun Mei (15.M–15.P).
 
 Catatan: "Versi 2.x" di atas adalah versi dokumen ini, bukan versi aplikasi.
 
@@ -28,7 +29,7 @@ Catatan: "Versi 2.x" di atas adalah versi dokumen ini, bukan versi aplikasi.
 12. [Library dan dependencies](#12-library-dan-dependencies)
 13. [Roadmap](#13-roadmap)
 14. [Kriteria keberhasilan v1](#14-kriteria-keberhasilan-v1)
-15. [Fitur setelah v1 (roadmap v1.1–v1.3)](#15-fitur-setelah-v1-roadmap-v11v13)
+15. [Fitur setelah v1 (roadmap v1.1–v1.6)](#15-fitur-setelah-v1-roadmap-v11v16)
 16. [Perubahan dari blueprint v1.0](#16-perubahan-dari-blueprint-v10)
 
 ---
@@ -1074,7 +1075,7 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ---
 
-## 15. Fitur setelah v1 (roadmap v1.1–v1.3)
+## 15. Fitur setelah v1 (roadmap v1.1–v1.6)
 
 Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan rancangan "Fitur v2" sebelumnya.
 
@@ -1091,8 +1092,12 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 | v1.1 | Foreground service (15.A), lampiran gambar dan dokumen (15.B), gambar di dalam jawaban (15.C) |
 | v1.2 | Dasar tool calling (15.D), akses internet (15.E), pratinjau HTML/CSS/JS (15.F), membuat dan mengedit dokumen (15.J), layar penuh tabel tidak tertutup status bar |
 | v1.3 | Akses file, galeri, kalender, dan kontak (15.G); kelola file dengan persetujuan, Urungkan, dan Setujui semua (15.H); Bagikan ke Mei, Bersihkan penyimpanan, Selalu izinkan di chat ini (15.L) |
-| v1.4 | Ingatan Mei, Pengingat, Input suara (15.M) |
+| v1.4 | Mei yang ingat dan menulis: Ingatan Mei, tulis dan edit file, Pengingat, Input suara, ringkasan dan alasan tolak di kartu persetujuan, tawaran tindak lanjut dari lampiran (15.M) |
+| v1.5 | Kerja tuntas: kartu rencana, alat batch, format CSV/XLSX/PPTX/EPUB, simpan halaman web, cari berdasarkan isi teks (15.N) |
+| v1.6 | Mei yang memperhatikan: aksi terjadwal dan pemantauan, ringkasan pagi, pengaturan keterlibatan, OCR dan label foto di HP (15.O) |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
+
+Roadmap v1.4–v1.6 disepakati 17 Desember 2026, dari daftar kebutuhan yang disusun Mei sendiri ("Kebutuhan Fitur Mei"). Yang tidak dikerjakan dari daftar itu ada di 15.P.
 
 Sebelum setiap versi dikerjakan, rincian fitur dan tampilannya disepakati dulu dengan pengguna.
 
@@ -1230,11 +1235,38 @@ Ditempatkan di v1.2 karena mengedit butuh lampiran dokumen (v1.1) sudah ada.
 - **Bersihkan penyimpanan:** memakai alat file; mencari file terbesar, duplikat (ukuran dan hash sama), unduhan lama, dan screenshot menumpuk. Ringkasan per kategori dengan perkiraan ruang yang bisa dikosongkan; penghapusan lewat kartu persetujuan dan sampah.
 - **Selalu izinkan di chat ini:** opsi di kartu persetujuan untuk sesi panjang; berlaku sampai chat ditutup atau aplikasi ditutup. Hapus tetap masuk sampah.
 
-### M. v1.4: Mei yang lebih personal (disepakati 17 Desember 2026)
+### M. v1.4: Mei yang ingat dan menulis (disepakati 17 Desember 2026)
 
-- **Ingatan Mei:** hal penting tentang pengguna yang diingat lintas percakapan (nama keluarga, pekerjaan, preferensi gaya jawaban, proyek). Disimpan hanya jika diminta ("ingat ya, …") atau setelah Mei bertanya. Bisa dilihat, diedit, dan dihapus di Pengaturan; hanya di HP; ikut cadangan.
-- **Pengingat:** "ingatkan saya jam 7 malam …" menjadwalkan notifikasi lokal lewat kartu persetujuan; ketuk notifikasi membuka chat terkait.
+- **Ingatan Mei:** fakta tentang pengguna yang diingat lintas percakapan, dengan kategori preferensi, proyek, orang, dan rutinitas, serta masa berlaku opsional. Alat `remember`, `recall`, `forget`. **Disimpan otomatis** (keputusan 17 Desember 2026) saat pengguna menyatakan preferensi atau fakta penting; setiap penyimpanan tampil sebagai chip kecil "Diingat: …" dengan tombol Urungkan. Jika pernyataan baru bertentangan dengan ingatan lama, Mei bertanya dulu. Ingatan yang relevan ikut ke konteks setiap chat. Bisa dilihat, diedit, dan dihapus di Pengaturan; hanya di HP; ikut cadangan; isinya terkirim ke provider AI bersama prompt.
+- **Tulis dan edit file:** alat `write_file` (ganti atau tambah) dan `edit_file` (cari lalu ganti) untuk file teks (TXT, MD, CSV, JSON, HTML), dan menyimpan dokumen buatan Mei (DOCX, PDF) langsung ke folder. Di dalam `Documents/Mei` boleh tanpa persetujuan, tetapi tidak pernah menimpa: file baru dengan nama yang sudah ada diberi akhiran, dan mengubah file yang sudah ada di folder itu disimpan dulu salinannya ke Sampah Mei agar bisa diurungkan. Di luar `Documents/Mei` selalu lewat kartu persetujuan. Ini juga menutup "simpan dokumen ke folder pilihan" yang tertunda dari v1.3.
+- **Pengingat:** alat `reminder` (judul, waktu, pesan, pengulangan) memakai notifikasi lokal, tidak masuk kalender. Status belum, selesai, atau dilewati; tombol di notifikasi (Selesai, Tunda) dan daftar pengingat di Pengaturan. Ketuk notifikasi membuka chat terkait. Dibuat lewat kartu persetujuan.
 - **Input suara:** tombol mikrofon di composer memakai pengenal suara bawaan Android; teks bisa diedit sebelum dikirim.
+- **Kartu persetujuan:** ringkasan di atas daftar ("12 file · 8 gambar, 4 PDF · 245 MB · Download ke Dokumen"); saat menolak, pilihan alasan singkat (terlalu banyak, waktu salah, bukan itu maksudnya, sudah saya kerjakan) yang diteruskan ke Mei.
+- **Tawaran tindak lanjut:** dari lampiran dan percakapan, misalnya struk (catat nominal, simpan PDF), screenshot error (jelaskan dan tawarkan perbaikan), draf laporan (simpan ke format favorit dari ingatan). Hanya menawarkan; aksi tetap lewat alat dan persetujuan.
+
+### N. v1.5: Kerja tuntas (disepakati 17 Desember 2026)
+
+- **Kartu rencana:** satu persetujuan untuk beberapa langkah ("buat folder Foto/Liburan 2026 · pindah 14 foto · hapus 3 duplikat"), dengan centang per langkah dan satu Urungkan untuk semuanya. Mei melaporkan hasil dan menawarkan koreksi.
+- **Alat batch:** ganti nama massal dengan pola (`{tanggal}_{nomor}.{ext}`), pindah atau salin dari banyak sumber ke banyak tujuan, acara berulang (harian, mingguan, bulanan, tahunan), ubah atau hapus banyak acara sekaligus, tambah dan edit kontak (`WRITE_CONTACTS`, lewat persetujuan).
+- **Format tambahan:** membaca CSV, XLSX, PPTX, EPUB (library dimuat saat dibutuhkan); menulis CSV.
+- **Simpan dari web:** unduh halaman (sebagai teks/Markdown) atau PDF ke folder agar bisa dibaca lagi.
+- **Cari berdasarkan isi:** `search_content` mencari kata di dalam TXT, MD, DOCX, PDF di folder dan rentang tanggal tertentu. Berjalan di HP; hasil ekstraksi disimpan sebagai indeks lokal agar pencarian berikutnya cepat.
+
+### O. v1.6: Mei yang memperhatikan (disepakati 17 Desember 2026)
+
+- **Aksi terjadwal dan pemantauan:** Android tidak membiarkan AI berjalan lama di latar belakang, dan semua perubahan tetap butuh persetujuan, jadi polanya: pemeriksaan ringan native tanpa AI (WorkManager, minimal 15 menit, misalnya Download lebih dari 500 MB, screenshot menumpuk, acara besok tanpa lokasi, jadwal "setiap Senin 08.00") → notifikasi → pengguna mengetuk → Mei menyiapkan rencana → persetujuan. Semua jadwal bisa dibatalkan dan tercatat di riwayat aksi.
+- **Ringkasan pagi dan sensus berkala:** notifikasi berisi angka nyata (acara hari ini, penyimpanan terpakai, foto baru bulan ini); ringkasan tulisan AI dibuat saat dibuka.
+- **Pengaturan keterlibatan:** seberapa sering Mei menyapa (hanya yang penting, atau setiap ada yang menarik), mode fokus sementara, dan beberapa temuan digabung menjadi satu notifikasi.
+- **OCR dan label foto:** ML Kit di HP (teks di foto, label objek seperti "struk", "anjing") untuk `search_photos`, diindeks bertahap saat HP diisi daya. Pilihan model (lewat Google Play Services atau dibundel di APK) diputuskan saat v1.6 dibahas.
+
+### P. Dari daftar kebutuhan Mei, tidak dikerjakan
+
+Disepakati 17 Desember 2026.
+
+- **Pencarian foto semantik** ("suasananya hangat"): butuh model ±100 MB+ di HP atau mengirim ribuan foto ke model vision. OCR dan label objek (15.O) mencakup sebagian besar kebutuhan.
+- **Membaca layar atau aplikasi yang sedang dipakai:** butuh izin Aksesibilitas atau statistik penggunaan; risiko privasi tidak sebanding.
+- **Verifikasi mandiri setiap 10 aksi:** alat sudah memeriksa setiap aksi (tidak menimpa, mencatat yang gagal).
+- **Membersihkan sampah lebih dari 30 hari:** sudah berjalan sejak v1.3.
 
 ### K. Opsional (tidak dijadwalkan)
 
