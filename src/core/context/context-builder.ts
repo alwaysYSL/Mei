@@ -1,6 +1,6 @@
-import type { WireMessage } from "../api/request-builder";
+import type { WireMessage, WirePart } from "../api/request-builder";
 import type { Message, Persona } from "../db/types";
-import { CONTINUE_PROMPT, FORMAT_GUIDE, formatDate, personaPrompt } from "./prompts";
+import { CONTINUE_PROMPT, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
 
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
 
@@ -11,6 +11,14 @@ const CHARS_PER_TOKEN = 3.5;
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
+
+/** Perkiraan biaya satu gambar dalam token (gambar dikompres ke maks. 1.600 px). */
+export const IMAGE_TOKENS = 1000;
+
+/** Lampiran yang sudah disiapkan pemanggil untuk dikirim. */
+export type ContextAttachment =
+  | { kind: "image"; name: string; /** `null`: tidak dikirim (model tanpa vision atau gambar lama). */ dataUrl: string | null }
+  | { kind: "document"; name: string; text: string; pages?: number | null; noText?: boolean };
 
 export interface ContextInput {
   /** Jalur pesan aktif, urut dari yang tertua. Pesan terakhir adalah pesan user yang baru. */
@@ -29,6 +37,10 @@ export interface ContextInput {
    * diikuti instruksi untuk melanjutkan.
    */
   continuation?: string;
+  /** Izinkan model menyisipkan penanda gambar (docs/BLUEPRINT.md 15.C). */
+  inlineImages?: boolean;
+  /** messageId → lampiran pesan itu. */
+  attachments?: Map<string, ContextAttachment[]>;
   now?: Date;
 }
 
@@ -52,6 +64,7 @@ export function buildSystemPrompt(input: ContextInput): string {
     );
   }
   parts.push(FORMAT_GUIDE);
+  if (input.inlineImages) parts.push(IMAGE_GUIDE);
   if (input.globalInstructions.trim()) parts.push(`User instructions:\n${input.globalInstructions.trim()}`);
   if (input.customInstructions.trim()) parts.push(`Instructions for this conversation:\n${input.customInstructions.trim()}`);
   return parts.join("\n\n");
@@ -74,17 +87,26 @@ export function buildContext(input: ContextInput): ContextResult {
         { role: "user", content: CONTINUE_PROMPT },
       ]
     : [];
-  const budget = Math.floor((limit - reserve) * 0.9) - estimateTokens(system) - tail.reduce((n, m) => n + estimateTokens(m.content) + 4, 0);
+  const budget = Math.floor((limit - reserve) * 0.9) - estimateTokens(system) - tail.reduce((n, m) => n + costOf(m), 0);
 
-  // Ambil dari yang terbaru ke belakang sampai anggaran habis. Pesan user terakhir selalu ikut.
-  const picked: Message[] = [];
+  // Ambil dari yang terbaru ke belakang sampai anggaran habis. Pesan user terakhir selalu ikut;
+  // jika lampirannya terlalu panjang, teks dokumennya dipotong agar muat.
+  const picked: WireMessage[] = [];
   let used = 0;
+  let trimmed = false;
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
-    const cost = estimateTokens(m.content) + 4;
+    const atts = input.attachments?.get(m.id) ?? [];
     const isLast = i === history.length - 1;
+    let wire = toWire(m, atts);
+    let cost = costOf(wire);
+    if (isLast && cost > budget - used && atts.some((a) => a.kind === "document")) {
+      wire = toWire(m, atts, Math.max(0, budget - used - (cost - docChars(atts) / CHARS_PER_TOKEN)) * CHARS_PER_TOKEN);
+      cost = costOf(wire);
+      trimmed = true;
+    }
     if (!isLast && used + cost > budget) break;
-    picked.unshift(m);
+    picked.unshift(wire);
     used += cost;
   }
 
@@ -92,7 +114,50 @@ export function buildContext(input: ContextInput): ContextResult {
   while (picked.length > 1 && picked[0].role === "assistant") picked.shift();
 
   return {
-    messages: [{ role: "system", content: system }, ...picked.map((m) => ({ role: m.role, content: m.content })), ...tail],
-    trimmed: picked.length < history.length,
+    messages: [{ role: "system", content: system }, ...picked, ...tail],
+    trimmed: trimmed || picked.length < history.length,
   };
+}
+
+function docChars(atts: ContextAttachment[]): number {
+  return atts.reduce((n, a) => n + (a.kind === "document" ? a.text.length : 0), 0);
+}
+
+function costOf(w: WireMessage): number {
+  if (typeof w.content === "string") return estimateTokens(w.content) + 4;
+  return w.content.reduce((n, p) => n + (p.type === "text" ? estimateTokens(p.text) : IMAGE_TOKENS), 4);
+}
+
+function docLabel(a: Extract<ContextAttachment, { kind: "document" }>): string {
+  return a.pages ? `${a.name}, ${a.pages} halaman` : a.name;
+}
+
+/**
+ * Pesan untuk dikirim. Dokumen masuk sebagai teks berlabel sebelum isi pesan, gambar sebagai
+ * `image_url`. `docBudget`: batas total karakter teks dokumen (untuk memotong lampiran panjang).
+ */
+function toWire(m: Message, atts: ContextAttachment[], docBudget?: number): WireMessage {
+  if (!atts.length || m.role !== "user") return { role: m.role, content: m.content };
+  const parts: WirePart[] = [];
+  const total = docChars(atts);
+  for (const a of atts) {
+    if (a.kind === "document") {
+      if (a.noText) {
+        parts.push({ type: "text", text: `[Attachment: ${docLabel(a)}. No readable text (probably a scanned document).]` });
+        continue;
+      }
+      let text = a.text;
+      if (docBudget !== undefined && total > 0) {
+        const share = Math.floor((docBudget * a.text.length) / total);
+        if (text.length > share) text = `${text.slice(0, share)}\n[... the rest of this document was cut to fit the model's context ...]`;
+      }
+      parts.push({ type: "text", text: `[Attachment: ${docLabel(a)}]\n${text}\n[End of attachment]` });
+    } else if (a.dataUrl) {
+      parts.push({ type: "image_url", image_url: { url: a.dataUrl } });
+    } else {
+      parts.push({ type: "text", text: `[Image attached earlier: ${a.name}. Not sent with this request.]` });
+    }
+  }
+  if (m.content.trim()) parts.push({ type: "text", text: m.content });
+  return { role: m.role, content: parts };
 }

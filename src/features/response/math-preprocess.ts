@@ -1,4 +1,7 @@
+import { imageMarkersToMarkdown } from "../images/markers";
+
 // Pra-pemrosesan sebelum Markdown di-parse (docs/BLUEPRINT.md 9.C), hanya di luar kode:
+// - Penanda gambar [[image: …]] menjadi gambar Markdown khusus (docs/BLUEPRINT.md 15.C).
 // - \( … \) → $ … $ dan \[ … \] → $$ … $$, karena remark-math hanya mengenali $.
 //   \[ … \] yang berdiri sendiri di satu baris menjadi blok $$ (rumus besar, bukan inline).
 // - $ yang diikuti angka murni ($25, $1.500,00) di-escape agar tidak dibaca sebagai rumus.
@@ -11,7 +14,7 @@ const INLINE_CODE = /(`+)(?:[\s\S]*?[^`])?\1(?!`)/g;
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 
 function transformText(text: string): string {
-  return text
+  return imageMarkersToMarkdown(text)
     .replace(CURRENCY, "$1\\$")
     .replace(/^([ \t]*)\\\[([\s\S]*?)\\\][ \t]*$/gm, (_, indent: string, m: string) => `${indent}$$\n${m.trim()}\n$$`)
     .replace(/\\\[([\s\S]*?)\\\]/g, (_, m: string) => `$$${m}$$`)

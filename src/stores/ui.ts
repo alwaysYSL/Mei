@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { PendingAttachment } from "../features/attachments/process";
 
 // State UI sementara (tidak disimpan). Data permanen ada di Dexie.
 
@@ -11,12 +12,21 @@ interface UiState {
   toast: { id: number; text: string; leaving: boolean } | null;
   /** Draf composer per percakapan ("home" untuk layar utama), agar tidak hilang saat berpindah layar. */
   drafts: Record<string, string>;
+  /** Lampiran yang dipilih tetapi belum dikirim, per draf (docs/BLUEPRINT.md 15.B). */
+  pending: Record<string, PendingAttachment[]>;
+  addPending: (key: string, items: PendingAttachment[]) => void;
+  updatePending: (key: string, item: PendingAttachment) => void;
+  removePending: (key: string, id: string) => void;
+  clearPending: (key: string) => void;
   /** Intro pembuka aplikasi (docs/DESIGN.md 9): "running" sampai tanda Mei mendarat di layar sambutan. */
   intro: "running" | "done";
   /** Pesan user yang sedang diedit lewat composer. `prevDraft` dikembalikan saat edit dibatalkan. */
   editing: { conversationId: string; messageId: string; prevDraft: string } | null;
   /** Pemilih model sedang dibuka untuk "Ulangi dengan model lain" pada jawaban ini. */
   regenFor: { conversationId: string; messageId: string } | null;
+  /** Dialog tawaran pengecualian optimasi baterai (docs/BLUEPRINT.md 15.A). */
+  batteryPromptOpen: boolean;
+  setBatteryPrompt: (open: boolean) => void;
   startEdit: (conversationId: string, messageId: string, text: string) => void;
   /** Keluar dari mode edit (dikirim atau dibatalkan); draf sebelum edit dikembalikan. */
   endEdit: () => void;
@@ -40,10 +50,23 @@ export const useUi = create<UiState>((set) => ({
   infoMessageId: null,
   toast: null,
   drafts: {},
+  pending: {},
+  addPending: (key, items) => set((s) => ({ pending: { ...s.pending, [key]: [...(s.pending[key] ?? []), ...items] } })),
+  updatePending: (key, item) =>
+    set((s) => ({ pending: { ...s.pending, [key]: (s.pending[key] ?? []).map((x) => (x.id === item.id ? item : x)) } })),
+  removePending: (key, id) => set((s) => ({ pending: { ...s.pending, [key]: (s.pending[key] ?? []).filter((x) => x.id !== id) } })),
+  clearPending: (key) =>
+    set((s) => {
+      const pending = { ...s.pending };
+      delete pending[key];
+      return { pending };
+    }),
   intro: "running",
   setIntro: (v) => set({ intro: v }),
   editing: null,
   regenFor: null,
+  batteryPromptOpen: false,
+  setBatteryPrompt: (open) => set({ batteryPromptOpen: open }),
   startEdit: (conversationId, messageId, text) =>
     set((s) => {
       const prevDraft = s.editing?.conversationId === conversationId ? s.editing.prevDraft : (s.drafts[conversationId] ?? "");

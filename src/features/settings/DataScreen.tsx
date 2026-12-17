@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { inputClass } from "../../components/ui/classes";
-import { Button } from "../../components/ui/controls";
+import { Button, Toggle } from "../../components/ui/controls";
 import { Group, Row } from "../../components/ui/list";
 import { Dialog, Sheet } from "../../components/ui/overlay";
 import {
@@ -40,6 +40,8 @@ export function DataScreen() {
   const showToast = useUi((s) => s.showToast);
   const [stats, setStats] = useState<DataStats | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  // Lampiran bisa besar, jadi tidak ikut kecuali dipilih (docs/BLUEPRINT.md 15.B).
+  const [withAttachments, setWithAttachments] = useState(false);
   const [pending, setPending] = useState<Backup | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [wipeOpen, setWipeOpen] = useState(false);
@@ -55,7 +57,7 @@ export function DataScreen() {
     setExportOpen(false);
     setBusy(true);
     try {
-      const text = JSON.stringify(await buildBackup(__APP_VERSION__));
+      const text = JSON.stringify(await buildBackup(__APP_VERSION__, Date.now(), { attachments: withAttachments }));
       const name = backupFileName();
       if (how === "share") {
         if (!(await shareFile(name, text))) return;
@@ -145,6 +147,13 @@ export function DataScreen() {
 
       <Sheet open={exportOpen} onClose={() => setExportOpen(false)} title="Export cadangan">
         <div className="flex flex-col">
+          <div className="mb-1 flex items-center gap-3 rounded-md px-2 py-2.5">
+            <span className="min-w-0 flex-1 text-[15px]">
+              Sertakan lampiran
+              <span className="block text-[12.5px] text-muted">Gambar dan dokumen di chat. File cadangan bisa jauh lebih besar.</span>
+            </span>
+            <Toggle label="Sertakan lampiran" checked={withAttachments} onChange={setWithAttachments} />
+          </div>
           <SheetOption icon={<Share2 size={18} />} label="Bagikan file" sub="Simpan ke Drive, kirim ke diri sendiri, dan lain-lain" onClick={() => void doExport("share")} />
           <SheetOption icon={<FolderDown size={18} />} label="Simpan ke HP" sub="Folder Documents/Mei" onClick={() => void doExport("documents")} />
         </div>

@@ -126,6 +126,11 @@ Tema Shiki: `github-dark-default` untuk mode gelap dan `github-light-default` un
 | Composer | `--surface`, sudut `--r-lg`. Tombol kirim lingkaran 40 px berwarna `--fg`. Saat streaming berubah menjadi tombol stop (kotak) |
 | Pesan pengguna | Gelembung `--user-bg`, maksimal 82% lebar, rata kanan. Jika punya versi lain (hasil edit), navigasi `‹ 2/3 ›` tampil di bawahnya. Saat diedit, gelembung diberi garis tepi |
 | Pesan Mei | Lebar penuh, tanpa gelembung. Di atasnya satu baris: tanda Mei (fasenya menunjukkan berpikir/menjawab), "Mei · {model} · Berpikir {n} dtk", dan panah untuk membuka teks reasoning. Di bawahnya: salin, ulangi (tekan lama untuk memilih model lain), bagikan, info, tombol "Lanjutkan" untuk jawaban yang terpotong atau dihentikan, dan navigasi cabang `‹ 2/3 ›` di kanan |
+| Lampiran di composer | Tombol + di kiri kotak teks membuka sheet Galeri · Kamera · File. Lampiran tampil sebagai baris di atas kotak teks: gambar thumbnail 56 px, dokumen chip 190 px (ikon, nama, jenis · halaman · ukuran) dengan tombol ×. Peringatan kuning untuk PDF tanpa teks dan dokumen yang mungkin dipotong. Maks. 5 lampiran, 20 MB per file |
+| Lampiran di pesan | Di atas gelembung pengguna: satu gambar tampil lebar (maks. 240 px), beberapa gambar dalam grid 2 kolom; ketuk untuk layar penuh. Dokumen tampil sebagai kartu yang membuka file di aplikasi bawaan |
+| Model tanpa gambar | Dialog "Model ini tidak bisa membaca gambar" dengan Kirim tanpa gambar · Ganti model |
+| Gambar di jawaban | Kartu lebar penuh tepat di posisi penanda, keterangan di bawahnya, lalu baris sumber "Wikimedia Commons · lisensi · pembuat" yang membuka halaman sumber. Selama dicari: kotak 4:3 berdenyut. Tidak ada hasil: tidak tampil apa pun |
+| Notifikasi | "Mei sedang menjawab…" (senyap, tombol Hentikan) selama jawaban berjalan; "Mei selesai menjawab" berisi cuplikan jawaban jika Mei di latar belakang, ketuk untuk membuka chat-nya |
 | Mode edit | Teks pesan lama dimuat ke composer dengan label "Mengedit pesan · Batal" di atasnya. Mengirim membuat cabang baru; jawaban lama tetap bisa dibuka. Tombol back membatalkan edit |
 | Kursor stream | Balok 8 × 16 px warna `--fg` di akhir teks |
 | Tabel | Garis `--line`, header `--surface`, bisa digeser horizontal |

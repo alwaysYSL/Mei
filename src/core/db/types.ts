@@ -136,6 +136,48 @@ export interface Message {
   updatedAt: number;
 }
 
+/** Lampiran pesan pengguna (docs/BLUEPRINT.md 15.B). */
+export interface Attachment {
+  id: string;
+  messageId: string;
+  conversationId: string;
+  kind: "image" | "document";
+  name: string;
+  mimeType: string;
+  /** Ukuran berkas yang disimpan (gambar: setelah dikompres). */
+  size: number;
+  /** Teks hasil ekstraksi dokumen; `null` untuk gambar. */
+  extractedText: string | null;
+  /** Jumlah halaman PDF, jika diketahui. */
+  pages?: number | null;
+  /** Dokumen tanpa teks yang bisa dibaca (misalnya PDF hasil scan). */
+  noText?: boolean;
+  width?: number | null;
+  height?: number | null;
+  blob: Blob;
+  createdAt: number;
+}
+
+/** Cache pencarian gambar untuk gambar di dalam jawaban (docs/BLUEPRINT.md 15.C). */
+export interface ImageCacheEntry {
+  /** Kueri yang dinormalisasi. */
+  query: string;
+  results: ImageResult[];
+  createdAt: number;
+}
+
+export interface ImageResult {
+  id: string;
+  title: string;
+  thumbnailUrl: string;
+  fullUrl: string;
+  sourceUrl: string;
+  license?: string;
+  author?: string;
+  width?: number;
+  height?: number;
+}
+
 export interface AppSetting<T = unknown> {
   key: string;
   value: T;

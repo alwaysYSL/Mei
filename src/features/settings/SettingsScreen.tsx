@@ -14,6 +14,7 @@ import { isNative } from "../../core/platform";
 import { deleteApiKey, readApiKey, saveApiKey } from "../../core/platform/secrets";
 import { useUi } from "../../stores/ui";
 import { exportAgo } from "../persona/microcopy";
+import { isIgnoringBatteryOptimizations, openAppSettings, requestIgnoreBatteryOptimizations } from "../../core/platform/mei-system";
 import { checkForUpdate, isNewer } from "../updates/updates";
 
 // Pengaturan (mockup arah E, layar lanjutan; docs/BLUEPRINT.md 5).
@@ -103,6 +104,10 @@ export function SettingsScreen() {
           <Row label="Layar tetap menyala" sub="Selama Mei menjawab">
             <Toggle label="Layar tetap menyala" checked={settings.keepAwake} onChange={set("keepAwake")} />
           </Row>
+          <Row label="Gambar di jawaban" sub="Foto dari Wikimedia Commons, hanya jika membantu">
+            <Toggle label="Gambar di jawaban" checked={settings.inlineImages} onChange={set("inlineImages")} />
+          </Row>
+          {isNative && <BackgroundRow />}
           <Row label="Judul otomatis" sub="Dibuat model setelah jawaban pertama, memakai 1 request kuota">
             <Toggle label="Judul otomatis" checked={settings.autoTitle} onChange={set("autoTitle")} />
           </Row>
@@ -208,4 +213,29 @@ function updateSub(s: Settings, checking: boolean): string {
   if (!s.lastUpdateCheckAt) return "Belum pernah dicek";
   const d = new Date(s.lastUpdateCheckAt);
   return `Versi terbaru · dicek ${d.toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/**
+ * Status pengecualian optimasi baterai. Diperiksa ulang saat kembali dari pengaturan sistem.
+ * Beberapa pabrikan (Realme, Oppo, Xiaomi) punya pembatasan tambahan di halaman info aplikasi.
+ */
+function BackgroundRow() {
+  const [ignoring, setIgnoring] = useState<boolean | null>(null);
+  useEffect(() => {
+    const check = () => void isIgnoringBatteryOptimizations().then(setIgnoring);
+    check();
+    const h = App.addListener("appStateChange", ({ isActive }) => isActive && check());
+    return () => void h.then((x) => x.remove());
+  }, []);
+  if (ignoring === null) return null;
+  return ignoring ? (
+    <Row label="Berjalan di latar belakang" sub="Diizinkan. Jika masih terputus, periksa pengaturan baterai aplikasi" onClick={() => void openAppSettings()} chevron />
+  ) : (
+    <Row
+      label="Berjalan di latar belakang"
+      sub="Dibatasi optimasi baterai. Ketuk untuk mengizinkan"
+      onClick={() => void requestIgnoreBatteryOptimizations().catch(() => {})}
+      chevron
+    />
+  );
 }

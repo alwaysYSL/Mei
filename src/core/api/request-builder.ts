@@ -5,9 +5,12 @@ import type { ChatParams, ProviderOptions } from "../db/types";
 // - Nama parameter mengikuti provider.options.
 // - Parameter yang pernah ditolak model (overrides.rejectedParams) tidak dikirim lagi.
 
+export type WirePart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+
 export interface WireMessage {
   role: "system" | "user" | "assistant";
-  content: string;
+  /** Teks biasa, atau beberapa bagian jika pesan membawa lampiran (docs/BLUEPRINT.md 15.B). */
+  content: string | WirePart[];
 }
 
 export function buildChatBody(opts: {

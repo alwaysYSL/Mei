@@ -20,7 +20,8 @@ export async function setPinned(id: string, pinned: boolean) {
 }
 
 export async function deleteConversation(id: string) {
-  await db.transaction("rw", db.conversations, db.messages, async () => {
+  await db.transaction("rw", db.conversations, db.messages, db.attachments, async () => {
+    await db.attachments.where("conversationId").equals(id).delete();
     await db.messages.where("conversationId").equals(id).delete();
     await db.conversations.delete(id);
   });

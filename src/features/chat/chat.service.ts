@@ -7,7 +7,10 @@ import { activePath, childrenMap } from "../../core/db/repositories/conversation
 import { rememberRejectedParam } from "../../core/db/repositories/providers";
 import { getSettings } from "../../core/db/repositories/settings";
 import { TITLE_PROMPT } from "../../core/context/prompts";
-import type { Conversation, Message, MessageError, Model, Provider, TokenUsage } from "../../core/db/types";
+import type { Attachment, Conversation, Message, MessageError, Model, Provider, TokenUsage } from "../../core/db/types";
+import type { ContextAttachment } from "../../core/context/context-builder";
+import { effectiveCapabilities } from "../models/mappers";
+import type { PendingAttachment } from "../attachments/process";
 import { holdAwake, releaseAwake } from "../../core/platform/keep-awake";
 import { isOnline, onReconnect } from "../../core/platform/online";
 import { readApiKey } from "../../core/platform/secrets";
@@ -90,17 +93,39 @@ function assistantMessage(conversationId: string, parentId: string, model: Model
   };
 }
 
-/** Menyimpan pesan baru, menjadikan `leaf` cabang yang tampil, lalu menjalankan job. */
-async function startBranch(job: Job, conv: Conversation, messages: Message[], leaf: Message, model: Model) {
+/** Menyimpan pesan baru (dan lampirannya), menjadikan `leaf` cabang yang tampil, lalu menjalankan job. */
+async function startBranch(job: Job, conv: Conversation, messages: Message[], leaf: Message, model: Model, attachments: Attachment[] = []) {
   const now = Date.now();
   const saved: Conversation = { ...conv, modelRef: model.id, currentLeafId: leaf.id, updatedAt: now };
-  await db.transaction("rw", db.conversations, db.messages, async () => {
+  await db.transaction("rw", db.conversations, db.messages, db.attachments, async () => {
     await db.conversations.put(saved);
     await db.messages.bulkAdd(messages);
+    if (attachments.length) await db.attachments.bulkAdd(attachments);
   });
   job.messageId = leaf.id;
   useLive.getState().setActive(conv.id, leaf.id);
   void runAssistant(job);
+}
+
+function toAttachments(items: PendingAttachment[], messageId: string, conversationId: string, now: number): Attachment[] {
+  return items
+    .filter((a) => a.status === "ready" && a.blob)
+    .map((a, i) => ({
+      id: newId(),
+      messageId,
+      conversationId,
+      kind: a.kind,
+      name: a.name,
+      mimeType: a.mimeType,
+      size: a.size,
+      extractedText: a.extractedText ?? null,
+      pages: a.pages ?? null,
+      noText: a.noText ?? false,
+      width: a.width ?? null,
+      height: a.height ?? null,
+      blob: a.blob!,
+      createdAt: now + i,
+    }));
 }
 
 const titleFrom = (text: string) => {
@@ -109,7 +134,7 @@ const titleFrom = (text: string) => {
 };
 
 /** Mengirim pesan pengguna. Membuat percakapan baru jika `conversationId` null. Mengembalikan id percakapan. */
-export async function sendMessage(conversationId: string | null, text: string): Promise<string> {
+export async function sendMessage(conversationId: string | null, text: string, pending: PendingAttachment[] = []): Promise<string> {
   let job: Job | null = conversationId ? claim(conversationId, PENDING) : null;
   try {
     const settings = await getSettings();
@@ -122,7 +147,7 @@ export async function sendMessage(conversationId: string | null, text: string): 
     if (!conv) {
       conv = {
         id: conversationId ?? newId(),
-        title: titleFrom(text),
+        title: titleFrom(text || pending.find((a) => a.status === "ready")?.name || ""),
         titleSource: "auto",
         modelRef: model.id,
         persona: settings.defaultPersona,
@@ -139,7 +164,8 @@ export async function sendMessage(conversationId: string | null, text: string): 
 
     const user = userMessage(conv.id, conv.currentLeafId, text, now);
     const assistant = assistantMessage(conv.id, user.id, model, now + 1);
-    await startBranch(job, { ...conv, modelRef: conv.modelRef ?? model.id }, [user, assistant], assistant, model);
+    const atts = toAttachments(pending, user.id, conv.id, now);
+    await startBranch(job, { ...conv, modelRef: conv.modelRef ?? model.id }, [user, assistant], assistant, model, atts);
     return conv.id;
   } catch (e) {
     if (job) release(job);
@@ -199,7 +225,10 @@ export async function editMessage(conversationId: string, messageId: string, tex
     const now = Date.now();
     const user = userMessage(conv.id, orig.parentId, text, now);
     const assistant = assistantMessage(conv.id, user.id, model, now + 1);
-    await startBranch(job, conv, [user, assistant], assistant, model);
+    // Lampiran pesan asli ikut ke versi editan.
+    const original = await db.attachments.where("messageId").equals(orig.id).sortBy("createdAt");
+    const atts = original.map((a, i) => ({ ...a, id: newId(), messageId: user.id, createdAt: now + i }));
+    await startBranch(job, conv, [user, assistant], assistant, model, atts);
   } catch (e) {
     release(job);
     throw e;
@@ -359,8 +388,13 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
 
     const settings = await getSettings();
     const all = await db.messages.where("conversationId").equals(conv.id).toArray();
+    const path = activePath(all, msg.parentId);
+    const attachments = await contextAttachments(conv.id, path, effectiveCapabilities(model).vision !== false);
+    if (await stoppedEarly()) return;
     const ctx = buildContext({
-      path: activePath(all, msg.parentId),
+      attachments,
+      inlineImages: settings.inlineImages,
+      path,
       continuation: base?.text,
       persona: conv.persona,
       userName: settings.userName,
@@ -562,4 +596,36 @@ async function autoTitle(conversationId: string, model: Model, provider: Provide
   } catch {
     // Judul otomatis tidak penting; abaikan semua kegagalan.
   }
+}
+
+/** Gambar hanya dikirim untuk pesan user terakhir yang membawa gambar sebanyak ini; yang lebih lama diganti teks penanda. */
+const IMAGE_MESSAGES_SENT = 2;
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+/** Lampiran di jalur aktif, siap untuk context builder (docs/BLUEPRINT.md 15.B). */
+async function contextAttachments(conversationId: string, path: Message[], vision: boolean): Promise<Map<string, ContextAttachment[]>> {
+  const out = new Map<string, ContextAttachment[]>();
+  const ids = new Set(path.map((m) => m.id));
+  const all = (await db.attachments.where("conversationId").equals(conversationId).sortBy("createdAt")).filter((a) => ids.has(a.messageId));
+  if (!all.length) return out;
+  const withImages = path.filter((m) => all.some((a) => a.messageId === m.id && a.kind === "image")).map((m) => m.id);
+  const sendImagesFor = new Set(vision ? withImages.slice(-IMAGE_MESSAGES_SENT) : []);
+  for (const a of all) {
+    const list = out.get(a.messageId) ?? [];
+    if (a.kind === "image") {
+      list.push({ kind: "image", name: a.name, dataUrl: sendImagesFor.has(a.messageId) ? await blobToDataUrl(a.blob) : null });
+    } else {
+      list.push({ kind: "document", name: a.name, text: a.extractedText ?? "", pages: a.pages, noText: a.noText });
+    }
+    out.set(a.messageId, list);
+  }
+  return out;
 }

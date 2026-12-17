@@ -1,7 +1,7 @@
 // Domain gambar yang dimuat otomatis (docs/BLUEPRINT.md 4.C, 11). Gambar dari domain lain
 // menunggu ketukan pengguna, karena URL yang ditulis model bisa membawa isi chat ke server lain.
 
-const TRUSTED = ["upload.wikimedia.org", "commons.wikimedia.org"];
+const TRUSTED = ["upload.wikimedia.org", "thumb.wikimedia.org", "commons.wikimedia.org"];
 
 export function isTrustedImage(src: string): boolean {
   try {
