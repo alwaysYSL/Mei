@@ -72,19 +72,19 @@ jobs:
           name: mei-dev-build-${{ github.run_number }}
           path: out/*.apk
 
-      - name: Terbitkan ke rilis "dev"
+      - name: Terbitkan sebagai pre-release dev-build-N
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # Setiap build punya rilisnya sendiri agar semua APK tetap tersimpan sebagai riwayat.
+          # Tidak ada rilis atau APK lama yang ditimpa atau dihapus.
+          TAG="dev-build-${VERSION_CODE}"
           APK="out/mei-dev-build-${VERSION_CODE}.apk"
-          NOTES="Mei Dev, build ${VERSION_CODE} dari branch ${GITHUB_REF_NAME}, commit ${GITHUB_SHA::7}. Build pengembangan, bukan rilis. Bisa dipasang sebagai update di atas build dev sebelumnya. Arsip kode sumber di halaman ini bisa lebih lama; lihat commit di atas."
-          if ! gh release view dev >/dev/null 2>&1; then
-            gh release create dev --prerelease --target "$GITHUB_SHA" --title "Mei Dev (build pengembangan)" --notes "$NOTES"
+          NOTES="Mei Dev, build ${VERSION_CODE} dari branch ${GITHUB_REF_NAME}, commit ${GITHUB_SHA::7}. Build pengembangan, bukan rilis. Bisa dipasang sebagai update di atas build dev sebelumnya."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Run yang diulang (nomor build sama): lengkapi rilis yang sudah ada tanpa menghapus apa pun.
+            gh release upload "$TAG" "$APK" || echo "APK build ini sudah ada."
           else
-            gh release edit dev --notes "$NOTES"
+            gh release create "$TAG" "$APK" --prerelease --latest=false --target "$GITHUB_SHA" --title "Mei Dev build ${VERSION_CODE}" --notes "$NOTES"
           fi
-          for a in $(gh release view dev --json assets --jq '.assets[].name'); do
-            gh release delete-asset dev "$a" --yes
-          done
-          gh release upload dev "$APK"

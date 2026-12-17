@@ -2,7 +2,8 @@ import { getSettings, setSetting, type UpdateInfo } from "../../core/db/reposito
 
 // Cek update dari GitHub Releases (docs/BLUEPRINT.md 4.H). Repo publik, jadi tanpa token.
 // - Mei (rilis): /releases/latest, yang mengabaikan pre-release seperti "dev".
-// - Mei Dev: rilis "dev", membandingkan nomor build di nama APK (mei-dev-build-N.apk).
+// - Mei Dev: pre-release `dev-build-N` (satu rilis per build, semuanya disimpan sebagai riwayat),
+//   ditambah rilis lama "dev" (sampai build 19). Nomor build dibaca dari nama APK mei-dev-build-N.apk.
 // Maksimal sekali sehari, kecuali diminta lewat Pengaturan.
 
 const API = "https://api.github.com/repos/alwaysYSL/Mei";
@@ -51,6 +52,7 @@ interface GhRelease {
   body: string | null;
   html_url: string;
   assets: GhAsset[];
+  prerelease?: boolean;
 }
 
 async function getJson<T>(path: string): Promise<T | null> {
@@ -69,15 +71,18 @@ async function getJson<T>(path: string): Promise<T | null> {
 /** Rilis terbaru di kanal aplikasi ini, tanpa membandingkan versi. */
 export async function fetchLatest(channel = __CHANNEL__): Promise<UpdateInfo | null> {
   if (channel === "dev") {
-    const r = await getJson<GhRelease>("/releases/tags/dev");
-    if (!r) return null;
-    let best: { n: number; url: string } | null = null;
-    for (const a of r.assets) {
-      const m = a.name.match(/^mei-dev-build-(\d+)\.apk$/);
-      if (m && (!best || Number(m[1]) > best.n)) best = { n: Number(m[1]), url: a.browser_download_url };
+    const list = await getJson<GhRelease[]>("/releases?per_page=50");
+    if (!list) return null;
+    let best: { n: number; url: string; page: string } | null = null;
+    for (const r of list) {
+      if (!r.prerelease || !(r.tag_name === "dev" || r.tag_name.startsWith("dev-build-"))) continue;
+      for (const a of r.assets) {
+        const m = a.name.match(/^mei-dev-build-(\d+)\.apk$/);
+        if (m && (!best || Number(m[1]) > best.n)) best = { n: Number(m[1]), url: a.browser_download_url, page: r.html_url };
+      }
     }
     if (!best) return null;
-    return { version: String(best.n), label: `Mei Dev build ${best.n}`, notes: "", apkUrl: best.url, pageUrl: r.html_url };
+    return { version: String(best.n), label: `Mei Dev build ${best.n}`, notes: "", apkUrl: best.url, pageUrl: best.page };
   }
   const r = await getJson<GhRelease>("/releases/latest");
   if (!r || !parseVersion(r.tag_name)) return null;
