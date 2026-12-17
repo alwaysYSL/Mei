@@ -45,6 +45,11 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
   // `undefined` selama memuat, agar kirim cepat setelah aplikasi dibuka tidak salah dialihkan.
   const providerCount = useLiveQuery(() => db.providers.count(), []);
   const busy = useLive((s) => (conversationId ? !!s.active[conversationId] : false));
+  // Garis kilau di tepi atas composer selama Mei bekerja dan belum menulis (mockup v1.2 nomor 24).
+  const working = useLive((s) => {
+    const id = conversationId ? s.active[conversationId] : undefined;
+    return !!id && !s.messages[id]?.text;
+  });
   const [sending, setSending] = useState(false);
   const online = useOnline();
   const editing = useUi((s) => (conversationId && s.editing && s.editing.conversationId === conversationId ? s.editing : null));
@@ -194,7 +199,8 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
           {COPY.webFreeModel}
         </div>
       )}
-      <div className="mb-3.5 rounded-[26px] border border-line bg-surface px-2 pt-1.5 pb-2 transition-colors duration-200 focus-within:border-muted">
+      <div className="relative mb-3.5 rounded-[26px] border border-line bg-surface px-2 pt-1.5 pb-2 transition-colors duration-200 focus-within:border-muted">
+        {working && <span className="composer-glow anim-fade" aria-hidden="true" />}
         {!editing && (
           <div className="px-1">
             <AttachmentTray items={pending} contextLength={model?.contextLength ?? null} onRemove={(id) => removePending(draftKey, id)} />

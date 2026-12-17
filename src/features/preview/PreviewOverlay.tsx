@@ -1,8 +1,8 @@
-import { RotateCw, Share2, X } from "lucide-react";
+import { Copy, RotateCw, Share2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBackToClose } from "../../components/ui/useBackToClose";
-import { shareFile } from "../../core/platform/native";
+import { copyText, haptic, shareFile } from "../../core/platform/native";
 import { useUi } from "../../stores/ui";
 
 // Pratinjau HTML/CSS/JS layar penuh (docs/BLUEPRINT.md 15.F, mockup v1.2 nomor 6).
@@ -47,6 +47,17 @@ export function PreviewOverlay({ code, onClose }: { code: string; onClose: () =>
           <div className="text-[15px] font-semibold">Pratinjau</div>
           <div className="truncate text-[11.5px] text-muted">Berjalan terisolasi, tanpa akses ke data Mei</div>
         </div>
+        <button
+          type="button"
+          aria-label="Salin kode"
+          onClick={() => {
+            haptic.tap();
+            void copyText(code).then((ok) => showToast(ok ? "Kode disalin" : "Gagal menyalin"));
+          }}
+          className="ripple grid size-10 place-items-center rounded-xl"
+        >
+          <Copy size={20} />
+        </button>
         <button
           type="button"
           aria-label="Muat ulang"

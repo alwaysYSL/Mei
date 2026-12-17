@@ -1,5 +1,5 @@
 import { Check, Download, Eye, LoaderCircle, Share2, SquareArrowOutUpRight, X } from "lucide-react";
-import { useContext, useMemo, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CustomRendererProps } from "streamdown/core";
 import { useBackToClose } from "../../components/ui/useBackToClose";
@@ -7,10 +7,11 @@ import { db } from "../../core/db/db";
 import { saveToDocuments, shareFile } from "../../core/platform/native";
 import { useUi } from "../../stores/ui";
 import { openAttachment } from "../attachments/open";
-import { MarkdownRenderer } from "../response/MarkdownRenderer";
 import { DocContext } from "./DocContext";
 import { docKind, KIND_LABEL, parseDocMeta, revisionName, type DocKind } from "./meta";
 import { wordCount } from "./parse";
+
+const DocPaper = lazy(() => import("./DocPaper"));
 
 // Kartu dokumen buatan Mei (docs/BLUEPRINT.md 15.J, mockup v1.2 nomor 7–9). Didaftarkan sebagai
 // custom renderer untuk blok ```dokumen. File baru dibuat saat pertama kali disimpan, dibagikan,
@@ -55,6 +56,10 @@ export function DocumentCard({ code, meta, isIncomplete }: CustomRendererProps) 
   const pages = Math.max(1, Math.ceil(words / WORDS_PER_PAGE));
   const peek = preview(code);
   const [busy, setBusy] = useState<"" | "save" | "share" | "open">("");
+  // Tombol simpan: "Menyimpan…", lalu "Tersimpan" selama 2 detik (mockup v1.2 nomor 20).
+  const [saved, setSaved] = useState(false);
+  const savedTimer = useRef<number | null>(null);
+  useEffect(() => () => void (savedTimer.current && window.clearTimeout(savedTimer.current)), []);
   const [file, setFile] = useState<{ blob: Blob; mime: string; based: boolean } | null>(null);
   const [viewing, setViewing] = useState(false);
 
@@ -70,7 +75,12 @@ export function DocumentCard({ code, meta, isIncomplete }: CustomRendererProps) 
     setBusy(what);
     try {
       const f = await make();
-      if (what === "save") showToast(`Tersimpan di ${await saveToDocuments(name, f.blob)}`);
+      if (what === "save") {
+        showToast(`Tersimpan di ${await saveToDocuments(name, f.blob)}`);
+        setSaved(true);
+        if (savedTimer.current) window.clearTimeout(savedTimer.current);
+        savedTimer.current = window.setTimeout(() => setSaved(false), 2000);
+      }
       else if (what === "share") await shareFile(name, f.blob);
       else await openAttachment({ id: `${name.length}${words}`, name, mimeType: f.mime, blob: f.blob });
     } catch (e) {
@@ -123,14 +133,7 @@ export function DocumentCard({ code, meta, isIncomplete }: CustomRendererProps) 
         >
           <Eye size={15} /> Lihat
         </button>
-        <button
-          type="button"
-          disabled={isIncomplete || !!busy}
-          onClick={() => void act("save")}
-          className="ripple flex items-center gap-1.5 rounded-pill border border-line px-3 py-2 text-[13px] disabled:opacity-40"
-        >
-          {busy === "save" ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />} Simpan ke HP
-        </button>
+        <SaveButton busy={busy === "save"} saved={saved} disabled={isIncomplete || (!!busy && busy !== "save")} onClick={() => void act("save")} />
         <button
           type="button"
           aria-label="Bagikan"
@@ -150,7 +153,19 @@ export function DocumentCard({ code, meta, isIncomplete }: CustomRendererProps) 
           {busy === "open" ? <LoaderCircle size={15} className="animate-spin" /> : <SquareArrowOutUpRight size={15} />}
         </button>
       </div>
-      {viewing && <DocumentViewer name={name} kind={kind} content={code} pages={pages} onClose={() => setViewing(false)} onSave={() => void act("save")} onOpen={() => void act("open")} />}
+      {viewing && (
+        <DocumentViewer
+          name={name}
+          kind={kind}
+          content={code}
+          pages={pages}
+          saving={busy === "save"}
+          saved={saved}
+          onClose={() => setViewing(false)}
+          onSave={() => void act("save")}
+          onOpen={() => void act("open")}
+        />
+      )}
     </div>
   );
 }
@@ -161,6 +176,8 @@ function DocumentViewer({
   kind,
   content,
   pages,
+  saving,
+  saved,
   onClose,
   onSave,
   onOpen,
@@ -169,6 +186,8 @@ function DocumentViewer({
   kind: DocKind;
   content: string;
   pages: number;
+  saving: boolean;
+  saved: boolean;
   onClose: () => void;
   onSave: () => void;
   onOpen: () => void;
@@ -186,17 +205,37 @@ function DocumentViewer({
         </div>
       </div>
       <div className="mx-3 min-h-0 flex-1 overflow-y-auto rounded-[6px] bg-white px-6 py-7 text-[#1a1a1a]">
-        {kind === "txt" ? <pre className="font-mono text-[12.5px] whitespace-pre-wrap">{content}</pre> : <div className="mei-paper"><MarkdownRenderer text={content} streaming={false} /></div>}
+        {kind === "txt" ? (
+          <pre className="font-mono text-[12.5px] whitespace-pre-wrap">{content}</pre>
+        ) : (
+          <Suspense fallback={<p className="text-[13px] text-[#737373]">Menyiapkan tampilan…</p>}>
+            <DocPaper content={content} />
+          </Suspense>
+        )}
       </div>
       <div className="flex shrink-0 gap-1.5 p-3">
-        <button type="button" onClick={onSave} className="ripple flex flex-1 items-center justify-center gap-1.5 rounded-pill bg-fg py-2.5 text-[13.5px] font-semibold text-on-accent">
-          <Download size={15} /> Simpan ke HP
-        </button>
+        <SaveButton wide busy={saving} saved={saved} onClick={onSave} />
         <button type="button" onClick={onOpen} className="ripple flex flex-1 items-center justify-center gap-1.5 rounded-pill border border-line py-2.5 text-[13.5px]">
           <SquareArrowOutUpRight size={15} /> {kind === "docx" ? "Buka di Word" : kind === "pdf" ? "Buka PDF" : "Buka"}
         </button>
       </div>
     </div>,
     document.body,
+  );
+}
+
+function SaveButton({ busy, saved, disabled = false, wide = false, onClick }: { busy: boolean; saved: boolean; disabled?: boolean; wide?: boolean; onClick: () => void }) {
+  const tone = saved ? "border-transparent bg-ok/15 font-semibold text-ok" : wide ? "border-transparent bg-fg font-semibold text-on-accent" : "border-line";
+  return (
+    <button
+      type="button"
+      disabled={disabled || busy}
+      onClick={onClick}
+      aria-live="polite"
+      className={`ripple flex items-center justify-center gap-1.5 rounded-pill border transition-colors duration-200 disabled:opacity-70 ${wide ? "flex-1 py-2.5 text-[13.5px]" : "px-3 py-2 text-[13px]"} ${tone}`}
+    >
+      {busy ? <LoaderCircle size={15} className="animate-spin" /> : saved ? <Check size={15} /> : <Download size={15} />}
+      {busy ? "Menyimpan…" : saved ? "Tersimpan" : "Simpan ke HP"}
+    </button>
   );
 }
