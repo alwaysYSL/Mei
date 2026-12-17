@@ -9,6 +9,7 @@ import { haptic } from "../../../core/platform/native";
 import { useOnline } from "../../../core/platform/online";
 import { COPY } from "../../persona/microcopy";
 import { useBackToClose } from "../../../components/ui/useBackToClose";
+import { ensureNotificationPermission } from "../background";
 import { BusyError, editMessage, NoModelError, sendMessage, stopConversation } from "../chat.service";
 
 // Composer (docs/DESIGN.md 5). Saat Mei menjawab, tombol kirim berubah menjadi tombol stop.
@@ -61,6 +62,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
     }
     setSending(true);
     haptic.tap();
+    void ensureNotificationPermission();
     try {
       if (editing && conversationId) {
         await editMessage(conversationId, editing.messageId, text);

@@ -25,6 +25,8 @@ export interface Settings {
   availableUpdate: UpdateInfo | null;
   /** Versi yang banner-nya ditutup dengan "Nanti". */
   dismissedUpdate: string | null;
+  /** Tawaran pengecualian optimasi baterai sudah pernah ditampilkan. */
+  batteryPromptShown: boolean;
 }
 
 export interface UpdateInfo {
@@ -38,7 +40,7 @@ export interface UpdateInfo {
 }
 
 /** Pengaturan milik perangkat ini, tidak ikut file cadangan. */
-export const DEVICE_SETTING_KEYS = ["lastExportAt", "lastUpdateCheckAt", "availableUpdate", "dismissedUpdate"];
+export const DEVICE_SETTING_KEYS = ["lastExportAt", "lastUpdateCheckAt", "availableUpdate", "dismissedUpdate", "batteryPromptShown"];
 
 export const DEFAULT_SETTINGS: Settings = {
   address: "Bos",
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lastUpdateCheckAt: null,
   availableUpdate: null,
   dismissedUpdate: null,
+  batteryPromptShown: false,
 };
 
 export async function getSettings(): Promise<Settings> {

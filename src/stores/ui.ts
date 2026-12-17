@@ -17,6 +17,9 @@ interface UiState {
   editing: { conversationId: string; messageId: string; prevDraft: string } | null;
   /** Pemilih model sedang dibuka untuk "Ulangi dengan model lain" pada jawaban ini. */
   regenFor: { conversationId: string; messageId: string } | null;
+  /** Dialog tawaran pengecualian optimasi baterai (docs/BLUEPRINT.md 15.A). */
+  batteryPromptOpen: boolean;
+  setBatteryPrompt: (open: boolean) => void;
   startEdit: (conversationId: string, messageId: string, text: string) => void;
   /** Keluar dari mode edit (dikirim atau dibatalkan); draf sebelum edit dikembalikan. */
   endEdit: () => void;
@@ -44,6 +47,8 @@ export const useUi = create<UiState>((set) => ({
   setIntro: (v) => set({ intro: v }),
   editing: null,
   regenFor: null,
+  batteryPromptOpen: false,
+  setBatteryPrompt: (open) => set({ batteryPromptOpen: open }),
   startEdit: (conversationId, messageId, text) =>
     set((s) => {
       const prevDraft = s.editing?.conversationId === conversationId ? s.editing.prevDraft : (s.drafts[conversationId] ?? "");

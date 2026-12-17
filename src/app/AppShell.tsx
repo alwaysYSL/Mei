@@ -5,7 +5,9 @@ import { Toast } from "../components/ui/Toast";
 import { useSettings } from "../core/db/repositories/settings";
 import { installBackButton } from "../core/platform/back-button";
 import { installRipple } from "../core/platform/ripple";
+import { installBackgroundWork } from "../features/chat/background";
 import { installAutoRetry } from "../features/chat/chat.service";
+import { BatteryPrompt, offerBatteryException } from "./BatteryPrompt";
 import { ChatSettingsSheet } from "../features/chat/ChatSettingsSheet";
 import { MessageInfoSheet } from "../features/chat/MessageInfoSheet";
 import { ModelSheet } from "../features/models/ModelSheet";
@@ -50,6 +52,7 @@ export function AppShell() {
 
   useEffect(() => installRipple(), []);
   useEffect(() => installAutoRetry(), []);
+  useEffect(() => installBackgroundWork((id) => navigate(`/c/${id}`), () => void offerBatteryException()), [navigate]);
 
   // Layar chat, KaTeX, dan highlighter kode dimuat setelah intro selesai dan aplikasi tenang,
   // agar membuka aplikasi tidak tersendat dan jawaban pertama tetap cepat (blueprint 9.A).
@@ -86,6 +89,7 @@ export function AppShell() {
       <ModelSheet />
       <ChatSettingsSheet />
       <MessageInfoSheet />
+      <BatteryPrompt />
       <Toast />
       {intro === "running" && <IntroOverlay />}
     </div>
