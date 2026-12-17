@@ -1184,6 +1184,8 @@ interface ImageResult {
 
 Disepakati 17 Desember 2026.
 
+**Status v1.3: selesai di kode.** Plugin `MeiSystem` (Java: `MeiSystemPlugin`, `PhoneFiles`, `PhoneData`) dan alat di `src/features/tools/phone-tools.ts`: `find_files`, `list_folder`, `read_file`, `analyze_storage`, `search_photos`, `view_photos` (hanya model vision, maks. 6 foto per panggilan dan 12 per jawaban, dikirim sebagai thumbnail 1024 px), `list_events`, `search_contacts`. Alat hanya dikirim jika sakelarnya menyala dan izin Android ada; tidak butuh kunci pencarian. Path untuk model relatif terhadap penyimpanan utama, dan setiap path diperiksa terhadap folder dikecualikan. Hasil alat tampil sebagai kartu (hanya hasil terakhir per jenis) dan dicatat ringkas di riwayat agar "hapus yang kedua" merujuk ke file yang benar. Perbedaan dari rencana: mengetuk foto membuka penampil galeri bawaan HP (bukan layar penuh di Mei), dan foto tidak punya tombol Lampirkan (file foto bisa dilampirkan lewat kartu file).
+
 - **Umum:** semua lewat tool calling (hanya model yang mendukung alat). Pengaturan → **Alat** (sebelumnya "Alat dan internet") punya sakelar **File**, **Galeri**, **Kalender**, **Kontak** dengan status izin dan tombol "Beri izin". Jika sakelar menyala, Mei memakai alatnya sendiri saat perlu, tanpa ikon di composer. Membaca berjalan otomatis; mengubah selalu lewat persetujuan (15.H). Sebelum izin sistem diminta, Mei menjelaskan bahwa isi yang dibaca ikut terkirim ke provider AI. Plugin native `MeiSystem` diperluas; semuanya berjalan di HP.
 - **File:** izin "Akses semua file" (`MANAGE_EXTERNAL_STORAGE`, Android 11+; diizinkan karena Mei tidak lewat Play Store; Android 10 ke bawah memakai izin penyimpanan). Pencarian lewat indeks MediaStore agar cepat. Alat: cari file (nama, jenis, folder, tanggal, ukuran), lihat isi folder, baca isi file (PDF, DOCX, teks, gambar, memakai pembaca lampiran 15.B), lampirkan ke chat. Kartu file: ikon jenis, nama, ukuran, tanggal, path lengkap; tombol **Buka**, **Lampirkan**, **Bagikan**, **Salin path**; hasil banyak ditumpuk dengan "+N lainnya". Membuka folder di aplikasi file tidak dijanjikan (Android tidak punya cara standar).
 - **Folder dikecualikan** (bisa diubah pengguna): `Android/data`, `Android/obb`, folder berawalan titik, dan sampah Mei.
@@ -1192,6 +1194,8 @@ Disepakati 17 Desember 2026.
 - **Kontak:** cari nama, nomor, email (`READ_CONTACTS`), kartu kontak dengan tombol Telepon, Pesan, Salin. Tidak mengubah kontak.
 
 ### H. Kelola file dengan persetujuan (v1.3)
+
+**Status v1.3: selesai di kode**, kecuali "simpan dokumen buatan Mei ke folder pilihan" (belum; dokumen tetap disimpan ke `Documents/Mei` lalu bisa dipindah dengan alat pindah). Alat: `move_files`, `rename_file`, `copy_files`, `create_folder`, `delete_files`, `add_event`, `update_event`, `delete_event`, serta `list_trash`, `restore_from_trash` (lewat persetujuan) dan `list_actions` (membaca riwayat aksi, termasuk dari chat lain). Mei tidak bisa menghapus isi sampah secara permanen; itu hanya dari layar Sampah Mei. Persetujuan menunggu di memori (`src/features/phone/approval.ts`): persetujuan yang tertunda saat aplikasi ditutup atau jawaban dihentikan tidak pernah dijalankan dan kartunya menjadi "Tidak dijalankan"/"Dihentikan". Kartu menampilkan 3 item pertama dan "+N lainnya" (keputusan 17 Desember 2026). Urungkan tersedia untuk semua aksi (salinan dan folder baru diurungkan dengan dipindah ke sampah) dan nonaktif selama Mei masih menjawab. Tidak ada yang ditimpa: pindah, salin, dan ganti nama gagal jika nama tujuan sudah ada. Riwayat aksi menyimpan 500 entri terakhir dan ikut terhapus saat "Hapus semua data"; catatan sampah tidak, karena merujuk ke file nyata.
 
 - Alat: ganti nama, pindah, salin, buat folder, hapus, dan simpan dokumen buatan Mei ke folder pilihan.
 - **Kartu persetujuan:** aksi dan path sebelum/sesudah, tombol **Setujui** dan **Tolak**; Mei menunggu jawaban sebelum melanjutkan. Banyak aksi sekaligus: daftar ringkas dengan centang per item dan **Setujui semua**.
@@ -1219,6 +1223,8 @@ Ditempatkan di v1.2 karena mengedit butuh lampiran dokumen (v1.1) sudah ada.
 - Library dimuat terpisah saat pertama kali membuat dokumen.
 
 ### L. Tambahan v1.3 (disepakati 17 Desember 2026)
+
+**Status v1.3: selesai di kode.** Kiriman masuk ke composer layar utama (bukan chat baru yang sudah dibuat), maksimal 5 lampiran. Bersihkan penyimpanan memakai `analyze_storage` (video ≥200 MB, unduhan >6 bulan, APK, duplikat dengan hash cepat, screenshot). "Selalu izinkan di chat ini" berlaku sampai aplikasi ditutup.
 
 - **Bagikan ke Mei:** Mei muncul di share sheet Android (intent `SEND` dan `SEND_MULTIPLE` untuk teks, link, gambar, PDF, DOCX, dan file teks). Membuka chat baru dengan lampiran atau teks sudah terisi di composer, belum terkirim.
 - **Bersihkan penyimpanan:** memakai alat file; mencari file terbesar, duplikat (ukuran dan hash sama), unduhan lama, dan screenshot menumpuk. Ringkasan per kategori dengan perkiraan ruang yang bisa dikosongkan; penghapusan lewat kartu persetujuan dan sampah.

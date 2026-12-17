@@ -19,6 +19,8 @@ import { BranchNav, type Branch } from "./BranchNav";
 import { Sources } from "./Sources";
 import { DocContext } from "../../documents/DocContext";
 import { ToolSteps } from "./ToolSteps";
+import { ApprovalCards } from "./ApprovalCard";
+import { PhoneOutputs } from "./PhoneCards";
 import { WaitingLine } from "./WaitingLine";
 import { ACTION_LABEL, errorCopy, type ErrorAction } from "../error-copy";
 
@@ -107,7 +109,13 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
         </div>
       )}
 
-      {m.toolSteps && m.toolSteps.length > 0 && <ToolSteps steps={m.toolSteps} answering={!!text} />}
+      {m.toolSteps && m.toolSteps.length > 0 && (
+        <>
+          <ToolSteps steps={m.toolSteps} answering={!!text} />
+          <PhoneOutputs steps={m.toolSteps} draftKey={conversation.id} />
+          <ApprovalCards steps={m.toolSteps} messageId={m.id} conversationId={conversation.id} streaming={streaming} />
+        </>
+      )}
 
       {text && (
         <DocContext.Provider value={docCtx}>

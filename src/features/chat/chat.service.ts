@@ -9,7 +9,9 @@ import { rememberRejectedParam } from "../../core/db/repositories/providers";
 import { getSettings } from "../../core/db/repositories/settings";
 import { TITLE_PROMPT } from "../../core/context/prompts";
 import type { Attachment, Conversation, Message, MessageError, Model, Provider, Source, TokenUsage, ToolStep } from "../../core/db/types";
-import type { WireMessage } from "../../core/api/request-builder";
+import type { WireMessage, WirePart } from "../../core/api/request-builder";
+import { phoneGuide, phoneState, phoneToolDefinitions } from "../tools/phone-tools";
+import { phoneMemo } from "../phone/memo";
 import type { ToolCall } from "../../core/api/client";
 import { readSecret } from "../../core/platform/secrets";
 import { FORCE_WEB_NOTE, parseArgs, runTool, TOOL_GUIDE, toolDefinitions } from "../tools/registry";
@@ -33,6 +35,8 @@ import { currentQuota, useLive } from "../../stores/live";
 
 const SAVE_EVERY_MS = 1000;
 const DEFAULT_RETRY_S = 30;
+/** Batas foto dari alat yang dilihat model dalam satu jawaban. */
+const MAX_TOOL_IMAGES = 12;
 /** Penanda job yang sudah diklaim tetapi pesan assistant-nya belum dibuat. */
 const PENDING = "pending";
 
@@ -401,13 +405,26 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     // pengguna menyalakan ikon internet atau pencarian otomatis aktif. Tidak untuk Continue.
     const userMsg = path[path.length - 1];
     const forceWeb = !!userMsg?.web;
+    const vision = effectiveCapabilities(model).vision !== false;
     const toolCapable = effectiveCapabilities(model).tools !== false && !model.overrides.rejectedParams?.includes("tools");
     const searchKey = toolCapable && !base && (forceWeb || settings.autoSearch) ? await readSecret(searchKeyName(settings.searchProvider)) : null;
-    const tools = searchKey?.status === "ok" ? toolDefinitions(settings) : undefined;
+    const webTools = searchKey?.status === "ok" ? toolDefinitions(settings) : [];
+    // Akses HP (docs/BLUEPRINT.md 15.G): tidak butuh kunci pencarian, hanya pengaturan dan izin Android.
+    const phone = await phoneState(settings);
+    const phoneTools = toolCapable && !base ? phoneToolDefinitions(phone, vision) : [];
+    const allTools = [...webTools, ...phoneTools];
+    const tools = allTools.length ? allTools : undefined;
+    const guides = [
+      webTools.length ? (forceWeb ? `${TOOL_GUIDE}\n\n${FORCE_WEB_NOTE}` : TOOL_GUIDE) : "",
+      phoneTools.length ? phoneGuide(phone) : "",
+    ].filter(Boolean);
     const ctx = buildContext({
       attachments,
       appVersion: __APP_VERSION__,
-      toolGuide: tools ? (forceWeb ? `${TOOL_GUIDE}\n\n${FORCE_WEB_NOTE}` : TOOL_GUIDE) : undefined,
+      toolGuide: guides.length ? guides.join("\n\n") : undefined,
+      web: webTools.length > 0,
+      phone,
+      toolMemo: phoneMemo,
       inlineImages: settings.inlineImages,
       path,
       continuation: base?.text,
@@ -452,6 +469,8 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       const extra: WireMessage[] = [];
       const steps: ToolStep[] = [];
       const sources: Source[] = [];
+      const earlierSteps = path.flatMap((m) => m.toolSteps ?? []);
+      let imagesSent = 0;
       const maxSteps = Math.max(1, settings.maxToolSteps);
       let rateWaits = 0;
       for (;;) {
@@ -502,6 +521,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
           content: pre.trim() || null,
           tool_calls: calls.map((c, i) => ({ id: c.id || `call_${steps.length + i}`, type: "function", function: { name: c.name, arguments: c.arguments || "{}" } })),
         });
+        const images: WirePart[] = [];
         for (const [i, c] of calls.entries()) {
           const callId = c.id || `call_${steps.length}`;
           if (steps.length >= maxSteps) {
@@ -511,12 +531,38 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
           const args = parseArgs(c.arguments);
           const step: ToolStep = { id: `${callId}-${i}`, name: c.name, args, status: "running", summary: "", startedAt: Date.now() };
           steps.push(step);
-          await update({ toolSteps: [...steps], sources: [...sources] });
-          const out = await runTool(c.name, args, { settings, signal, sources });
+          const save = () => update({ toolSteps: [...steps], sources: [...sources] });
+          await save();
+          let out;
+          try {
+            out = await runTool(c.name, args, {
+              settings,
+              signal,
+              sources,
+              conversationId: conv.id,
+              messageId: id,
+              step,
+              steps: [...earlierSteps, ...steps],
+              save,
+              vision,
+            });
+          } catch (e) {
+            // Dihentikan saat menunggu persetujuan: simpan status kartunya sebelum keluar.
+            Object.assign(step, { status: "error", summary: "Dihentikan", endedAt: Date.now() });
+            await save();
+            throw e;
+          }
           Object.assign(step, out.step, { endedAt: Date.now() });
-          await update({ toolSteps: [...steps], sources: [...sources] });
+          await save();
           extra.push({ role: "tool", tool_call_id: callId, content: out.content });
+          for (const img of out.images ?? []) {
+            if (imagesSent >= MAX_TOOL_IMAGES) break;
+            imagesSent++;
+            images.push({ type: "text", text: img.label }, { type: "image_url", image_url: { url: img.dataUrl } });
+          }
         }
+        // Gambar tidak bisa dikirim di pesan alat, jadi dikirim sebagai pesan user setelahnya.
+        if (images.length) extra.push({ role: "user", content: [{ type: "text", text: "Images from the tool results above (sent by the app, not typed by the user):" }, ...images] });
         if (await stoppedEarly()) return;
         body = bodyFor(extra, steps.length < maxSteps);
       }

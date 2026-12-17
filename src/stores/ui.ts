@@ -27,6 +27,9 @@ interface UiState {
   /** Ikon internet di composer menyala (docs/BLUEPRINT.md 15.E). Bertahan selama sesi. */
   web: boolean;
   setWeb: (on: boolean) => void;
+  /** Kiriman terakhir dari "Bagikan ke Mei" yang masih di layar utama (docs/BLUEPRINT.md 15.G). */
+  shared: "file" | "files" | "text" | null;
+  setShared: (v: "file" | "files" | "text" | null) => void;
   /** Dialog tawaran pengecualian optimasi baterai (docs/BLUEPRINT.md 15.A). */
   batteryPromptOpen: boolean;
   setBatteryPrompt: (open: boolean) => void;
@@ -70,6 +73,8 @@ export const useUi = create<UiState>((set) => ({
   regenFor: null,
   web: false,
   setWeb: (on) => set({ web: on }),
+  shared: null,
+  setShared: (v) => set({ shared: v }),
   batteryPromptOpen: false,
   setBatteryPrompt: (open) => set({ batteryPromptOpen: open }),
   startEdit: (conversationId, messageId, text) =>

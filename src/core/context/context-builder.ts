@@ -1,6 +1,6 @@
 import type { WireMessage, WirePart } from "../api/request-builder";
 import type { Message, Persona } from "../db/types";
-import { appGuide, CONTINUE_PROMPT, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
+import { appGuide, type AppGuideVars, CONTINUE_PROMPT, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
 
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
 
@@ -50,6 +50,12 @@ export interface ContextInput {
   inlineImages?: boolean;
   /** Versi aplikasi untuk panduan aplikasi. */
   appVersion?: string;
+  /** Alat internet dikirim (default: ada panduan alat). */
+  web?: boolean;
+  /** Status akses HP untuk panduan aplikasi. */
+  phone?: AppGuideVars["phone"];
+  /** Catatan hasil alat yang disambung ke jawaban lama (docs/BLUEPRINT.md 15.H). */
+  toolMemo?: (m: Message) => string | null;
   /** messageId → lampiran pesan itu. */
   attachments?: Map<string, ContextAttachment[]>;
   now?: Date;
@@ -75,7 +81,9 @@ export function buildSystemPrompt(input: ContextInput): string {
     );
   }
   const imageCount = [...(input.attachments?.values() ?? [])].flat().filter((a) => a.kind === "image").length;
-  parts.push(appGuide({ web: !!input.toolGuide, inlineImages: !!input.inlineImages, imageCount, appVersion: input.appVersion ?? "1" }));
+  parts.push(
+    appGuide({ web: input.web ?? !!input.toolGuide, inlineImages: !!input.inlineImages, imageCount, appVersion: input.appVersion ?? "1", phone: input.phone }),
+  );
   parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE);
   if (input.inlineImages) parts.push(IMAGE_GUIDE);
   if (input.toolGuide) parts.push(input.toolGuide);
@@ -112,7 +120,8 @@ export function buildContext(input: ContextInput): ContextResult {
     const m = history[i];
     const atts = input.attachments?.get(m.id) ?? [];
     const isLast = i === history.length - 1;
-    let wire = toWire(m, atts);
+    const memo = m.role === "assistant" ? input.toolMemo?.(m) : null;
+    let wire = toWire(m, atts, undefined, memo);
     let cost = costOf(wire);
     if (isLast && cost > budget - used && atts.some((a) => a.kind === "document")) {
       wire = toWire(m, atts, Math.max(0, budget - used - (cost - docChars(atts) / CHARS_PER_TOKEN)) * CHARS_PER_TOKEN);
@@ -151,7 +160,8 @@ function docLabel(a: Extract<ContextAttachment, { kind: "document" }>): string {
  * Pesan untuk dikirim. Dokumen masuk sebagai teks berlabel sebelum isi pesan, gambar sebagai
  * `image_url`. `docBudget`: batas total karakter teks dokumen (untuk memotong lampiran panjang).
  */
-function toWire(m: Message, atts: ContextAttachment[], docBudget?: number): WireMessage {
+function toWire(m: Message, atts: ContextAttachment[], docBudget?: number, memo?: string | null): WireMessage {
+  if (memo) return { role: m.role, content: `${m.content}\n\n${memo}` };
   if (!atts.length || m.role !== "user") return { role: m.role, content: m.content };
   const parts: WirePart[] = [];
   const total = docChars(atts);

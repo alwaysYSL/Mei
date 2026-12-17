@@ -12,5 +12,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MeiSystemPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        // Scrollbar bawaan WebView berkedip di tepi kanan saat keyboard muncul; Mei tidak memakainya.
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().setVerticalScrollBarEnabled(false);
+            getBridge().getWebView().setHorizontalScrollBarEnabled(false);
+        }
     }
 }

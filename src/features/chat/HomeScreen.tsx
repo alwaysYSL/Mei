@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Header } from "../../components/layout/Header";
 import { MeiMark } from "../../components/ui/MeiMark";
 import { useSettings } from "../../core/db/repositories/settings";
@@ -15,6 +15,12 @@ export function HomeScreen() {
   // Saran disembunyikan begitu pengguna mulai mengetik, agar composer yang memanjang tidak menimpanya.
   const typing = useUi((s) => !!s.drafts.home || !!s.pending.home?.length);
   const intro = useUi((s) => s.intro);
+  // Kiriman dari aplikasi lain: kalimat di bawah sapaan menyesuaikan, sampai draf dikirim atau dikosongkan.
+  const shared = useUi((s) => s.shared);
+  const setShared = useUi((s) => s.setShared);
+  useEffect(() => {
+    if (shared && !typing) setShared(null);
+  }, [shared, typing, setShared]);
   // Contoh di kartu saran diganti setiap layar dibuka (docs/DESIGN.md 6).
   const [seed] = useState(() => Math.floor(Math.random() * 1000));
 
@@ -34,7 +40,9 @@ export function HomeScreen() {
             <h1 className="text-[28px] leading-[1.15] font-semibold tracking-[-0.02em]">
               {settings ? greeting(settings.address) : "\u00a0"}
             </h1>
-            <p className="mt-2 text-[15px] text-muted">{GREETING_SUB}</p>
+            <p className="mt-2 text-[15px] text-muted">
+              {shared === "text" ? "Teks kirimanmu sudah di kotak pesan." : shared ? "File kirimanmu sudah siap. Mau diapakan?" : GREETING_SUB}
+            </p>
           </div>
         </div>
         <div className={`grid grid-cols-2 gap-2.5 pb-3 ${typing ? "hidden" : intro === "running" ? "opacity-0" : "anim-msg"}`}>

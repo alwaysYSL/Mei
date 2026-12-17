@@ -194,9 +194,13 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
   };
 }
 
-/** Menghapus semua tabel. API key dihapus terpisah lewat clearAllSecrets(). */
+/**
+ * Menghapus semua tabel. API key dihapus terpisah lewat clearAllSecrets(). Catatan Sampah Mei
+ * dipertahankan karena merujuk ke file nyata di HP: tanpa catatan itu, file di sampah tidak bisa
+ * dikembalikan dan tidak pernah dibersihkan otomatis.
+ */
 export async function wipeDatabase() {
-  const tables = [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.imageCache];
+  const tables = [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.imageCache, db.actions];
   await db.transaction("rw", tables, async () => {
     await Promise.all(tables.map((t) => t.clear()));
   });

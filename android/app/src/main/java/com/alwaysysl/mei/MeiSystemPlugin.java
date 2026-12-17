@@ -1,26 +1,103 @@
 package com.alwaysysl.mei;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
 import android.os.PowerManager;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
-import java.io.File;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
 
 /**
- * Plugin kecil milik Mei untuk hal sistem yang tidak ada di plugin resmi.
- * - Status dan permintaan pengecualian optimasi baterai (docs/BLUEPRINT.md 15.A).
- * - Membuka file (lampiran) di aplikasi bawaan HP lewat FileProvider (15.B).
+ * Plugin native milik Mei.
+ * - Pengecualian optimasi baterai (docs/BLUEPRINT.md 15.A) dan membuka file (15.B).
+ * - Akses HP v1.3 (15.G, 15.H, 15.L): file, galeri, kalender, kontak, Bagikan ke Mei.
+ * Metode berat dijalankan di thread terpisah agar antrean plugin tidak tertahan.
  */
-@CapacitorPlugin(name = "MeiSystem")
+@CapacitorPlugin(
+    name = "MeiSystem",
+    permissions = {
+        @Permission(alias = "storageLegacy", strings = { Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE }),
+        @Permission(alias = "media", strings = { "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO" }),
+        @Permission(alias = "calendar", strings = { Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR }),
+        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS })
+    }
+)
 public class MeiSystemPlugin extends Plugin {
+
+    private static final long MAX_READ_BYTES = 25L * 1024 * 1024;
+    private final List<JSObject> sharedItems = new ArrayList<>();
+
+    @Override
+    public void load() {
+        Intent i = getActivity().getIntent();
+        if (i != null) collectShare(i);
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        if (collectShare(intent)) notifyListeners("shareReceived", new JSObject());
+    }
+
+    private void background(PluginCall call, Runnable r) {
+        new Thread(() -> {
+            try {
+                r.run();
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
+            }
+        }).start();
+    }
+
+    /**
+     * Angka dari JS sebagai long. PluginCall.getLong hanya menerima nilai yang tersimpan sebagai Long,
+     * sedangkan angka kecil (id foto, id acara) masuk sebagai Integer dan terbaca sebagai default.
+     */
+    private static long num(PluginCall call, String name, long def) {
+        Object v = call.getData().opt(name);
+        if (v instanceof Number) return ((Number) v).longValue();
+        if (v instanceof String) {
+            try {
+                return Long.parseLong((String) v);
+            } catch (NumberFormatException ignored) {}
+        }
+        return def;
+    }
+
+    private static int count(PluginCall call, String name, int def) {
+        return (int) num(call, name, def);
+    }
+
+    private static List<String> strings(JSONArray arr) {
+        List<String> out = new ArrayList<>();
+        if (arr == null) return out;
+        for (int i = 0; i < arr.length(); i++) out.add(arr.optString(i));
+        return out;
+    }
+
+    // ---- Baterai dan membuka file ----
 
     @PluginMethod
     public void isIgnoringBatteryOptimizations(PluginCall call) {
@@ -30,7 +107,6 @@ public class MeiSystemPlugin extends Plugin {
         call.resolve(ret);
     }
 
-    /** Membuka dialog sistem "Izinkan aplikasi berjalan di latar belakang?". */
     @SuppressLint("BatteryLife")
     @PluginMethod
     public void requestIgnoreBatteryOptimizations(PluginCall call) {
@@ -40,7 +116,6 @@ public class MeiSystemPlugin extends Plugin {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(intent);
         } catch (Exception e) {
-            // Beberapa ROM tidak punya dialog ini: buka daftar optimasi baterai.
             try {
                 Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
                 fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -53,7 +128,6 @@ public class MeiSystemPlugin extends Plugin {
         call.resolve();
     }
 
-    /** Halaman info aplikasi, tempat pengaturan baterai/latar belakang khusus pabrikan biasanya berada. */
     @PluginMethod
     public void openAppSettings(PluginCall call) {
         try {
@@ -67,7 +141,6 @@ public class MeiSystemPlugin extends Plugin {
         }
     }
 
-    /** Membuka file milik Mei (path absolut atau file://) dengan aplikasi yang cocok. */
     @PluginMethod
     public void openFile(PluginCall call) {
         String path = call.getString("path");
@@ -90,5 +163,348 @@ public class MeiSystemPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("Tidak ada aplikasi untuk membuka file ini.");
         }
+    }
+
+    /** Telepon atau SMS dari kartu kontak (aplikasi Telepon/Pesan terbuka, tidak langsung memanggil). */
+    @PluginMethod
+    public void openIntent(PluginCall call) {
+        String action = call.getString("action", "");
+        String value = call.getString("value", "");
+        try {
+            Intent i = "sms".equals(action)
+                ? new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(value)))
+                : "email".equals(action)
+                    ? new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + value))
+                    : new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(value)));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Aplikasi untuk ini tidak tersedia.");
+        }
+    }
+
+    // ---- Izin akses HP ----
+
+    private boolean hasAllFiles() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) return Environment.isExternalStorageManager();
+        return getPermissionState("storageLegacy") == PermissionState.GRANTED;
+    }
+
+    private boolean hasMedia() {
+        if (hasAllFiles()) return true;
+        if (Build.VERSION.SDK_INT >= 33) return getPermissionState("media") == PermissionState.GRANTED;
+        return getPermissionState("storageLegacy") == PermissionState.GRANTED;
+    }
+
+    @PluginMethod
+    public void accessStatus(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("files", hasAllFiles());
+        o.put("gallery", hasMedia());
+        o.put("calendar", getPermissionState("calendar") == PermissionState.GRANTED);
+        o.put("contacts", getPermissionState("contacts") == PermissionState.GRANTED);
+        call.resolve(o);
+    }
+
+    /** Membuka layar sistem "Akses semua file" (Android 11+), atau meminta izin penyimpanan lama. */
+    @PluginMethod
+    public void requestAllFiles(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getContext().getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+            } catch (Exception e) {
+                Intent i = new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+            }
+            call.resolve();
+        } else {
+            requestPermissionForAlias("storageLegacy", call, "permissionDone");
+        }
+    }
+
+    @PluginMethod
+    public void requestAccess(PluginCall call) {
+        String kind = call.getString("kind", "");
+        String alias = "gallery".equals(kind) ? (Build.VERSION.SDK_INT >= 33 ? "media" : "storageLegacy") : kind;
+        requestPermissionForAlias(alias, call, "permissionDone");
+    }
+
+    @com.getcapacitor.annotation.PermissionCallback
+    private void permissionDone(PluginCall call) {
+        accessStatus(call);
+    }
+
+    // ---- File ----
+
+    @PluginMethod
+    public void searchFiles(PluginCall call) {
+        background(call, () -> {
+            JSObject r = new JSObject();
+            r.put("files", PhoneFiles.search(
+                getContext(),
+                call.getString("query", ""),
+                strings(call.getArray("extensions", new JSArray())),
+                call.getString("folder", ""),
+                num(call, "after", 0L),
+                num(call, "before", 0L),
+                num(call, "minSize", 0L),
+                call.getString("sort", "date"),
+                count(call, "limit", 30),
+                strings(call.getArray("excluded", new JSArray()))
+            ));
+            r.put("root", PhoneFiles.root());
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void listFolder(PluginCall call) {
+        background(call, () -> {
+            try {
+                JSObject r = new JSObject();
+                r.put("files", PhoneFiles.list(call.getString("path", ""), strings(call.getArray("excluded", new JSArray()))));
+                r.put("root", PhoneFiles.root());
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void readFile(PluginCall call) {
+        background(call, () -> {
+            try {
+                JSObject r = new JSObject();
+                r.put("data", PhoneFiles.readBase64(call.getString("path", ""), MAX_READ_BYTES));
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void writeFile(PluginCall call) {
+        background(call, () -> {
+            try {
+                String path = call.getString("path", "");
+                PhoneFiles.writeBase64(path, call.getString("data", ""));
+                PhoneFiles.scan(getContext(), path);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stat(PluginCall call) {
+        File f = new File(call.getString("path", ""));
+        JSObject r = new JSObject();
+        r.put("exists", f.exists());
+        if (f.exists()) r.put("file", PhoneFiles.fileJson(f));
+        call.resolve(r);
+    }
+
+    /** Operasi file: move (juga ganti nama), copy, mkdir, delete permanen (hanya untuk sampah). */
+    @PluginMethod
+    public void fileOp(PluginCall call) {
+        background(call, () -> {
+            String op = call.getString("op", "");
+            String from = call.getString("from", "");
+            String to = call.getString("to", "");
+            try {
+                switch (op) {
+                    case "move":
+                        PhoneFiles.move(new File(from), new File(to));
+                        PhoneFiles.scan(getContext(), from, to);
+                        break;
+                    case "copy":
+                        if (new File(to).exists()) throw new Exception("Sudah ada file dengan nama itu.");
+                        PhoneFiles.copy(new File(from), new File(to));
+                        PhoneFiles.scan(getContext(), to);
+                        break;
+                    case "mkdir":
+                        File d = new File(to);
+                        if (!d.exists() && !d.mkdirs()) throw new Exception("Folder tidak bisa dibuat.");
+                        break;
+                    case "delete":
+                        if (!PhoneFiles.deleteRecursive(new File(from))) throw new Exception("File tidak bisa dihapus.");
+                        PhoneFiles.scan(getContext(), from);
+                        break;
+                    default:
+                        throw new Exception("Operasi tidak dikenal.");
+                }
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void analyzeStorage(PluginCall call) {
+        background(call, () -> call.resolve(PhoneFiles.analyze(getContext(), strings(call.getArray("excluded", new JSArray())))));
+    }
+
+    // ---- Galeri ----
+
+    @PluginMethod
+    public void searchMedia(PluginCall call) {
+        background(call, () -> {
+            JSObject r = new JSObject();
+            r.put("items", PhoneData.media(getContext(), call.getString("type", "image"), call.getString("album", ""), call.getString("query", ""), num(call, "after", 0L), num(call, "before", 0L), count(call, "limit", 24)));
+            r.put("albums", PhoneData.albums(getContext()));
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void thumbnail(PluginCall call) {
+        background(call, () -> {
+            try {
+                JSObject r = new JSObject();
+                r.put("data", PhoneData.thumbnail(getContext(), num(call, "id", 0L), call.getBoolean("video", false), count(call, "size", 256)));
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    // ---- Kalender ----
+
+    @PluginMethod
+    public void calendarEvents(PluginCall call) {
+        background(call, () -> {
+            JSObject r = new JSObject();
+            r.put("events", PhoneData.events(getContext(), num(call, "start", 0L), num(call, "end", 0L), call.getString("query", "")));
+            r.put("calendars", PhoneData.calendars(getContext()));
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void calendarEvent(PluginCall call) {
+        JSObject e = PhoneData.event(getContext(), num(call, "id", 0L));
+        JSObject r = new JSObject();
+        if (e != null) r.put("event", e);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void calendarWrite(PluginCall call) {
+        background(call, () -> {
+            try {
+                String op = call.getString("op", "");
+                JSObject ev = call.getObject("event", new JSObject());
+                JSObject r = new JSObject();
+                if ("insert".equals(op)) r.put("id", PhoneData.insertEvent(getContext(), num(call, "calendarId", 0L), ev));
+                else if ("update".equals(op)) PhoneData.updateEvent(getContext(), num(call, "id", 0L), ev);
+                else if ("delete".equals(op)) PhoneData.deleteEvent(getContext(), num(call, "id", 0L));
+                else throw new Exception("Operasi tidak dikenal.");
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    // ---- Kontak ----
+
+    @PluginMethod
+    public void searchContacts(PluginCall call) {
+        background(call, () -> {
+            JSObject r = new JSObject();
+            r.put("contacts", PhoneData.contacts(getContext(), call.getString("query", ""), count(call, "limit", 10)));
+            call.resolve(r);
+        });
+    }
+
+    // ---- Bagikan ke Mei ----
+
+    private String displayName(Uri uri) {
+        try (Cursor c = getContext().getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) {}
+        String last = uri.getLastPathSegment();
+        return last != null ? last : "lampiran";
+    }
+
+    /** File dari aplikasi lain disalin ke cache Mei, agar bisa dibaca seperti lampiran biasa. */
+    private JSObject copyShared(Uri uri, String mime) {
+        try {
+            String name = displayName(uri).replaceAll("[\\\\/:*?\"<>|]", "_");
+            File dir = new File(getContext().getCacheDir(), "bagikan");
+            if (!dir.exists()) dir.mkdirs();
+            File out = new File(dir, System.currentTimeMillis() + "-" + name);
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri); OutputStream os = new FileOutputStream(out)) {
+                if (in == null) return null;
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            }
+            JSObject o = new JSObject();
+            o.put("kind", "file");
+            o.put("path", out.getAbsolutePath());
+            o.put("name", name);
+            o.put("mime", mime != null ? mime : getContext().getContentResolver().getType(uri));
+            o.put("size", out.length());
+            return o;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private boolean collectShare(Intent intent) {
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return false;
+        String type = intent.getType();
+        List<Uri> uris = new ArrayList<>();
+        if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Uri> list = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (list != null) uris.addAll(list);
+        } else {
+            Uri u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) uris.add(u);
+        }
+        ClipData clip = intent.getClipData();
+        if (uris.isEmpty() && clip != null) for (int i = 0; i < clip.getItemCount(); i++) if (clip.getItemAt(i).getUri() != null) uris.add(clip.getItemAt(i).getUri());
+        boolean any = false;
+        for (Uri u : uris) {
+            JSObject o = copyShared(u, uris.size() == 1 ? type : null);
+            if (o != null) {
+                sharedItems.add(o);
+                any = true;
+            }
+        }
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (text != null && text.length() > 0) {
+            JSObject o = new JSObject();
+            o.put("kind", "text");
+            o.put("text", text.toString());
+            String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+            if (subject != null) o.put("subject", subject);
+            sharedItems.add(o);
+            any = true;
+        }
+        // Intent yang sama tidak dibaca dua kali (misalnya setelah aplikasi diputar).
+        intent.setAction(Intent.ACTION_MAIN);
+        return any;
+    }
+
+    @PluginMethod
+    public void takeShared(PluginCall call) {
+        JSArray arr = new JSArray();
+        for (JSObject o : sharedItems) arr.put(o);
+        sharedItems.clear();
+        JSObject r = new JSObject();
+        r.put("items", arr);
+        call.resolve(r);
     }
 }

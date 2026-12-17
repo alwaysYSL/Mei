@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { AppSetting, Attachment, Conversation, ImageCacheEntry, Message, Model, Provider } from "./types";
+import type { ActionLogEntry, AppSetting, Attachment, Conversation, ImageCacheEntry, Message, Model, Provider, TrashEntry } from "./types";
 
 // Schema database lokal (docs/BLUEPRINT.md 7). API key TIDAK disimpan di sini,
 // melainkan di secure storage lewat core/platform/secrets.ts.
@@ -14,6 +14,8 @@ export class MeiDatabase extends Dexie {
   settings!: EntityTable<AppSetting, "key">;
   attachments!: EntityTable<Attachment, "id">;
   imageCache!: EntityTable<ImageCacheEntry, "query">;
+  trash!: EntityTable<TrashEntry, "id">;
+  actions!: EntityTable<ActionLogEntry, "id">;
 
   constructor() {
     super("mei");
@@ -29,12 +31,17 @@ export class MeiDatabase extends Dexie {
       attachments: "id, messageId, conversationId",
       imageCache: "query, createdAt",
     });
+    // v1.3: sampah Mei dan riwayat aksi (docs/BLUEPRINT.md 15.H).
+    this.version(3).stores({
+      trash: "id, deletedAt",
+      actions: "id, at",
+    });
   }
 }
 
 export const db = new MeiDatabase();
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** UUID v4. randomUUID hanya ada di secure context, jadi ada cadangan lewat getRandomValues. */
 export function newId(): string {

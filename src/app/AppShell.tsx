@@ -15,6 +15,8 @@ import { ModelSheet } from "../features/models/ModelSheet";
 import { COPY } from "../features/persona/microcopy";
 import { checkForUpdate } from "../features/updates/updates";
 import { preloadInBackground } from "./preload";
+import { installShareIntake } from "../features/phone/share-intake";
+import { purgeOldTrash } from "../features/phone/trash";
 import { useUi } from "../stores/ui";
 import { IntroOverlay } from "./IntroOverlay";
 import { useApplyTheme } from "./useTheme";
@@ -52,6 +54,13 @@ export function AppShell() {
   );
 
   useEffect(() => installRipple(), []);
+  // Kiriman dari aplikasi lain masuk ke layar utama (docs/BLUEPRINT.md 15.G).
+  useEffect(() => installShareIntake(() => navigate("/")), [navigate]);
+  // Isi Sampah Mei yang lebih dari 30 hari dihapus permanen (docs/BLUEPRINT.md 15.H).
+  useEffect(() => {
+    const t = setTimeout(() => void purgeOldTrash().catch(() => {}), 8000);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => installAutoRetry(), []);
   useEffect(() => installBackgroundWork((id) => navigate(`/c/${id}`), () => void offerBatteryException()), [navigate]);
 

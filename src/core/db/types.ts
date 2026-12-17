@@ -128,6 +128,103 @@ export interface ToolStep {
   error?: string;
   startedAt: number;
   endedAt?: number;
+  /** Hasil yang ditampilkan sebagai kartu (file, foto, agenda, kontak, penyimpanan). */
+  output?: StepOutput;
+  /** Aksi yang mengubah sesuatu dan menunggu persetujuan (docs/BLUEPRINT.md 15.H). */
+  approval?: Approval;
+}
+
+export interface FileInfo {
+  path: string;
+  name: string;
+  size: number;
+  modified: number;
+  dir?: boolean;
+}
+
+export interface MediaInfo {
+  id: number;
+  path: string;
+  name: string;
+  size: number;
+  taken: number;
+  album: string | null;
+  width: number;
+  height: number;
+  video: boolean;
+}
+
+export interface EventInfo {
+  id: number;
+  title: string;
+  start: number;
+  end: number;
+  allDay: boolean;
+  location?: string | null;
+  calendar?: string | null;
+}
+
+export type StepOutput =
+  | { type: "files"; files: FileInfo[]; total: number }
+  | { type: "photos"; items: MediaInfo[]; viewed?: number[] }
+  | { type: "events"; events: EventInfo[]; start: number; end: number }
+  | { type: "contacts"; contacts: { id: number; name: string; phones: string[]; emails: string[] }[] }
+  | { type: "storage"; total: number; free: number; scanned: number; categories: { key: string; count: number; bytes: number }[] };
+
+export type UndoOp =
+  | { op: "move"; from: string; to: string }
+  | { op: "restore"; trashId: string }
+  | { op: "remove"; path: string }
+  | { op: "event-delete"; id: number }
+  | { op: "event-update"; id: number; before: Partial<EventInfo> & { description?: string | null } }
+  | { op: "event-insert"; calendarId: number; event: Partial<EventInfo> & { description?: string | null } };
+
+export interface ApprovalItem {
+  id: string;
+  label: string;
+  from?: string;
+  to?: string;
+  checked: boolean;
+}
+
+export type ApprovalOp = "move" | "rename" | "copy" | "mkdir" | "delete" | "restore" | "event-add" | "event-update" | "event-delete";
+
+export interface Approval {
+  kind: "files" | "calendar";
+  op: ApprovalOp;
+  title: string;
+  subtitle?: string;
+  items: ApprovalItem[];
+  status: "pending" | "approved" | "rejected" | "auto";
+  /** Ringkasan setelah dijalankan, misalnya "5 file dipindah ke sampah". */
+  result?: string;
+  /** Baris kedua hasil, misalnya "1,4 GB · bisa dikembalikan 30 hari". */
+  detail?: string;
+  failed?: string[];
+  /** Entri riwayat aksi untuk aksi ini. */
+  actionId?: string;
+  undo?: UndoOp[];
+  undone?: boolean;
+}
+
+/** File di sampah Mei (Documents/Mei/.sampah), bisa dikembalikan selama 30 hari. */
+export interface TrashEntry {
+  id: string;
+  original: string;
+  trashPath: string;
+  name: string;
+  size: number;
+  deletedAt: number;
+}
+
+/** Riwayat aksi yang mengubah file atau kalender. */
+export interface ActionLogEntry {
+  id: string;
+  at: number;
+  conversationId: string | null;
+  summary: string;
+  details: string[];
+  undone?: boolean;
 }
 
 /** Sumber bernomor yang bisa disitasi jawaban sebagai [n]. */
