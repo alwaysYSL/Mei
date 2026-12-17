@@ -1,4 +1,4 @@
-import { Calendar, ChevronDown, Eye, FileText, Folder, FolderCog, Globe, HardDrive, Image, LoaderCircle, Search, TriangleAlert, User, type LucideIcon } from "lucide-react";
+import { Calendar, ChevronDown, Eye, FileText, Folder, FolderCog, Globe, HardDrive, History, Image, LoaderCircle, Search, Trash2, TriangleAlert, User, type LucideIcon } from "lucide-react";
 import { createElement, useState } from "react";
 import type { ToolStep } from "../../../core/db/types";
 import { domainOf } from "../../tools/domain";
@@ -29,6 +29,8 @@ function iconFor(name: string): LucideIcon {
   if (name === "search_photos") return Image;
   if (name === "view_photos") return Eye;
   if (name.endsWith("_event") || name === "list_events") return Calendar;
+  if (name === "list_trash" || name === "restore_from_trash") return Trash2;
+  if (name === "list_actions") return History;
   if (name === "search_contacts") return User;
   return FolderCog;
 }

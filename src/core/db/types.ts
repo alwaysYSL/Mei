@@ -187,7 +187,7 @@ export interface ApprovalItem {
   checked: boolean;
 }
 
-export type ApprovalOp = "move" | "rename" | "copy" | "mkdir" | "delete" | "event-add" | "event-update" | "event-delete";
+export type ApprovalOp = "move" | "rename" | "copy" | "mkdir" | "delete" | "restore" | "event-add" | "event-update" | "event-delete";
 
 export interface Approval {
   kind: "files" | "calendar";

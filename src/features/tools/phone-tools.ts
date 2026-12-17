@@ -7,7 +7,8 @@ import { kindOf, processFile } from "../attachments/process";
 import { approvalKey, awaitDecision, isAlwaysAllowed } from "../phone/approval";
 import { fmtBytes, fmtEventWhen, isoLocal } from "../phone/format";
 import { baseName, blockedReason, dirName, loadRoot, safeFileName, toAbs, toRel } from "../phone/paths";
-import { logAction, moveToTrash } from "../phone/trash";
+import { db } from "../../core/db/db";
+import { daysLeft, logAction, moveToTrash, restoreFromTrash } from "../phone/trash";
 import type { ToolContext, ToolOutcome } from "./registry";
 
 // Alat akses HP (docs/BLUEPRINT.md 15.G, 15.H, 15.L). Membaca berjalan langsung; alat yang mengubah
@@ -80,6 +81,16 @@ export function phoneToolDefinitions(state: PhoneState, vision: boolean): WireTo
         { paths: paths("Paths to delete.") },
         ["paths"],
       ),
+      fn("list_trash", "List what is in Mei's trash: name, original location, size, and days left before it is deleted for good.", {}),
+      fn(
+        "restore_from_trash",
+        "Put items from Mei's trash back where they came from. Needs user approval.",
+        { ids: { type: "array", items: { type: "string" }, description: "Trash ids from list_trash." } },
+        ["ids"],
+      ),
+      fn("list_actions", "Read Mei's action log: recent changes to files and the calendar, newest first, and whether they were undone.", {
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "Default 20." },
+      }),
     );
   }
   if (state.gallery === "on") {
@@ -144,6 +155,9 @@ export const PHONE_TOOLS = new Set([
   "copy_files",
   "create_folder",
   "delete_files",
+  "list_trash",
+  "restore_from_trash",
+  "list_actions",
   "search_photos",
   "view_photos",
   "list_events",
@@ -165,7 +179,11 @@ export function phoneGuide(state: PhoneState): string {
   earlier item ("the second one"), use the numbered lists from earlier
   tool results.
 - Deleting moves files to Mei's trash; they can be restored for 30 days
-  in Pengaturan → Alat → Sampah Mei.
+  with restore_from_trash or in Pengaturan → Alat → Sampah Mei. You
+  cannot delete trash for good; the user does that in Sampah Mei.
+- list_actions shows what Mei changed before (also in other chats).
+  To undo something, tell the user to tap "Urungkan" on its card, or
+  for deletions, restore it from the trash.
 - For storage cleanup, show what can be removed first and let the user
   choose; never delete everything at once on your own.
 - The app shows file, photo, event, and contact cards under your
@@ -680,6 +698,66 @@ export async function runPhoneTool(name: string, a: Record<string, unknown>, ctx
             return { result: "Folder dibuat", detail: toRel(abs), failed: [], undo: [{ op: "remove", path: abs }], details: [toRel(abs)], text: `Done: created ${toRel(abs)}.` };
           },
         );
+      }
+      case "list_trash": {
+        const all = await db.trash.orderBy("deletedAt").reverse().toArray();
+        if (!all.length) return { content: "Mei's trash is empty.", step: { status: "done", summary: "Kosong" } };
+        const total = all.reduce((n, e) => n + e.size, 0);
+        return {
+          content: `Mei's trash: ${all.length} item(s), ${fmtBytes(total)}.\n${all
+            .map((e) => `- id ${e.id} · ${e.name} · from ${toRel(dirName(e.original)) || "internal storage"}/ · ${fmtBytes(e.size)} · deleted ${isoLocal(e.deletedAt)} · ${daysLeft(e)} day(s) left`)
+            .join("\n")}`,
+          step: { status: "done", summary: `${all.length} item · ${fmtBytes(total)}` },
+        };
+      }
+      case "restore_from_trash": {
+        const ids = (Array.isArray(a.ids) ? a.ids : []).map(String);
+        const found = (await db.trash.bulkGet(ids)).filter((e) => !!e);
+        if (!found.length) throw new ToolError("None of those ids are in Mei's trash. Use list_trash first.");
+        return withApproval(
+          ctx,
+          {
+            kind: "files",
+            op: "restore",
+            title: `Kembalikan ${found.length} file`,
+            subtitle: "Dari Sampah Mei ke lokasi asalnya",
+            items: found.map((e, i) => ({ id: String(i), label: e.name, from: `${toRel(dirName(e.original))}/ · ${fmtBytes(e.size)}`, checked: true })),
+          },
+          async (sel) => {
+            const failed: string[] = [];
+            const undo: UndoOp[] = [];
+            const done: string[] = [];
+            for (const [i, e] of found.entries()) {
+              if (!sel.has(String(i))) continue;
+              try {
+                const rel = await restoreFromTrash(e.id);
+                undo.push({ op: "remove", path: toAbs(rel) });
+                done.push(rel);
+              } catch (err) {
+                failed.push(`${e.name}: ${(err as Error).message}`);
+              }
+            }
+            return {
+              result: `${done.length} file dikembalikan`,
+              detail: done.length === 1 ? done[0] : undefined,
+              failed,
+              undo,
+              details: done,
+              text: `Done: restored ${done.length} item(s):\n${done.map((d) => `- ${d}`).join("\n")}`,
+            };
+          },
+        );
+      }
+      case "list_actions": {
+        const limit = Math.min(50, Math.max(1, Number(a.limit) || 20));
+        const log = await db.actions.orderBy("at").reverse().limit(limit).toArray();
+        if (!log.length) return { content: "The action log is empty.", step: { status: "done", summary: "Kosong" } };
+        return {
+          content: `Recent actions, newest first:\n${log
+            .map((e) => `- ${isoLocal(e.at)} · ${e.summary}${e.undone ? " (undone)" : ""}${e.conversationId === ctx.conversationId ? " (this chat)" : ""}${e.details.length ? `\n  ${e.details.slice(0, 8).join("\n  ")}${e.details.length > 8 ? `\n  +${e.details.length - 8} more` : ""}` : ""}`)
+            .join("\n")}`,
+          step: { status: "done", summary: `${log.length} aksi` },
+        };
       }
       case "delete_files": {
         const { ok, bad } = await targets(a.paths, settings);

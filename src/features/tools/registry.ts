@@ -130,6 +130,12 @@ export function stepTitle(step: Pick<ToolStep, "name" | "args">): { verb: string
       return { verb: "Membuat folder", object: arg(step, "path") };
     case "delete_files":
       return { verb: "Menghapus", object: `${count(step, "paths")} file` };
+    case "list_trash":
+      return { verb: "Membuka Sampah Mei", object: "" };
+    case "restore_from_trash":
+      return { verb: "Mengembalikan", object: `${count(step, "ids")} file` };
+    case "list_actions":
+      return { verb: "Membaca riwayat aksi", object: "" };
   }
   return { verb: "Menjalankan", object: step.name };
 }

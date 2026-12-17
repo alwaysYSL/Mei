@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarClock, CalendarPlus, CalendarX, Check, ChevronDown, Copy, FolderInput, FolderPlus, Pencil, Trash2, Undo2, X, type LucideIcon } from "lucide-react";
+import { ArchiveRestore, ArrowRight, CalendarClock, CalendarPlus, CalendarX, Check, ChevronDown, Copy, FolderInput, FolderPlus, Pencil, Trash2, Undo2, X, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Approval, ApprovalOp, ToolStep } from "../../../core/db/types";
 import { haptic } from "../../../core/platform/native";
@@ -16,6 +16,7 @@ const ICON: Record<ApprovalOp, LucideIcon> = {
   copy: Copy,
   mkdir: FolderPlus,
   delete: Trash2,
+  restore: ArchiveRestore,
   "event-add": CalendarPlus,
   "event-update": CalendarClock,
   "event-delete": CalendarX,

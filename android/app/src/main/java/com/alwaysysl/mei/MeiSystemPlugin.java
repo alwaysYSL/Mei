@@ -71,6 +71,25 @@ public class MeiSystemPlugin extends Plugin {
         }).start();
     }
 
+    /**
+     * Angka dari JS sebagai long. PluginCall.getLong hanya menerima nilai yang tersimpan sebagai Long,
+     * sedangkan angka kecil (id foto, id acara) masuk sebagai Integer dan terbaca sebagai default.
+     */
+    private static long num(PluginCall call, String name, long def) {
+        Object v = call.getData().opt(name);
+        if (v instanceof Number) return ((Number) v).longValue();
+        if (v instanceof String) {
+            try {
+                return Long.parseLong((String) v);
+            } catch (NumberFormatException ignored) {}
+        }
+        return def;
+    }
+
+    private static int count(PluginCall call, String name, int def) {
+        return (int) num(call, name, def);
+    }
+
     private static List<String> strings(JSONArray arr) {
         List<String> out = new ArrayList<>();
         if (arr == null) return out;
@@ -230,11 +249,11 @@ public class MeiSystemPlugin extends Plugin {
                 call.getString("query", ""),
                 strings(call.getArray("extensions", new JSArray())),
                 call.getString("folder", ""),
-                call.getLong("after", 0L),
-                call.getLong("before", 0L),
-                call.getLong("minSize", 0L),
+                num(call, "after", 0L),
+                num(call, "before", 0L),
+                num(call, "minSize", 0L),
                 call.getString("sort", "date"),
-                call.getInt("limit", 30),
+                count(call, "limit", 30),
                 strings(call.getArray("excluded", new JSArray()))
             ));
             r.put("root", PhoneFiles.root());
@@ -339,7 +358,7 @@ public class MeiSystemPlugin extends Plugin {
     public void searchMedia(PluginCall call) {
         background(call, () -> {
             JSObject r = new JSObject();
-            r.put("items", PhoneData.media(getContext(), call.getString("type", "image"), call.getString("album", ""), call.getString("query", ""), call.getLong("after", 0L), call.getLong("before", 0L), call.getInt("limit", 24)));
+            r.put("items", PhoneData.media(getContext(), call.getString("type", "image"), call.getString("album", ""), call.getString("query", ""), num(call, "after", 0L), num(call, "before", 0L), count(call, "limit", 24)));
             r.put("albums", PhoneData.albums(getContext()));
             call.resolve(r);
         });
@@ -350,7 +369,7 @@ public class MeiSystemPlugin extends Plugin {
         background(call, () -> {
             try {
                 JSObject r = new JSObject();
-                r.put("data", PhoneData.thumbnail(getContext(), call.getLong("id", 0L), call.getBoolean("video", false), call.getInt("size", 256)));
+                r.put("data", PhoneData.thumbnail(getContext(), num(call, "id", 0L), call.getBoolean("video", false), count(call, "size", 256)));
                 call.resolve(r);
             } catch (Exception e) {
                 call.reject(e.getMessage());
@@ -364,7 +383,7 @@ public class MeiSystemPlugin extends Plugin {
     public void calendarEvents(PluginCall call) {
         background(call, () -> {
             JSObject r = new JSObject();
-            r.put("events", PhoneData.events(getContext(), call.getLong("start", 0L), call.getLong("end", 0L), call.getString("query", "")));
+            r.put("events", PhoneData.events(getContext(), num(call, "start", 0L), num(call, "end", 0L), call.getString("query", "")));
             r.put("calendars", PhoneData.calendars(getContext()));
             call.resolve(r);
         });
@@ -372,7 +391,7 @@ public class MeiSystemPlugin extends Plugin {
 
     @PluginMethod
     public void calendarEvent(PluginCall call) {
-        JSObject e = PhoneData.event(getContext(), call.getLong("id", 0L));
+        JSObject e = PhoneData.event(getContext(), num(call, "id", 0L));
         JSObject r = new JSObject();
         if (e != null) r.put("event", e);
         call.resolve(r);
@@ -385,9 +404,9 @@ public class MeiSystemPlugin extends Plugin {
                 String op = call.getString("op", "");
                 JSObject ev = call.getObject("event", new JSObject());
                 JSObject r = new JSObject();
-                if ("insert".equals(op)) r.put("id", PhoneData.insertEvent(getContext(), call.getLong("calendarId", 0L), ev));
-                else if ("update".equals(op)) PhoneData.updateEvent(getContext(), call.getLong("id", 0L), ev);
-                else if ("delete".equals(op)) PhoneData.deleteEvent(getContext(), call.getLong("id", 0L));
+                if ("insert".equals(op)) r.put("id", PhoneData.insertEvent(getContext(), num(call, "calendarId", 0L), ev));
+                else if ("update".equals(op)) PhoneData.updateEvent(getContext(), num(call, "id", 0L), ev);
+                else if ("delete".equals(op)) PhoneData.deleteEvent(getContext(), num(call, "id", 0L));
                 else throw new Exception("Operasi tidak dikenal.");
                 call.resolve(r);
             } catch (Exception e) {
@@ -402,7 +421,7 @@ public class MeiSystemPlugin extends Plugin {
     public void searchContacts(PluginCall call) {
         background(call, () -> {
             JSObject r = new JSObject();
-            r.put("contacts", PhoneData.contacts(getContext(), call.getString("query", ""), call.getInt("limit", 10)));
+            r.put("contacts", PhoneData.contacts(getContext(), call.getString("query", ""), count(call, "limit", 10)));
             call.resolve(r);
         });
     }
