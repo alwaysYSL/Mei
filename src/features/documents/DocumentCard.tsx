@@ -1,7 +1,8 @@
 import { Check, Download, Eye, LoaderCircle, Share2, SquareArrowOutUpRight, X } from "lucide-react";
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { CustomRendererProps } from "streamdown/core";
+import { CodeBlock, CodeBlockCopyButton, type CustomRendererProps } from "streamdown/core";
+import { HtmlCodeBlock } from "../preview/HtmlCodeBlock";
 import { useBackToClose } from "../../components/ui/useBackToClose";
 import { db } from "../../core/db/db";
 import { saveToDocuments, shareFile } from "../../core/platform/native";
@@ -46,7 +47,22 @@ async function findBase(conversationId: string | undefined, base: string | null)
   return hit?.blob ?? null;
 }
 
-export function DocumentCard({ code, meta, isIncomplete }: CustomRendererProps) {
+export function DocumentCard(props: CustomRendererProps) {
+  const info = useMemo(() => parseDocMeta(props.meta), [props.meta]);
+  // Pengaman: kode (HTML, game, skrip) yang keliru ditaruh di blok dokumen tampil sebagai code block,
+  // lengkap dengan tombol Pratinjau untuk HTML.
+  if (info.codeLanguage === "html") return <HtmlCodeBlock {...props} language="html" />;
+  if (info.codeLanguage) {
+    return (
+      <CodeBlock code={props.code} language={info.codeLanguage} isIncomplete={props.isIncomplete} lineNumbers={false}>
+        <CodeBlockCopyButton />
+      </CodeBlock>
+    );
+  }
+  return <DocumentCardInner {...props} />;
+}
+
+function DocumentCardInner({ code, meta, isIncomplete }: CustomRendererProps) {
   const ctx = useContext(DocContext);
   const showToast = useUi((s) => s.showToast);
   const info = useMemo(() => parseDocMeta(meta), [meta]);

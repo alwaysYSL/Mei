@@ -1,6 +1,6 @@
 import type { WireMessage, WirePart } from "../api/request-builder";
 import type { Message, Persona } from "../db/types";
-import { CONTINUE_PROMPT, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
+import { appGuide, CONTINUE_PROMPT, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
 
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
 
@@ -17,7 +17,14 @@ export const IMAGE_TOKENS = 1000;
 
 /** Lampiran yang sudah disiapkan pemanggil untuk dikirim. */
 export type ContextAttachment =
-  | { kind: "image"; name: string; /** `null`: tidak dikirim (model tanpa vision atau gambar lama). */ dataUrl: string | null }
+  | {
+      kind: "image";
+      name: string;
+      /** Nomor gambar di percakapan, untuk penanda lampiran:N di pratinjau HTML. */
+      n: number;
+      /** `null`: tidak dikirim (model tanpa vision atau gambar lama). */
+      dataUrl: string | null;
+    }
   | { kind: "document"; name: string; text: string; pages?: number | null; noText?: boolean };
 
 export interface ContextInput {
@@ -41,6 +48,8 @@ export interface ContextInput {
   toolGuide?: string;
   /** Izinkan model menyisipkan penanda gambar (docs/BLUEPRINT.md 15.C). */
   inlineImages?: boolean;
+  /** Versi aplikasi untuk panduan aplikasi. */
+  appVersion?: string;
   /** messageId → lampiran pesan itu. */
   attachments?: Map<string, ContextAttachment[]>;
   now?: Date;
@@ -65,6 +74,8 @@ export function buildSystemPrompt(input: ContextInput): string {
       }),
     );
   }
+  const imageCount = [...(input.attachments?.values() ?? [])].flat().filter((a) => a.kind === "image").length;
+  parts.push(appGuide({ web: !!input.toolGuide, inlineImages: !!input.inlineImages, imageCount, appVersion: input.appVersion ?? "1" }));
   parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE);
   if (input.inlineImages) parts.push(IMAGE_GUIDE);
   if (input.toolGuide) parts.push(input.toolGuide);
@@ -157,9 +168,10 @@ function toWire(m: Message, atts: ContextAttachment[], docBudget?: number): Wire
       }
       parts.push({ type: "text", text: `[Attachment: ${docLabel(a)}]\n${text}\n[End of attachment]` });
     } else if (a.dataUrl) {
+      parts.push({ type: "text", text: `[Image lampiran:${a.n}: ${a.name}]` });
       parts.push({ type: "image_url", image_url: { url: a.dataUrl } });
     } else {
-      parts.push({ type: "text", text: `[Image attached earlier: ${a.name}. Not sent with this request.]` });
+      parts.push({ type: "text", text: `[Image lampiran:${a.n} attached earlier: ${a.name}. Not sent with this request.]` });
     }
   }
   if (m.content.trim()) parts.push({ type: "text", text: m.content });

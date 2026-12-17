@@ -4,6 +4,7 @@ import { buildChatBody } from "../../core/api/request-builder";
 import { buildContext } from "../../core/context/context-builder";
 import { db, newId } from "../../core/db/db";
 import { activePath, childrenMap } from "../../core/db/repositories/conversations";
+import { imageNumbers } from "../../core/db/repositories/attachments";
 import { rememberRejectedParam } from "../../core/db/repositories/providers";
 import { getSettings } from "../../core/db/repositories/settings";
 import { TITLE_PROMPT } from "../../core/context/prompts";
@@ -405,6 +406,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     const tools = searchKey?.status === "ok" ? toolDefinitions(settings) : undefined;
     const ctx = buildContext({
       attachments,
+      appVersion: __APP_VERSION__,
       toolGuide: tools ? (forceWeb ? `${TOOL_GUIDE}\n\n${FORCE_WEB_NOTE}` : TOOL_GUIDE) : undefined,
       inlineImages: settings.inlineImages,
       path,
@@ -693,11 +695,13 @@ async function contextAttachments(conversationId: string, path: Message[], visio
   const all = (await db.attachments.where("conversationId").equals(conversationId).sortBy("createdAt")).filter((a) => ids.has(a.messageId));
   if (!all.length) return out;
   const withImages = path.filter((m) => all.some((a) => a.messageId === m.id && a.kind === "image")).map((m) => m.id);
+  // Nomor gambar mengikuti urutan semua gambar di percakapan (sama dengan pratinjau HTML).
+  const numbers = await imageNumbers(conversationId);
   const sendImagesFor = new Set(vision ? withImages.slice(-IMAGE_MESSAGES_SENT) : []);
   for (const a of all) {
     const list = out.get(a.messageId) ?? [];
     if (a.kind === "image") {
-      list.push({ kind: "image", name: a.name, dataUrl: sendImagesFor.has(a.messageId) ? await blobToDataUrl(a.blob) : null });
+      list.push({ kind: "image", name: a.name, n: numbers.get(a.id) ?? 0, dataUrl: sendImagesFor.has(a.messageId) ? await blobToDataUrl(a.blob) : null });
     } else {
       list.push({ kind: "document", name: a.name, text: a.extractedText ?? "", pages: a.pages, noText: a.noText });
     }
@@ -721,3 +725,4 @@ function waitUntil(at: number, signal: AbortSignal): Promise<void> {
     signal.addEventListener("abort", abort, { once: true });
   });
 }
+

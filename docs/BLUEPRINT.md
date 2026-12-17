@@ -1102,6 +1102,7 @@ Sebelum setiap versi dikerjakan, rincian fitur dan tampilannya disepakati dulu d
 - **Privasi.** Isi file, foto, kalender, atau halaman web yang dibaca Mei ikut terkirim ke provider AI. Ini dijelaskan saat izin diminta dan di catatan Privasi.
 - **Izin Android** diminta saat fitur pertama kali dipakai, bukan saat aplikasi dibuka. Setiap fitur akses bisa dimatikan di Pengaturan.
 - **Performa.** Library besar (pembaca PDF dan sebagainya) dimuat terpisah saat dibutuhkan, sesuai aturan Phase 6.
+- **Mei mengenal aplikasinya sendiri** (sejak v1.2). System prompt memuat panduan aplikasi (`appGuide` di `src/core/context/prompts.ts`): HTML berjalan lewat tombol "Pratinjau", game/demo/aplikasi kecil ditulis sebagai satu blok `html` lengkap, gambar lampiran bisa dipakai di pratinjau lewat `lampiran:N`, blok dokumen hanya untuk Word/PDF/MD/TXT, status internet untuk jawaban itu, fitur lain (Ulangi, edit, versi, Lanjutkan, cadangan), dan yang belum tersedia (file HP, galeri, kalender, terminal). Persona Mei menegaskan ia Mei, bukan model di bawahnya. Pengaman di aplikasi: blok dokumen bernama file kode (misalnya `game.html`) tampil sebagai code block, dengan Pratinjau untuk HTML.
 
 ### A. Foreground service (v1.1)
 

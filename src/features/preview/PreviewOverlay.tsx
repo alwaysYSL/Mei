@@ -15,7 +15,7 @@ interface LogLine {
   text: string;
 }
 
-export function PreviewOverlay({ code, onClose }: { code: string; onClose: () => void }) {
+export function PreviewOverlay({ code, resolve, onClose }: { code: string; resolve?: (code: string) => Promise<string>; onClose: () => void }) {
   useBackToClose(true, onClose);
   const showToast = useUi((s) => s.showToast);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -28,12 +28,15 @@ export function PreviewOverlay({ code, onClose }: { code: string; onClose: () =>
       if (e.source !== frame.current?.contentWindow) return;
       const m = e.data as { source?: string; type?: string; data?: LogLine };
       if (m?.source !== "mei-preview") return;
-      if (m.type === "ready") frame.current?.contentWindow?.postMessage({ source: "mei", type: "render", html: code }, "*");
+      if (m.type === "ready") {
+        const win = frame.current?.contentWindow;
+        void (resolve ? resolve(code) : Promise.resolve(code)).then((html) => win?.postMessage({ source: "mei", type: "render", html }, "*"));
+      }
       else if (m.type === "console" && m.data) setLogs((l) => [...l.slice(-199), m.data!]);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [code]);
+  }, [code, resolve]);
 
   const errors = logs.filter((l) => l.level === "error").length;
 
@@ -72,7 +75,11 @@ export function PreviewOverlay({ code, onClose }: { code: string; onClose: () =>
         <button
           type="button"
           aria-label="Bagikan file HTML"
-          onClick={() => void shareFile("pratinjau-mei.html", code).catch((e) => showToast(String((e as Error)?.message ?? e)))}
+          onClick={() =>
+            void (resolve ? resolve(code) : Promise.resolve(code))
+              .then((html) => shareFile("pratinjau-mei.html", html))
+              .catch((e) => showToast(String((e as Error)?.message ?? e)))
+          }
           className="ripple grid size-10 place-items-center rounded-xl"
         >
           <Share2 size={20} />

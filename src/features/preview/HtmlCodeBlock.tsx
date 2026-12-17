@@ -1,5 +1,7 @@
 import { Play } from "lucide-react";
-import { useState } from "react";
+import { useContext, useMemo, useState } from "react";
+import { resolveAttachmentRefs } from "../../core/db/repositories/attachments";
+import { DocContext } from "../documents/DocContext";
 import { CodeBlock, CodeBlockCopyButton, type CustomRendererProps } from "streamdown/core";
 import { PreviewOverlay } from "./PreviewOverlay";
 
@@ -8,6 +10,9 @@ import { PreviewOverlay } from "./PreviewOverlay";
 
 export function HtmlCodeBlock({ code, isIncomplete, language }: CustomRendererProps) {
   const [open, setOpen] = useState(false);
+  const ctx = useContext(DocContext);
+  const conversationId = ctx?.conversationId;
+  const resolve = useMemo(() => (conversationId ? (c: string) => resolveAttachmentRefs(conversationId, c) : undefined), [conversationId]);
   return (
     <>
       <CodeBlock code={code} language={language} isIncomplete={isIncomplete} lineNumbers={false}>
@@ -22,7 +27,14 @@ export function HtmlCodeBlock({ code, isIncomplete, language }: CustomRendererPr
           </button>
         )}
       </CodeBlock>
-      {open && <PreviewOverlay code={code} onClose={() => setOpen(false)} />}
+      {open && (
+        <PreviewOverlay
+          code={code}
+          // Gambar lampiran (lampiran:N) diganti gambar aslinya saat dijalankan dan saat dibagikan.
+          resolve={resolve}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
