@@ -42,6 +42,8 @@ function shuffled(seed: string, list: string[]): string[] {
 
 function toolPhrase(step: ToolStep): string {
   if (step.approval?.status === "pending") return "Menunggu persetujuanmu…";
+  if (step.progress) return `${step.progress}…`;
+  if (step.name === "propose_plan" && step.approval) return "Menjalankan rencana…";
   if (step.name === "web_search") return `Mencari "${String(step.args.query ?? "").slice(0, 40)}"…`;
   if (step.name === "fetch_page") return `Membaca ${domainOf(String(step.args.url ?? ""))}…`;
   const { verb, object } = stepTitle(step);

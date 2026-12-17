@@ -141,6 +141,10 @@ Tema Shiki: `github-dark-default` untuk mode gelap dan `github-light-default` un
 | Chip ingatan (v1.4) | Pil `--surface` 32 px di bawah jawaban: ikon otak, "Diingat:", isi tebal (dipotong), tombol Urungkan `--surface-2`. Setelah diurungkan: redup dan dicoret |
 | Pilihan cepat (v1.4) | Pil bergaris `--line` di akhir jawaban terakhir, satu per pilihan, diketuk = dikirim |
 | Kartu persetujuan v1.4 | Ringkasan dalam kotak gelap (Dari/Ke/Isi/Ukuran), "Lihat N item"; perubahan isi file sebagai baris mono merah (−) dan hijau (+). Tolak membuka pil alasan. File yang ditulis tampil sebagai kartu file dengan "✓ Tersimpan di folder Mei", Buka · bagikan · Urungkan |
+| Kartu rencana (v1.5) | Kartu persetujuan dengan baris per langkah: centang, nomor bulat, judul, ringkasan kecil, "Lihat N item"; tombol "Jalankan N langkah". Berjalan: kartu `--surface` dengan bilah progres 4 px (scaleX), nomor berubah menjadi putar/centang hijau/merah. Selesai: "✓ Rencana selesai · N langkah" dan "Urungkan semua"; berhenti: "⚠ Berhenti di langkah N", langkah sisanya redup "tidak dijalankan" |
+| Ganti nama massal (v1.5) | Pola dalam chip mono; tiap item nama lama mono dicoret di atas nama baru; bentrok merah dan tidak bisa dicentang |
+| Kontak (v1.5) | Bidang dua kolom (label redup, nilai); nilai lama dicoret di atas nilai baru hijau |
+| Hasil cari isi (v1.5) | Kartu file dengan cuplikan di kotak `--surface-2`, kata yang cocok tebal berlatar kuning tipis |
 | Notifikasi | "Mei sedang menjawab…" (senyap, tombol Hentikan) selama jawaban berjalan; "Mei selesai menjawab" berisi cuplikan jawaban jika Mei di latar belakang, ketuk untuk membuka chat-nya |
 | Mode edit | Teks pesan lama dimuat ke composer dengan label "Mengedit pesan · Batal" di atasnya. Mengirim membuat cabang baru; jawaban lama tetap bisa dibuka. Tombol back membatalkan edit |
 | Kursor stream | Balok 8 × 16 px warna `--fg` di akhir teks |

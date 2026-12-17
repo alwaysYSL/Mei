@@ -18,6 +18,11 @@ export const DOCUMENT_ACCEPT = [
   "application/pdf",
   ".pdf",
   ".docx",
+  ".xlsx",
+  ".xls",
+  ".ods",
+  ".pptx",
+  ".epub",
   "text/*",
   ".md",
   ".markdown",
@@ -65,9 +70,13 @@ export function kindOf(file: File): "image" | "document" | null {
   if (file.type.startsWith("image/")) return "image";
   if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return "document";
   if (/\.docx$/i.test(file.name)) return "document";
+  if (OFFICE_EXT.test(file.name)) return "document";
   if (file.type.startsWith("text/") || TEXT_EXT.test(file.name)) return "document";
   return null;
 }
+
+/** Spreadsheet, presentasi, dan buku (docs/BLUEPRINT.md 15.N). */
+const OFFICE_EXT = /\.(xlsx|xlsm|xls|ods|pptx|epub)$/i;
 
 async function compressImage(file: File): Promise<{ blob: Blob; width: number; height: number }> {
   let bmp: ImageBitmap;
@@ -95,6 +104,16 @@ async function compressImage(file: File): Promise<{ blob: Blob; width: number; h
 }
 
 async function readDocument(file: File): Promise<{ text: string; pages?: number }> {
+  if (OFFICE_EXT.test(file.name)) {
+    const x = await import("./extract");
+    try {
+      if (/\.pptx$/i.test(file.name)) return await x.extractPptx(await file.arrayBuffer());
+      if (/\.epub$/i.test(file.name)) return await x.extractEpub(await file.arrayBuffer());
+      return await x.extractSheet(await file.arrayBuffer());
+    } catch {
+      throw new AttachmentError(`${file.name.split(".").pop()?.toUpperCase()} ini tidak bisa dibaca.`);
+    }
+  }
   if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
     const { extractPdf } = await import("./extract");
     try {
@@ -120,7 +139,7 @@ export async function processFile(file: File, id = newId()): Promise<PendingAtta
   const kind = kindOf(file);
   const base = { id, name: file.name || (kind === "image" ? "Gambar" : "Dokumen"), mimeType: file.type || "application/octet-stream", size: file.size };
   try {
-    if (!kind) throw new AttachmentError("Jenis file ini belum didukung. Pilih gambar, PDF, DOCX, atau file teks.");
+    if (!kind) throw new AttachmentError("Jenis file ini belum didukung. Pilih gambar, PDF, DOCX, XLSX, PPTX, EPUB, atau file teks.");
     if (file.size > MAX_FILE_BYTES) throw new AttachmentError("File lebih dari 20 MB.");
     if (kind === "image") {
       const img = await compressImage(file);

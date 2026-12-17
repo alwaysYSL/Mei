@@ -1,5 +1,7 @@
 package com.alwaysysl.mei;
 
+import android.content.ContentProviderOperation;
+import android.content.ContentProviderResult;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
@@ -142,7 +144,7 @@ final class PhoneData {
         Uri.Builder b = CalendarContract.Instances.CONTENT_URI.buildUpon();
         ContentUris.appendId(b, start);
         ContentUris.appendId(b, end);
-        String[] proj = { CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.DISPLAY_COLOR, CalendarContract.Instances.DESCRIPTION, CalendarContract.Instances.CALENDAR_ID };
+        String[] proj = { CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.EVENT_LOCATION, CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.DISPLAY_COLOR, CalendarContract.Instances.DESCRIPTION, CalendarContract.Instances.CALENDAR_ID, CalendarContract.Instances.RRULE };
         String sel = query != null && !query.isEmpty() ? CalendarContract.Instances.TITLE + " LIKE ?" : null;
         String[] args = sel != null ? new String[] { "%" + query + "%" } : null;
         JSArray out = new JSArray();
@@ -160,6 +162,9 @@ final class PhoneData {
                 String d = c.getString(8);
                 o.put("description", d != null && d.length() > 300 ? d.substring(0, 300) : d);
                 o.put("calendarId", c.getLong(9));
+                String rr = c.getString(10);
+                o.put("recurring", rr != null && !rr.isEmpty());
+                if (rr != null && !rr.isEmpty()) o.put("rrule", rr);
                 out.put(o);
             }
         }
@@ -167,7 +172,7 @@ final class PhoneData {
     }
 
     static JSObject event(Context ctx, long id) {
-        String[] proj = { CalendarContract.Events.TITLE, CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND, CalendarContract.Events.ALL_DAY, CalendarContract.Events.EVENT_LOCATION, CalendarContract.Events.DESCRIPTION, CalendarContract.Events.CALENDAR_ID };
+        String[] proj = { CalendarContract.Events.TITLE, CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND, CalendarContract.Events.ALL_DAY, CalendarContract.Events.EVENT_LOCATION, CalendarContract.Events.DESCRIPTION, CalendarContract.Events.CALENDAR_ID, CalendarContract.Events.RRULE, CalendarContract.Events.DURATION };
         try (Cursor c = ctx.getContentResolver().query(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), proj, null, null, null)) {
             if (c == null || !c.moveToFirst()) return null;
             JSObject o = new JSObject();
@@ -179,6 +184,8 @@ final class PhoneData {
             o.put("location", c.getString(4));
             o.put("description", c.getString(5));
             o.put("calendarId", c.getLong(6));
+            if (c.getString(7) != null) o.put("rrule", c.getString(7));
+            if (c.getString(8) != null) o.put("duration", c.getString(8));
             return o;
         }
     }
@@ -191,6 +198,21 @@ final class PhoneData {
         if (e.has("end")) v.put(CalendarContract.Events.DTEND, e.optLong("end"));
         if (e.has("allDay")) v.put(CalendarContract.Events.ALL_DAY, allDay ? 1 : 0);
         v.put(CalendarContract.Events.EVENT_TIMEZONE, allDay ? "UTC" : TimeZone.getDefault().getID());
+        // Acara berulang (v1.5): Android memakai RRULE + DURATION, bukan DTEND.
+        if (e.has("rrule")) {
+            String rr = e.getString("rrule");
+            if (rr == null || rr.isEmpty()) {
+                v.putNull(CalendarContract.Events.RRULE);
+                v.putNull(CalendarContract.Events.DURATION);
+            } else {
+                long start = e.optLong("start", 0);
+                long end = e.optLong("end", 0);
+                long secs = Math.max(60, (end - start) / 1000);
+                v.put(CalendarContract.Events.RRULE, rr);
+                v.put(CalendarContract.Events.DURATION, allDay ? "P" + Math.max(1, secs / 86400) + "D" : "PT" + secs + "S");
+                v.putNull(CalendarContract.Events.DTEND);
+            }
+        }
         if (e.has("location")) v.put(CalendarContract.Events.EVENT_LOCATION, e.getString("location"));
         if (e.has("description")) v.put(CalendarContract.Events.DESCRIPTION, e.getString("description"));
         return v;
@@ -214,14 +236,26 @@ final class PhoneData {
         if (n == 0) throw new Exception("Acara tidak ditemukan.");
     }
 
+    /** Membatalkan satu kejadian acara berulang lewat event pengecualian. Mengembalikan id pengecualian. */
+    static long cancelInstance(Context ctx, long id, long begin) throws Exception {
+        ContentValues v = new ContentValues();
+        v.put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, begin);
+        v.put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED);
+        Uri uri = ctx.getContentResolver().insert(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, id), v);
+        if (uri == null) throw new Exception("Kejadian acara tidak bisa dibatalkan.");
+        return ContentUris.parseId(uri);
+    }
+
     // ---- Kontak ----
 
-    static JSArray contacts(Context ctx, String query, int limit) {
-        Uri uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_FILTER_URI, Uri.encode(query == null ? "" : query));
+    static JSArray contacts(Context ctx, String query, int limit, long byId) {
+        Uri uri = byId > 0 ? ContactsContract.Contacts.CONTENT_URI : Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_FILTER_URI, Uri.encode(query == null ? "" : query));
         String[] proj = { ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY };
         JSArray out = new JSArray();
         ContentResolver cr = ctx.getContentResolver();
-        try (Cursor c = cr.query(uri, proj, null, null, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY + " ASC")) {
+        String sel = byId > 0 ? ContactsContract.Contacts._ID + " = ?" : null;
+        String[] selArgs = byId > 0 ? new String[] { String.valueOf(byId) } : null;
+        try (Cursor c = cr.query(uri, proj, sel, selArgs, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY + " ASC")) {
             if (c != null) while (c.moveToNext() && out.length() < limit) {
                 long id = c.getLong(0);
                 JSObject o = new JSObject();
@@ -237,10 +271,94 @@ final class PhoneData {
                 }
                 o.put("phones", phones);
                 o.put("emails", emails);
+                try (Cursor nt = cr.query(ContactsContract.Data.CONTENT_URI, new String[] { ContactsContract.CommonDataKinds.Note.NOTE }, ContactsContract.Data.CONTACT_ID + " = ? AND " + ContactsContract.Data.MIMETYPE + " = ?", new String[] { String.valueOf(id), ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE }, null)) {
+                    if (nt != null && nt.moveToFirst() && nt.getString(0) != null) o.put("note", nt.getString(0));
+                }
                 out.put(o);
             }
         }
         return out;
+    }
+
+    // ---- Kontak: tambah dan ubah (v1.5). Mei tidak pernah menghapus kontak, kecuali mengurungkan
+    // kontak yang baru saja ia buat. ----
+
+    private static ContentProviderOperation.Builder dataInsert(long rawId) {
+        ContentProviderOperation.Builder b = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI);
+        return rawId >= 0 ? b.withValue(ContactsContract.Data.RAW_CONTACT_ID, rawId) : b.withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0);
+    }
+
+    /** Mengembalikan id raw contact baru. */
+    static long insertContact(Context ctx, String name, List<String> phones, List<String> emails, String note) throws Exception {
+        ArrayList<ContentProviderOperation> ops = new ArrayList<>();
+        ops.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
+            .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null)
+            .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null)
+            .build());
+        ops.add(dataInsert(-1).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+            .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name).build());
+        for (String p : phones) ops.add(dataInsert(-1).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+            .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, p)
+            .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE).build());
+        for (String m : emails) ops.add(dataInsert(-1).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE)
+            .withValue(ContactsContract.CommonDataKinds.Email.ADDRESS, m).build());
+        if (note != null && !note.isEmpty()) ops.add(dataInsert(-1).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE)
+            .withValue(ContactsContract.CommonDataKinds.Note.NOTE, note).build());
+        ContentProviderResult[] res = ctx.getContentResolver().applyBatch(ContactsContract.AUTHORITY, ops);
+        if (res.length == 0 || res[0].uri == null) throw new Exception("Kontak tidak bisa ditambahkan.");
+        return ContentUris.parseId(res[0].uri);
+    }
+
+    static void deleteRawContact(Context ctx, long rawId) throws Exception {
+        Uri uri = ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawId).buildUpon()
+            .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true").build();
+        ctx.getContentResolver().delete(uri, null, null);
+    }
+
+    private static long firstRawId(Context ctx, long contactId) throws Exception {
+        try (Cursor c = ctx.getContentResolver().query(ContactsContract.RawContacts.CONTENT_URI, new String[] { ContactsContract.RawContacts._ID }, ContactsContract.RawContacts.CONTACT_ID + " = ?", new String[] { String.valueOf(contactId) }, null)) {
+            if (c != null && c.moveToFirst()) return c.getLong(0);
+        }
+        throw new Exception("Kontak tidak ditemukan.");
+    }
+
+    private static int updateData(Context ctx, long contactId, String mime, String column, String oldValue, String newValue) {
+        ContentValues v = new ContentValues();
+        v.put(column, newValue);
+        String sel = ContactsContract.Data.CONTACT_ID + " = ? AND " + ContactsContract.Data.MIMETYPE + " = ?" + (oldValue != null ? " AND " + column + " = ?" : "");
+        String[] args = oldValue != null ? new String[] { String.valueOf(contactId), mime, oldValue } : new String[] { String.valueOf(contactId), mime };
+        return ctx.getContentResolver().update(ContactsContract.Data.CONTENT_URI, v, sel, args);
+    }
+
+    /**
+     * Mengubah satu bidang kontak. kind: name | phone | email | note. oldValue null = tambah baru
+     * (untuk phone/email) atau ganti/isi (untuk name/note). newValue kosong = hapus nilai itu.
+     */
+    static void updateContact(Context ctx, long contactId, String kind, String oldValue, String newValue) throws Exception {
+        String mime;
+        String column;
+        switch (kind) {
+            case "name": mime = ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE; column = ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME; break;
+            case "phone": mime = ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE; column = ContactsContract.CommonDataKinds.Phone.NUMBER; break;
+            case "email": mime = ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE; column = ContactsContract.CommonDataKinds.Email.ADDRESS; break;
+            case "note": mime = ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE; column = ContactsContract.CommonDataKinds.Note.NOTE; break;
+            default: throw new Exception("Bidang kontak tidak dikenal.");
+        }
+        ContentResolver cr = ctx.getContentResolver();
+        boolean multi = "phone".equals(kind) || "email".equals(kind);
+        if (newValue == null || newValue.isEmpty()) {
+            if (oldValue == null) return;
+            cr.delete(ContactsContract.Data.CONTENT_URI, ContactsContract.Data.CONTACT_ID + " = ? AND " + ContactsContract.Data.MIMETYPE + " = ? AND " + column + " = ?", new String[] { String.valueOf(contactId), mime, oldValue });
+            return;
+        }
+        if (!(multi && oldValue == null) && updateData(ctx, contactId, mime, column, multi ? oldValue : null, newValue) > 0) return;
+        if (multi && oldValue != null) throw new Exception("Nilai lama tidak ditemukan di kontak.");
+        ContentValues v = new ContentValues();
+        v.put(ContactsContract.Data.RAW_CONTACT_ID, firstRawId(ctx, contactId));
+        v.put(ContactsContract.Data.MIMETYPE, mime);
+        v.put(column, newValue);
+        if ("phone".equals(kind)) v.put(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE);
+        if (cr.insert(ContactsContract.Data.CONTENT_URI, v) == null) throw new Exception("Kontak tidak bisa diubah.");
     }
 
     static boolean exists(String path) {

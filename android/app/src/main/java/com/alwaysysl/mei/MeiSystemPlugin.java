@@ -45,7 +45,7 @@ import org.json.JSONArray;
         @Permission(alias = "storageLegacy", strings = { Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE }),
         @Permission(alias = "media", strings = { "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO" }),
         @Permission(alias = "calendar", strings = { Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR }),
-        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
+        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS }),
         @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
     }
 )
@@ -420,13 +420,46 @@ public class MeiSystemPlugin extends Plugin {
         });
     }
 
+    @PluginMethod
+    public void cancelEventInstance(PluginCall call) {
+        background(call, () -> {
+            try {
+                JSObject r = new JSObject();
+                r.put("id", PhoneData.cancelInstance(getContext(), num(call, "id", 0L), num(call, "begin", 0L)));
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
     // ---- Kontak ----
+
+    @PluginMethod
+    public void contactWrite(PluginCall call) {
+        background(call, () -> {
+            try {
+                String op = call.getString("op", "");
+                JSObject r = new JSObject();
+                if ("insert".equals(op)) {
+                    r.put("rawId", PhoneData.insertContact(getContext(), call.getString("name", ""), strings(call.getArray("phones", new JSArray())), strings(call.getArray("emails", new JSArray())), call.getString("note", "")));
+                } else if ("update".equals(op)) {
+                    PhoneData.updateContact(getContext(), num(call, "id", 0L), call.getString("kind", ""), call.getString("oldValue"), call.getString("newValue", ""));
+                } else if ("deleteRaw".equals(op)) {
+                    PhoneData.deleteRawContact(getContext(), num(call, "rawId", 0L));
+                } else throw new Exception("Operasi tidak dikenal.");
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
 
     @PluginMethod
     public void searchContacts(PluginCall call) {
         background(call, () -> {
             JSObject r = new JSObject();
-            r.put("contacts", PhoneData.contacts(getContext(), call.getString("query", ""), count(call, "limit", 10)));
+            r.put("contacts", PhoneData.contacts(getContext(), call.getString("query", ""), count(call, "limit", 10), num(call, "id", 0L)));
             call.resolve(r);
         });
     }

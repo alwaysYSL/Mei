@@ -14,7 +14,13 @@ import {
   FilePlus,
   FolderInput,
   FolderPlus,
+  Globe,
+  ListChecks,
+  LoaderCircle,
   Pencil,
+  TriangleAlert,
+  UserPen,
+  UserPlus,
   Share2,
   Trash2,
   Undo2,
@@ -22,8 +28,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
-import type { Approval, ApprovalOp, DiffHunk, ToolStep } from "../../../core/db/types";
-import { haptic } from "../../../core/platform/native";
+import type { Approval, ApprovalItem, ApprovalOp, DiffHunk, PlanStep, ToolStep } from "../../../core/db/types";
+import { haptic, openExternal } from "../../../core/platform/native";
 import { openFile } from "../../../core/platform/mei-system";
 import { mimeOf } from "../../../core/platform/phone";
 import { useUi } from "../../../stores/ui";
@@ -52,6 +58,9 @@ const ICON: Record<ApprovalOp, LucideIcon> = {
   "event-delete": CalendarX,
   "reminder-add": Bell,
   "reminder-cancel": BellOff,
+  "contact-add": UserPlus,
+  "contact-update": UserPen,
+  plan: ListChecks,
 };
 
 const REASONS = ["Terlalu banyak file", "Bukan itu maksud saya", "Waktunya salah", "Sudah saya kerjakan"];
@@ -92,15 +101,16 @@ function Diff({ hunks }: { hunks: DiffHunk[] }) {
 }
 
 function Pending({ approval: a, k, conversationId }: { approval: Approval; k: string; conversationId: string }) {
-  const [checked, setChecked] = useState(() => new Set(a.items.filter((i) => i.checked).map((i) => i.id)));
+  const [checked, setChecked] = useState(() => new Set(a.items.filter((i) => i.checked && !i.clash).map((i) => i.id)));
+  const selectable = a.items.filter((i) => !i.clash);
   // Dengan ringkasan, daftar item tertutup sampai "Lihat N file" diketuk.
   const [list, setList] = useState(!a.summary);
   const [open, setOpen] = useState(false);
   const [always, setAlways] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const Icon = ICON[a.op] ?? Check;
-  const many = a.items.length > 1;
-  const all = checked.size === a.items.length;
+  const many = a.items.length > 1 && !a.fields;
+  const all = checked.size === selectable.length;
   const shown = open ? a.items : a.items.slice(0, SHOWN);
 
   const approve = (ids: string[]) => {
@@ -120,7 +130,27 @@ function Pending({ approval: a, k, conversationId }: { approval: Approval; k: st
         <Icon size={16} className="shrink-0" />
         {a.title}
       </div>
-      {a.subtitle && !a.summary && <div className="mt-0.5 text-[12.5px] break-words text-muted">{a.subtitle}</div>}
+      {a.pattern ? (
+        <div className="mt-1 text-[12.5px] break-words text-muted">
+          Pola <span className="mx-0.5 inline-block rounded-[8px] bg-black/25 px-2 py-0.5 font-mono text-[12px] text-fg">{a.pattern}</span>
+          {a.subtitle?.replace(/^Pola .*? · /, " · ")}
+        </div>
+      ) : (
+        a.subtitle && !a.summary && <div className="mt-0.5 text-[12.5px] break-words text-muted">{a.subtitle}</div>
+      )}
+      {a.fields && (
+        <div className="mt-2 grid grid-cols-[70px_1fr] gap-x-2.5 gap-y-1 text-[12.5px]">
+          {a.fields.map((f, i) => (
+            <div key={i} className="contents">
+              <span className="text-muted">{f.label}</span>
+              <span className="min-w-0 break-words">
+                {f.old !== undefined && <span className="block text-muted line-through">{f.old || "(kosong)"}</span>}
+                <span className={f.old !== undefined ? "text-[#7ee08f]" : ""}>{f.value}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       {a.summary && (
         <div className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-[12px] bg-black/20 px-3 py-2.5 text-[12.5px]">
           {a.summary.map((r) => (
@@ -138,7 +168,7 @@ function Pending({ approval: a, k, conversationId }: { approval: Approval; k: st
           {list ? "Sembunyikan daftar" : `Lihat ${a.items.length} ${a.kind === "files" ? "item" : "acara"}`}
         </button>
       )}
-      {list && !a.diff && (
+      {list && !a.diff && !a.fields && (
         <div className="mt-2">
           {shown.map((it) => {
             const on = checked.has(it.id);
@@ -151,31 +181,15 @@ function Pending({ approval: a, k, conversationId }: { approval: Approval; k: st
             const body = (
               <>
                 {many && (
-                  <span className={`mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] ${on ? "bg-fg text-on-accent" : "border-[1.5px] border-muted"}`}>
+                  <span className={`mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] ${it.clash ? "border-[1.5px] border-muted opacity-40" : on ? "bg-fg text-on-accent" : "border-[1.5px] border-muted"}`}>
                     {on && <Check size={12} strokeWidth={3} />}
                   </span>
                 )}
-                <div className="min-w-0">
-                  <div className={`break-words ${many ? "" : "font-semibold"}`}>
-                    {it.label}
-                    {it.to && !it.from && (
-                      <>
-                        <ArrowRight size={13} className="mx-1 inline align-[-2px]" />
-                        {it.to}
-                      </>
-                    )}
-                  </div>
-                  {it.from && <div className="font-mono text-[10.5px] break-all text-muted">{it.from}</div>}
-                  {it.to && it.from && (
-                    <div className="flex items-center gap-1 font-mono text-[10.5px] break-all">
-                      <ArrowRight size={11} className="shrink-0" /> {it.to}
-                    </div>
-                  )}
-                </div>
+                <ItemBody item={it} approval={a} strong={!many} />
               </>
             );
             return many ? (
-              <button key={it.id} type="button" onClick={toggle} className="flex w-full items-start gap-2.5 border-t border-line py-[7px] text-left text-[12.5px]">
+              <button key={it.id} type="button" disabled={it.clash} onClick={toggle} className="flex w-full items-start gap-2.5 border-t border-line py-[7px] text-left text-[12.5px]">
                 {body}
               </button>
             ) : (
@@ -204,7 +218,7 @@ function Pending({ approval: a, k, conversationId }: { approval: Approval; k: st
               {many ? `Setujui ${checked.size}` : "Setujui"}
             </button>
             {many && !all && (
-              <button type="button" className={btn} onClick={() => approve(a.items.map((i) => i.id))}>
+              <button type="button" className={btn} onClick={() => approve(selectable.map((i) => i.id))}>
                 Setujui semua
               </button>
             )}
@@ -220,25 +234,230 @@ function Pending({ approval: a, k, conversationId }: { approval: Approval; k: st
           </button>
         </>
       ) : (
-        <div className="anim-fade mt-2.5">
-          <div className="text-[12.5px] text-muted">Kenapa ditolak? Membantu Mei memberi usulan yang lebih pas.</div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {REASONS.map((r) => (
-              <button key={r} type="button" onClick={() => reject(r)} className="ripple rounded-pill border border-line bg-surface px-[11px] py-[7px] text-[12.5px]">
-                {r}
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 flex gap-1.5">
-            <button type="button" className={btn} onClick={() => reject()}>
-              Tolak tanpa alasan
-            </button>
-            <button type="button" className={`${btn} border-transparent text-muted`} onClick={() => setRejecting(false)}>
-              Batal
-            </button>
-          </div>
+        <RejectReasons onReject={reject} onCancel={() => setRejecting(false)} />
+      )}
+    </div>
+  );
+}
+
+/** Isi satu item: ganti nama (lama dicoret, baru di bawah), acara (teks biasa), atau file (path mono). */
+function ItemBody({ item: it, approval: a, strong }: { item: ApprovalItem; approval: Approval; strong: boolean }) {
+  if (a.op === "rename" && a.pattern) {
+    return (
+      <div className="min-w-0 font-mono text-[10.8px] leading-[1.5]">
+        <div className="break-all text-muted line-through decoration-muted/50">{it.label}</div>
+        <div className={`break-all ${it.clash ? "text-[#ff9b9e]" : "text-fg"}`}>{it.to}</div>
+      </div>
+    );
+  }
+  const plain = a.kind === "calendar" || a.kind === "contacts";
+  return (
+    <div className="min-w-0">
+      <div className={`break-words ${strong ? "font-semibold" : ""}`}>
+        {it.label}
+        {it.to && !it.from && (
+          <>
+            <ArrowRight size={13} className="mx-1 inline align-[-2px]" />
+            {it.to}
+          </>
+        )}
+      </div>
+      {it.from && <div className={plain ? "text-[11.5px] text-muted" : "font-mono text-[10.5px] break-all text-muted"}>{it.from}</div>}
+      {it.to && it.from && (
+        <div className={`flex items-center gap-1 ${plain ? "text-[11.5px] text-muted" : "font-mono text-[10.5px] break-all"}`}>
+          {a.op !== "event-add" && <ArrowRight size={11} className="shrink-0" />} {it.to}
         </div>
       )}
+    </div>
+  );
+}
+
+function StepNum({ s, n }: { s: PlanStep; n: number }) {
+  const cls = "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold";
+  if (s.status === "done") return <span className={`${cls} bg-ok/20 text-ok`}><Check size={12} strokeWidth={3} /></span>;
+  if (s.status === "running") return <span className={`${cls} bg-fg text-on-accent`}><LoaderCircle size={12} className="animate-spin" /></span>;
+  if (s.status === "failed") return <span className={`${cls} bg-danger/20 text-[#ff6b6f]`}>{n}</span>;
+  return <span className={`${cls} bg-surface-2 ${s.status === "skipped" ? "opacity-45" : ""}`}>{n}</span>;
+}
+
+function StepItems({ items }: { items: ApprovalItem[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(!open)} className="mt-0.5 flex items-center gap-1 text-[11.5px] text-muted">
+        <ChevronDown size={13} className={`transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
+        {open ? "Sembunyikan" : `Lihat ${items.length} item`}
+      </button>
+      {open && (
+        <div className="mt-1 flex flex-col gap-0.5 font-mono text-[10.5px] text-muted">
+          {items.slice(0, 8).map((it) => (
+            <span key={it.id} className="break-all">
+              {it.label}
+              {it.to ? ` → ${it.to}` : ""}
+            </span>
+          ))}
+          {items.length > 8 && <span>+{items.length - 8} lainnya</span>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Kartu rencana menunggu persetujuan (mockup v1.5 nomor 1). */
+function PlanPending({ approval: a, k, conversationId }: { approval: Approval; k: string; conversationId: string }) {
+  const steps = a.steps ?? [];
+  const [checked, setChecked] = useState(() => new Set(steps.map((s) => s.id)));
+  const [always, setAlways] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const btn = "ripple rounded-pill border border-line px-3.5 py-2 text-[13px]";
+  const decideNow = (approved: boolean, reason?: string) => {
+    haptic.tap();
+    if (approved && always) setAlwaysAllowed(conversationId, true);
+    decide(k, { approved, ids: approved ? [...checked] : [], reason });
+  };
+  return (
+    <div className="anim-fade mt-2 rounded-[18px] border border-warn-line bg-warn-bg p-3">
+      <div className="flex items-center gap-2 text-[14px] font-semibold">
+        <ListChecks size={16} className="shrink-0" />
+        {a.title}
+      </div>
+      <div className="mt-0.5 mb-1 text-[12.5px] text-muted">{a.subtitle}</div>
+      {steps.map((s, i) => {
+        const on = checked.has(s.id);
+        return (
+          <div key={s.id} className="flex items-start gap-2.5 border-t border-line py-[9px] text-[13px]">
+            <button
+              type="button"
+              aria-label={on ? "Lewati langkah ini" : "Jalankan langkah ini"}
+              onClick={() => {
+                const next = new Set(checked);
+                if (on) next.delete(s.id);
+                else next.add(s.id);
+                setChecked(next);
+              }}
+              className={`mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] ${on ? "bg-fg text-on-accent" : "border-[1.5px] border-muted"}`}
+            >
+              {on && <Check size={12} strokeWidth={3} />}
+            </button>
+            <StepNum s={on ? s : { ...s, status: "skipped" }} n={i + 1} />
+            <div className={`min-w-0 flex-1 ${on ? "" : "opacity-60"}`}>
+              <div className="break-words">{s.title}</div>
+              {s.subtitle && <div className="mt-px text-[11.5px] break-words text-muted">{s.subtitle}</div>}
+              {s.note && <div className="mt-px text-[11.5px] text-warn">Diperiksa saat dijalankan: {s.note}</div>}
+              {s.items && <StepItems items={s.items} />}
+            </div>
+          </div>
+        );
+      })}
+      {!rejecting ? (
+        <>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <button type="button" disabled={!checked.size} onClick={() => decideNow(true)} className={`${btn} border-transparent bg-fg font-semibold text-on-accent disabled:opacity-40`}>
+              Jalankan {checked.size} langkah
+            </button>
+            <button type="button" className={btn} onClick={() => setRejecting(true)}>
+              Tolak
+            </button>
+          </div>
+          <button type="button" role="switch" aria-checked={always} onClick={() => setAlways(!always)} className="mt-2.5 flex items-center gap-2 text-[12.5px] text-muted">
+            <span className={`relative h-5 w-8 shrink-0 rounded-pill transition-colors duration-200 ${always ? "bg-fg" : "bg-surface-2"}`}>
+              <span className={`absolute top-[3px] left-[3px] size-[14px] rounded-full transition-transform duration-200 ${always ? "translate-x-3 bg-on-accent" : "bg-muted"}`} />
+            </span>
+            Selalu izinkan di chat ini
+          </button>
+        </>
+      ) : (
+        <RejectReasons onReject={(r) => decideNow(false, r)} onCancel={() => setRejecting(false)} />
+      )}
+    </div>
+  );
+}
+
+/** Kartu rencana berjalan, selesai, atau berhenti (mockup v1.5 nomor 2). */
+function PlanDone({ approval: a, messageId, stepId, canUndo }: { approval: Approval; messageId: string; stepId: string; canUndo: boolean }) {
+  const undo = useUndo(messageId, stepId);
+  const steps = a.steps ?? [];
+  const running = steps.some((s) => s.status === "running") || (!a.result && a.status !== "rejected");
+  const stopped = !running && steps.some((s) => s.status === "failed");
+  const doneN = steps.filter((s) => s.status === "done").length;
+  const runIdx = steps.findIndex((s) => s.status === "running");
+  const failedIdx = steps.findIndex((s) => s.status === "failed");
+  // Langkah yang dilewati pengguna disembunyikan; yang tidak dijalankan karena kegagalan tetap tampil.
+  const active = steps.filter((s, i) => s.status !== "skipped" || (failedIdx >= 0 && i > failedIdx));
+  const runnable = steps.filter((s, i) => s.status !== "skipped" || (failedIdx >= 0 && i > failedIdx));
+  const total = runnable.length || steps.length;
+  const cur = steps[runIdx];
+  const curPos = runnable.indexOf(cur) + 1;
+  const [x, y] = (cur?.progress ?? "").split("/").map(Number);
+  const pct = total ? ((doneN + (y ? x / y : 0)) / total) * 100 : 0;
+  return (
+    <div className={`anim-fade mt-2 rounded-[18px] border border-line bg-surface px-3 py-2.5 text-[13px] ${a.undone ? "opacity-75" : ""}`}>
+      <div className="flex items-center gap-2">
+        {running ? (
+          <span className="flex min-w-0 flex-1 items-center gap-2 font-semibold">
+            <ListChecks size={16} className="shrink-0" /> Rencana · langkah {Math.max(1, curPos)} dari {total}
+          </span>
+        ) : a.undone ? (
+          <span className="flex-1 font-semibold">Diurungkan</span>
+        ) : stopped ? (
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-warn">
+            <TriangleAlert size={14} className="shrink-0" /> {a.result}
+          </span>
+        ) : (
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-ok">
+            <Check size={13} strokeWidth={3} className="shrink-0" /> {a.result}
+          </span>
+        )}
+        {canUndo && !running && !a.undone && !!a.undo?.length && (
+          <button type="button" disabled={undo.busy} onClick={() => void undo.run()} className="ripple flex shrink-0 items-center gap-1.5 rounded-pill border border-line px-3 py-1.5 text-[12.5px] disabled:opacity-50">
+            <Undo2 size={13} /> {stopped ? "Urungkan" : "Urungkan semua"}
+          </button>
+        )}
+      </div>
+      {running && (
+        <div className="mt-2 mb-0.5 h-1 overflow-hidden rounded-[2px] bg-surface-2">
+          <i className="block h-full origin-left bg-fg transition-transform duration-300" style={{ transform: `scaleX(${Math.min(1, pct / 100)})` }} />
+        </div>
+      )}
+      {active.map((s) => {
+        const n = steps.indexOf(s) + 1;
+        return (
+          <div key={s.id} className="flex items-start gap-2.5 border-t border-line py-2 first-of-type:border-t-0">
+            <StepNum s={s} n={n} />
+            <div className={`min-w-0 flex-1 ${s.status === "skipped" ? "opacity-50" : ""}`}>
+              <div className="break-words">
+                {s.status === "running" && s.progress ? `${s.title} · ${s.progress}` : s.status === "done" || (s.status === "failed" && s.result) ? (s.result ?? s.title) : s.title}
+                {s.status === "skipped" && " · tidak dijalankan"}
+              </div>
+              {s.status === "failed" && s.error && <div className="text-[11.5px] text-[#ff9b9e]">{s.error}</div>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function RejectReasons({ onReject, onCancel }: { onReject: (reason?: string) => void; onCancel: () => void }) {
+  const btn = "ripple rounded-pill border border-line px-3.5 py-2 text-[13px]";
+  return (
+    <div className="anim-fade mt-2.5">
+      <div className="text-[12.5px] text-muted">Kenapa ditolak? Membantu Mei memberi usulan yang lebih pas.</div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {REASONS.map((r) => (
+          <button key={r} type="button" onClick={() => onReject(r)} className="ripple rounded-pill border border-line bg-surface px-[11px] py-[7px] text-[12.5px]">
+            {r}
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 flex gap-1.5">
+        <button type="button" className={btn} onClick={() => onReject()}>
+          Tolak tanpa alasan
+        </button>
+        <button type="button" className={`${btn} border-transparent text-muted`} onClick={onCancel}>
+          Batal
+        </button>
+      </div>
     </div>
   );
 }
@@ -282,6 +501,9 @@ function WrittenFile({ approval: a, messageId, stepId, canUndo }: { approval: Ap
             </span>
           )}
         </div>
+        {f.sourceTitle && (
+          <div className="truncate text-[11.5px] text-muted">{f.sourceTitle}</div>
+        )}
         <div className="truncate font-mono text-[10.5px] text-muted">{toRel(f.path)}</div>
         {!a.undone && (
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -300,6 +522,11 @@ function WrittenFile({ approval: a, messageId, stepId, canUndo }: { approval: Ap
             >
               <Share2 size={13} />
             </button>
+            {f.sourceUrl && (
+              <button type="button" className={pill} onClick={() => void openExternal(f.sourceUrl!)}>
+                <Globe size={13} /> Sumber
+              </button>
+            )}
             {canUndo && !!a.undo?.length && (
               <button type="button" disabled={undo.busy} className={pill} onClick={() => void undo.run()}>
                 <Undo2 size={13} /> Urungkan
@@ -367,8 +594,10 @@ export function ApprovalCards({ steps, messageId, conversationId, streaming }: {
         const k = approvalKey(messageId, s.id);
         if (a.status === "pending") {
           // Menunggu tanpa penunggu: jawaban dihentikan atau aplikasi ditutup sebelum diputuskan.
-          return waiting[k] ? <Pending key={s.id} approval={a} k={k} conversationId={conversationId} /> : <Rejected key={s.id} approval={a} label="Tidak dijalankan" />;
+          if (!waiting[k]) return <Rejected key={s.id} approval={a} label="Tidak dijalankan" />;
+          return a.op === "plan" ? <PlanPending key={s.id} approval={a} k={k} conversationId={conversationId} /> : <Pending key={s.id} approval={a} k={k} conversationId={conversationId} />;
         }
+        if (a.op === "plan" && a.status !== "rejected") return <PlanDone key={s.id} approval={a} messageId={messageId} stepId={s.id} canUndo={!streaming} />;
         if (a.status === "rejected") return <Rejected key={s.id} approval={a} label={a.result === "Dihentikan" ? "Dihentikan" : "Ditolak"} />;
         if (a.file && a.result !== "Gagal") return <WrittenFile key={s.id} approval={a} messageId={messageId} stepId={s.id} canUndo={!streaming} />;
         return <Done key={s.id} approval={a} messageId={messageId} stepId={s.id} canUndo={!streaming} />;

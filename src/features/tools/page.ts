@@ -56,7 +56,7 @@ function textOf(root: Element): string {
     .trim();
 }
 
-export function extractMainText(html: string, url: string): Omit<PageText, "url"> {
+export function extractMainText(html: string, url: string, max = PAGE_MAX_CHARS): Omit<PageText, "url"> {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const title = (doc.querySelector("meta[property='og:title']")?.getAttribute("content") ?? doc.title ?? "").trim() || new URL(url).hostname;
   doc.querySelectorAll("script, style, noscript, svg, iframe, form, nav, footer, header, aside, button, [aria-hidden='true'], [role='navigation'], .ads, .advertisement").forEach((e) => e.remove());
@@ -75,12 +75,12 @@ export function extractMainText(html: string, url: string): Omit<PageText, "url"
     root = bestLen > 400 ? best : doc.body;
   }
   const full = textOf(root ?? doc.body);
-  const truncated = full.length > PAGE_MAX_CHARS;
-  const text = truncated ? full.slice(0, PAGE_MAX_CHARS) : full;
+  const truncated = full.length > max;
+  const text = truncated ? full.slice(0, max) : full;
   return { title, text, words: full.split(/\s+/).filter(Boolean).length, truncated };
 }
 
-export async function fetchPage(url: string, signal?: AbortSignal): Promise<PageText> {
+export async function fetchPage(url: string, signal?: AbortSignal, max = PAGE_MAX_CHARS): Promise<PageText> {
   if (!isPublicHttpUrl(url)) throw new Error("Alamat ini tidak bisa dibuka.");
   const res = await httpRequest({
     url,
@@ -92,8 +92,8 @@ export async function fetchPage(url: string, signal?: AbortSignal): Promise<Page
   const body = typeof res.data === "string" ? res.data : JSON.stringify(res.data);
   if (/pdf|image|video|audio|octet-stream/.test(res.contentType)) throw new Error("Bukan halaman teks.");
   if (!/html|xml/.test(res.contentType) && !/<html|<body/i.test(body.slice(0, 2000))) {
-    const text = body.slice(0, PAGE_MAX_CHARS);
-    return { url, title: new URL(url).hostname, text, words: body.split(/\s+/).filter(Boolean).length, truncated: body.length > PAGE_MAX_CHARS };
+    const text = body.slice(0, max);
+    return { url, title: new URL(url).hostname, text, words: body.split(/\s+/).filter(Boolean).length, truncated: body.length > max };
   }
-  return { url, ...extractMainText(body, url) };
+  return { url, ...extractMainText(body, url, max) };
 }

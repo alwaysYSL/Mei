@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { ActionLogEntry, AppSetting, Attachment, Conversation, ImageCacheEntry, Memory, Message, Model, Provider, Reminder, TrashEntry } from "./types";
+import type { ActionLogEntry, AppSetting, Attachment, ContentIndexEntry, Conversation, ImageCacheEntry, Memory, Message, Model, Provider, Reminder, TrashEntry } from "./types";
 
 // Schema database lokal (docs/BLUEPRINT.md 7). API key TIDAK disimpan di sini,
 // melainkan di secure storage lewat core/platform/secrets.ts.
@@ -18,6 +18,7 @@ export class MeiDatabase extends Dexie {
   actions!: EntityTable<ActionLogEntry, "id">;
   memories!: EntityTable<Memory, "id">;
   reminders!: EntityTable<Reminder, "id">;
+  contentIndex!: EntityTable<ContentIndexEntry, "path">;
 
   constructor() {
     super("mei");
@@ -43,12 +44,16 @@ export class MeiDatabase extends Dexie {
       memories: "id, category, updatedAt",
       reminders: "id, status, at",
     });
+    // v1.5: indeks isi file untuk pencarian isi (docs/BLUEPRINT.md 15.N). Hanya di HP, tidak ikut cadangan.
+    this.version(5).stores({
+      contentIndex: "path, indexedAt",
+    });
   }
 }
 
 export const db = new MeiDatabase();
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** UUID v4. randomUUID hanya ada di secure context, jadi ada cadangan lewat getRandomValues. */
 export function newId(): string {

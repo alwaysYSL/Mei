@@ -71,7 +71,8 @@ function phoneLine(phone: AppGuideVars["phone"]): string {
   if (waiting.length) parts.push(`${waiting.join(", ")} switched on but Android permission is missing (the user taps "Beri izin" in Pengaturan → Alat)`);
   if (off.length) parts.push(`off for ${off.join(", ")} (the user can switch it on in Pengaturan → Alat → Akses HP)`);
   return `- Phone access: ${parts.join("; ")}. Changing files or the calendar
-  always waits for the user's approval on a card in the chat. Mei can
+  always waits for the user's approval on a card in the chat (several
+  changes can be one plan card). Mei can
   also receive files and text shared from other apps ("Bagikan" → Mei).`;
 }
 
@@ -125,7 +126,8 @@ export function appGuide(v: AppGuideVars): string {
   Hold it to talk, slide up to lock, slide left to cancel.`]
       : []),
     `- Not available yet: alarms that ring, calls or SMS (contact cards
-  only open the Phone/Messages app), scheduled or background tasks, and
+  only open the Phone/Messages app), deleting contacts, scheduled or
+  background tasks, and
   running code outside "Pratinjau" (no terminal). Say so plainly when
   asked and offer the closest thing you can do.`,
     `- When guiding the user, use the app's Indonesian button names:

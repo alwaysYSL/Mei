@@ -35,6 +35,7 @@ function FileCard({ file, draftKey }: { file: FileInfo; draftKey: string }) {
         <div className="truncate text-[13.5px] font-semibold">{file.name}</div>
         <div className="text-[11.5px] text-muted">{file.dir ? "Folder" : `${fmtBytes(file.size)} · ${fmtDate(file.modified)}`}</div>
         <div className="truncate font-mono text-[10.5px] text-muted">{rel}</div>
+        {file.snippet && <Snippet text={file.snippet} terms={file.terms ?? []} />}
         <div className="mt-2 flex flex-wrap gap-1.5">
           {!file.dir && (
             <>
@@ -75,6 +76,25 @@ function FileCard({ file, draftKey }: { file: FileInfo; draftKey: string }) {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Cuplikan isi dengan kata yang dicari ditandai (mockup v1.5 nomor 10). */
+function Snippet({ text, terms }: { text: string; terms: string[] }) {
+  const esc = terms.filter(Boolean).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const parts = esc.length ? text.split(new RegExp(`(${esc.join("|")})`, "gi")) : [text];
+  return (
+    <div className="mt-1.5 rounded-[10px] bg-surface-2 px-2.5 py-[7px] text-[12px] leading-[1.5] text-muted select-text">
+      {parts.map((p, i) =>
+        i % 2 === 1 ? (
+          <b key={i} className="rounded-[3px] bg-warn/20 px-0.5 font-semibold text-fg">
+            {p}
+          </b>
+        ) : (
+          <span key={i}>{p}</span>
+        ),
+      )}
     </div>
   );
 }

@@ -82,6 +82,85 @@ function htmlToMarkdown(html: string): string {
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+const cell = (v: unknown) => String(v ?? "").replace(/\|/g, "/").replace(/\s+/g, " ").trim();
+
+/** XLSX/XLS/ODS: setiap sheet menjadi tabel Markdown (docs/BLUEPRINT.md 15.N). */
+export async function extractSheet(data: ArrayBuffer): Promise<Extracted & { sheets: number; rows: number }> {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.read(new Uint8Array(data), { type: "array", cellDates: true });
+  const out: string[] = [];
+  let rows = 0;
+  for (const name of wb.SheetNames) {
+    const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: false, blankrows: false, defval: "" });
+    const body = aoa.filter((r) => r.some((c) => String(c ?? "").trim()));
+    rows += Math.max(0, body.length - 1);
+    out.push(`## Sheet: ${name}`);
+    if (!body.length) {
+      out.push("(kosong)", "");
+      continue;
+    }
+    const cols = Math.min(40, Math.max(...body.map((r) => r.length)));
+    const fmt = (r: unknown[]) => `| ${Array.from({ length: cols }, (_, i) => cell(r[i])).join(" | ")} |`;
+    out.push(fmt(body[0]), `|${" --- |".repeat(cols)}`, ...body.slice(1, 2001).map(fmt));
+    if (body.length > 2001) out.push(`(… ${body.length - 2001} baris lagi tidak ditampilkan)`);
+    out.push("");
+  }
+  return { text: out.join("\n").trim(), sheets: wb.SheetNames.length, rows };
+}
+
+const xmlText = (xml: string, tag: string) =>
+  [...xml.matchAll(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "g"))].map((m) => decodeXml(m[1].replace(/<[^>]+>/g, "")));
+
+function decodeXml(s: string): string {
+  return s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, "&");
+}
+
+/** PPTX: teks per slide (judul dan isi) beserta catatan pembicara. */
+export async function extractPptx(data: ArrayBuffer): Promise<Extracted> {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(data);
+  const num = (p: string) => Number(p.match(/(\d+)\.xml$/)?.[1] ?? 0);
+  const slides = Object.keys(zip.files).filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a, b) => num(a) - num(b));
+  const parts: string[] = [];
+  for (const p of slides) {
+    const xml = await zip.file(p)!.async("string");
+    const paras = [...xml.matchAll(/<a:p>([\s\S]*?)<\/a:p>/g)].map((m) => xmlText(m[1], "a:t").join("")).filter((t) => t.trim());
+    const notesPath = `ppt/notesSlides/notesSlide${num(p)}.xml`;
+    const notes = zip.file(notesPath) ? xmlText(await zip.file(notesPath)!.async("string"), "a:t").join(" ").replace(/\s+/g, " ").trim() : "";
+    parts.push(`## Slide ${num(p)}\n${paras.join("\n")}${notes ? `\n\n_Catatan: ${notes}_` : ""}`);
+  }
+  return { text: parts.join("\n\n"), pages: slides.length };
+}
+
+/** EPUB: bab-bab sesuai urutan baca (spine), sebagai teks. */
+export async function extractEpub(data: ArrayBuffer): Promise<Extracted> {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(data);
+  const container = await zip.file("META-INF/container.xml")?.async("string");
+  const opfPath = container?.match(/full-path="([^"]+)"/)?.[1];
+  if (!opfPath || !zip.file(opfPath)) throw new Error("EPUB tidak valid.");
+  const opf = await zip.file(opfPath)!.async("string");
+  const base = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/") + 1) : "";
+  const items = new Map([...opf.matchAll(/<item\b[^>]*>/g)].map((m) => [m[0].match(/id="([^"]+)"/)?.[1] ?? "", m[0].match(/href="([^"]+)"/)?.[1] ?? ""]));
+  const spine = [...opf.matchAll(/<itemref\b[^>]*idref="([^"]+)"/g)].map((m) => items.get(m[1])).filter((h): h is string => !!h);
+  const parts: string[] = [];
+  for (const href of spine) {
+    const f = zip.file(base + decodeURIComponent(href));
+    if (!f) continue;
+    const doc = new DOMParser().parseFromString(await f.async("string"), "application/xhtml+xml");
+    const body = doc.body ?? doc.documentElement;
+    const blocks = Array.from(body.querySelectorAll("h1,h2,h3,h4,p,li,blockquote"))
+      .map((el) => {
+        const t = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+        return /^H[1-4]$/i.test(el.tagName) && t ? `## ${t}` : t;
+      })
+      .filter(Boolean);
+    const text = blocks.length ? blocks.join("\n\n") : (body.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (text) parts.push(text);
+  }
+  return { text: parts.join("\n\n"), pages: parts.length };
+}
+
 export async function extractDocx(data: ArrayBuffer): Promise<Extracted> {
   const mammoth = await import("mammoth");
   const r = await mammoth.convertToHtml({ arrayBuffer: data });

@@ -132,6 +132,8 @@ export interface ToolStep {
   output?: StepOutput;
   /** Aksi yang mengubah sesuatu dan menunggu persetujuan (docs/BLUEPRINT.md 15.H). */
   approval?: Approval;
+  /** Kemajuan selama berjalan, misalnya "Mengindeks Download · 340/1.204". */
+  progress?: string;
   /** Posisi di teks jawaban saat alat dipanggil; langkah tampil di titik ini. Tidak ada = di atas. */
   textOffset?: number;
 }
@@ -142,6 +144,10 @@ export interface FileInfo {
   size: number;
   modified: number;
   dir?: boolean;
+  /** Cuplikan isi yang cocok (pencarian isi, v1.5). */
+  snippet?: string;
+  /** Kata yang dicari, untuk ditandai di cuplikan. */
+  terms?: string[];
 }
 
 export interface MediaInfo {
@@ -181,7 +187,11 @@ export type UndoOp =
   | { op: "remove"; path: string }
   | { op: "event-delete"; id: number }
   | { op: "event-update"; id: number; before: Partial<EventInfo> & { description?: string | null } }
-  | { op: "event-insert"; calendarId: number; event: Partial<EventInfo> & { description?: string | null } }
+  | { op: "event-insert"; calendarId: number; event: Partial<EventInfo> & { description?: string | null; rrule?: string | null } }
+  /** Membatalkan pembatalan satu kejadian acara berulang: hapus event pengecualiannya. */
+  | { op: "event-exception-delete"; id: number }
+  | { op: "contact-delete-raw"; rawId: number }
+  | { op: "contact-update"; id: number; kind: "name" | "phone" | "email" | "note"; oldValue: string | null; newValue: string }
   | { op: "reminder-cancel"; id: string }
   | { op: "reminder-restore"; reminder: Reminder };
 
@@ -191,6 +201,25 @@ export interface ApprovalItem {
   from?: string;
   to?: string;
   checked: boolean;
+  /** Nama tujuan bentrok (ganti nama massal): tidak bisa dicentang. */
+  clash?: boolean;
+}
+
+/** Satu langkah di kartu rencana. */
+export interface PlanStep {
+  id: string;
+  tool: string;
+  title: string;
+  subtitle?: string;
+  /** Daftar item langkah ini, untuk "Lihat N …". */
+  items?: ApprovalItem[];
+  /** Persiapan langkah gagal; diperiksa lagi saat dijalankan (bisa bergantung langkah sebelumnya). */
+  note?: string;
+  status: "pending" | "running" | "done" | "failed" | "skipped";
+  result?: string;
+  error?: string;
+  /** "9/14" selama berjalan. */
+  progress?: string;
 }
 
 export type ApprovalOp =
@@ -206,7 +235,11 @@ export type ApprovalOp =
   | "event-update"
   | "event-delete"
   | "reminder-add"
-  | "reminder-cancel";
+  | "reminder-cancel"
+  | "contact-add"
+  | "contact-update"
+  /** Kartu rencana: beberapa langkah dalam satu persetujuan (docs/BLUEPRINT.md 15.N). */
+  | "plan";
 
 /** Satu potongan perubahan isi file: baris lama, baris baru, dan baris di sekitarnya. */
 export interface DiffHunk {
@@ -217,7 +250,7 @@ export interface DiffHunk {
 }
 
 export interface Approval {
-  kind: "files" | "calendar";
+  kind: "files" | "calendar" | "contacts" | "plan";
   op: ApprovalOp;
   title: string;
   subtitle?: string;
@@ -235,9 +268,15 @@ export interface Approval {
   /** Perubahan isi file (edit_file). */
   diff?: DiffHunk[];
   /** File hasil aksi tulis, untuk tombol Buka dan Bagikan di kartu selesai. */
-  file?: { path: string; name: string; size: number; inMeiFolder: boolean };
+  file?: { path: string; name: string; size: number; inMeiFolder: boolean; sourceUrl?: string; sourceTitle?: string };
   /** Alasan dari pengguna saat menolak. */
   reason?: string;
+  /** Pola ganti nama massal. */
+  pattern?: string;
+  /** Bidang kontak (tambah/ubah): nilai baru dan, jika diubah, nilai lama. */
+  fields?: { label: string; value: string; old?: string }[];
+  /** Langkah-langkah kartu rencana. */
+  steps?: PlanStep[];
   undo?: UndoOp[];
   undone?: boolean;
 }
@@ -295,6 +334,18 @@ export interface Reminder {
   conversationId: string | null;
   createdAt: number;
   doneAt?: number | null;
+}
+
+/** Teks file untuk pencarian isi (docs/BLUEPRINT.md 15.N). */
+export interface ContentIndexEntry {
+  /** Path absolut. */
+  path: string;
+  size: number;
+  modified: number;
+  text: string;
+  /** Tidak ada teks yang bisa dibaca (misalnya PDF hasil scan). */
+  empty?: boolean;
+  indexedAt: number;
 }
 
 /** Sumber bernomor yang bisa disitasi jawaban sebagai [n]. */

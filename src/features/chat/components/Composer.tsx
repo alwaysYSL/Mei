@@ -314,7 +314,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
           <PickerOption icon={<FileText size={22} />} label="File" onClick={() => openInput(files.current)} />
         </div>
         <p className="mt-2.5 text-[12.5px] leading-[1.45] text-muted">
-          Gambar, PDF, DOCX, atau file teks. Maksimal {MAX_ATTACHMENTS} lampiran, 20 MB per file. Gambar hanya terbaca oleh model yang mendukung gambar.
+          Gambar, PDF, DOCX, XLSX, PPTX, EPUB, atau file teks. Maksimal {MAX_ATTACHMENTS} lampiran, 20 MB per file. Gambar hanya terbaca oleh model yang mendukung gambar.
         </p>
       </Sheet>
 

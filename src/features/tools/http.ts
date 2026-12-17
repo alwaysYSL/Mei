@@ -86,3 +86,29 @@ export async function httpRequest(opts: {
     opts.signal?.removeEventListener("abort", onAbort);
   }
 }
+
+/** Mengunduh file biner (misalnya PDF) sebagai base64. Batas 25 MB. */
+export async function httpDownload(url: string, signal?: AbortSignal): Promise<{ data: string; contentType: string; size: number }> {
+  const MAX = 25 * 1024 * 1024;
+  if (signal?.aborted) throw new DOMException("Dihentikan", "AbortError");
+  if (isNative) {
+    const res = await CapacitorHttp.request({ url, method: "GET", headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 11) Mei/1.5" }, responseType: "blob", connectTimeout: 30_000, readTimeout: 60_000 });
+    if (res.status >= 400) throw new HttpError(res.status, `Unduhan ditolak (${res.status}).`);
+    const ct = String(Object.entries(res.headers ?? {}).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "");
+    const data = String(res.data ?? "").replace(/^data:[^,]*,/, "");
+    const size = Math.floor((data.length * 3) / 4);
+    if (size > MAX) throw new Error("File lebih dari 25 MB.");
+    return { data, contentType: ct, size };
+  }
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new HttpError(res.status, `Unduhan ditolak (${res.status}).`);
+  const blob = await res.blob();
+  if (blob.size > MAX) throw new Error("File lebih dari 25 MB.");
+  const data = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+  return { data, contentType: res.headers.get("content-type") ?? blob.type, size: blob.size };
+}
