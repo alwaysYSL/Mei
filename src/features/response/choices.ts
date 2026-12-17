@@ -1,8 +1,9 @@
 // Blok ```pilihan dari model (docs/BLUEPRINT.md 15.M): satu pilihan per baris.
+import { cleanModelText } from "./clean";
 
 /** Teks jawaban tanpa blok pilihan (untuk Salin dan Bagikan). */
 export function stripChoices(text: string): string {
-  return text.replace(/\n*```(?:pilihan|choices)[^\n]*\n[\s\S]*?(?:```|$)/g, "").trimEnd();
+  return cleanModelText(text).replace(/\n*```(?:pilihan|choices)[^\n]*\n[\s\S]*?(?:```|$)/g, "").trimEnd();
 }
 
 /** Sisa sintaks pemanggilan alat yang kadang bocor dari model ke teks (`</parameter>`, `<invoke …>`). */

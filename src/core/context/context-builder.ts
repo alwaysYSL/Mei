@@ -1,5 +1,6 @@
 import type { WireMessage, WirePart } from "../api/request-builder";
 import type { Message, Persona } from "../db/types";
+import { cleanModelText } from "../../features/response/clean";
 import { appGuide, type AppGuideVars, CHOICES_GUIDE, CONTINUE_PROMPT, nowLine, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
 
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
@@ -94,6 +95,18 @@ export function buildSystemPrompt(input: ContextInput): string {
   parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE, CHOICES_GUIDE);
   if (input.inlineImages) parts.push(IMAGE_GUIDE);
   if (input.toolGuide) parts.push(input.toolGuide);
+  // Hasil alat dari jawaban sebelumnya (docs/BLUEPRINT.md 15.H), agar "hapus yang kedua" merujuk ke
+  // file yang benar. Ditaruh di sini, bukan di isi jawaban lama, supaya model tidak menyalinnya.
+  if (input.toolMemo) {
+    const memos = input.path
+      .filter((m) => m.role === "assistant")
+      .slice(-6)
+      .map((m) => input.toolMemo!(m))
+      .filter((x): x is string => !!x);
+    if (memos.length) {
+      parts.push(`Tool results from earlier replies in this chat (oldest first). For your reference only: never repeat or quote this block in a reply.\n${memos.map((x, i) => `Reply ${i + 1}:\n${x}`).join("\n")}`);
+    }
+  }
   if (input.globalInstructions.trim()) parts.push(`User instructions:\n${input.globalInstructions.trim()}`);
   if (input.customInstructions.trim()) parts.push(`Instructions for this conversation:\n${input.customInstructions.trim()}`);
   return parts.join("\n\n");
@@ -127,8 +140,7 @@ export function buildContext(input: ContextInput): ContextResult {
     const m = history[i];
     const atts = input.attachments?.get(m.id) ?? [];
     const isLast = i === history.length - 1;
-    const memo = m.role === "assistant" ? input.toolMemo?.(m) : null;
-    let wire = toWire(m, atts, undefined, memo);
+    let wire = toWire(m, atts);
     let cost = costOf(wire);
     if (isLast && cost > budget - used && atts.some((a) => a.kind === "document")) {
       wire = toWire(m, atts, Math.max(0, budget - used - (cost - docChars(atts) / CHARS_PER_TOKEN)) * CHARS_PER_TOKEN);
@@ -167,9 +179,10 @@ function docLabel(a: Extract<ContextAttachment, { kind: "document" }>): string {
  * Pesan untuk dikirim. Dokumen masuk sebagai teks berlabel sebelum isi pesan, gambar sebagai
  * `image_url`. `docBudget`: batas total karakter teks dokumen (untuk memotong lampiran panjang).
  */
-function toWire(m: Message, atts: ContextAttachment[], docBudget?: number, memo?: string | null): WireMessage {
-  if (memo) return { role: m.role, content: `${m.content}\n\n${memo}` };
-  if (!atts.length || m.role !== "user") return { role: m.role, content: m.content };
+function toWire(m: Message, atts: ContextAttachment[], docBudget?: number): WireMessage {
+  // Jawaban lama yang sempat menyalin catatan alat atau sintaks alat dikirim dalam bentuk bersih.
+  if (m.role === "assistant") return { role: m.role, content: cleanModelText(m.content) };
+  if (!atts.length) return { role: m.role, content: m.content };
   const parts: WirePart[] = [];
   const total = docChars(atts);
   for (const a of atts) {

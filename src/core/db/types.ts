@@ -132,6 +132,8 @@ export interface ToolStep {
   output?: StepOutput;
   /** Aksi yang mengubah sesuatu dan menunggu persetujuan (docs/BLUEPRINT.md 15.H). */
   approval?: Approval;
+  /** Posisi di teks jawaban saat alat dipanggil; langkah tampil di titik ini. Tidak ada = di atas. */
+  textOffset?: number;
 }
 
 export interface FileInfo {

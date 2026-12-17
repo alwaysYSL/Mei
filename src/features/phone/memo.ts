@@ -24,5 +24,5 @@ export function phoneMemo(m: Message): string | null {
   }
   if (!parts.length) return null;
   const text = parts.join("\n");
-  return `[Phone tool results from this reply, for reference:\n${text.length > MAX ? `${text.slice(0, MAX)}…` : text}]`;
+  return text.length > MAX ? `${text.slice(0, MAX)}…` : text;
 }

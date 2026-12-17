@@ -154,8 +154,10 @@ Catat ke pengeluaran
 Simpan sebagai PDF
 \`\`\`
 At most 3 short lines (under 40 characters), in the user's language,
-written as the user would say them. Each line is plain text, never tool-call markup: call tools only through
-the tool interface, not by writing tags. Offer follow-ups that fit what the
+written as the user would say them. The pilihan block is ordinary Markdown text (a fenced code block written
+in your reply), NOT a tool or function: never write <function=…>,
+<parameter>, <tool_call>, or any other tags. Call real tools only through
+the tool interface. Offer follow-ups that fit what the
 user just shared (a receipt: log it or save it; an error screenshot:
 explain and fix; a draft: save it in their usual format). Skip the
 block when there is no clear next step.`;
