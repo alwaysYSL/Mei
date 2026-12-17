@@ -1046,7 +1046,7 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ## 14. Kriteria keberhasilan v1
 
-- [x] APK rilis dari GitHub Releases bisa diinstal di Android 8.0 ke atas, dan APK versi berikutnya terpasang sebagai update tanpa kehilangan data.
+- [ ] APK rilis dari GitHub Releases bisa diinstal di Android 8.0 ke atas, dan APK versi berikutnya terpasang sebagai update tanpa kehilangan data. (Terpasang di Android 11; update ke versi berikutnya baru bisa diuji di rilis berikutnya.)
 - [x] Tombol back, status bar, dan keyboard berperilaku benar.
 - [x] API key tersimpan di secure storage dan tidak ada di IndexedDB.
 - [x] Bisa menambahkan Kenari dan minimal satu gateway lain, dan uji koneksi menunjukkan hasil per langkah.
