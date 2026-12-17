@@ -4,10 +4,16 @@ import { buildChatBody } from "../../core/api/request-builder";
 import { buildContext } from "../../core/context/context-builder";
 import { db, newId } from "../../core/db/db";
 import { activePath, childrenMap } from "../../core/db/repositories/conversations";
+import { imageNumbers } from "../../core/db/repositories/attachments";
 import { rememberRejectedParam } from "../../core/db/repositories/providers";
 import { getSettings } from "../../core/db/repositories/settings";
 import { TITLE_PROMPT } from "../../core/context/prompts";
-import type { Attachment, Conversation, Message, MessageError, Model, Provider, TokenUsage } from "../../core/db/types";
+import type { Attachment, Conversation, Message, MessageError, Model, Provider, Source, TokenUsage, ToolStep } from "../../core/db/types";
+import type { WireMessage } from "../../core/api/request-builder";
+import type { ToolCall } from "../../core/api/client";
+import { readSecret } from "../../core/platform/secrets";
+import { FORCE_WEB_NOTE, parseArgs, runTool, TOOL_GUIDE, toolDefinitions } from "../tools/registry";
+import { searchKeyName } from "../tools/search";
 import type { ContextAttachment } from "../../core/context/context-builder";
 import { effectiveCapabilities } from "../models/mappers";
 import type { PendingAttachment } from "../attachments/process";
@@ -134,7 +140,7 @@ const titleFrom = (text: string) => {
 };
 
 /** Mengirim pesan pengguna. Membuat percakapan baru jika `conversationId` null. Mengembalikan id percakapan. */
-export async function sendMessage(conversationId: string | null, text: string, pending: PendingAttachment[] = []): Promise<string> {
+export async function sendMessage(conversationId: string | null, text: string, pending: PendingAttachment[] = [], opts: { web?: boolean } = {}): Promise<string> {
   let job: Job | null = conversationId ? claim(conversationId, PENDING) : null;
   try {
     const settings = await getSettings();
@@ -162,7 +168,7 @@ export async function sendMessage(conversationId: string | null, text: string, p
     }
     job ??= claim(conv.id, PENDING);
 
-    const user = userMessage(conv.id, conv.currentLeafId, text, now);
+    const user = { ...userMessage(conv.id, conv.currentLeafId, text, now), ...(opts.web ? { web: true } : {}) };
     const assistant = assistantMessage(conv.id, user.id, model, now + 1);
     const atts = toAttachments(pending, user.id, conv.id, now);
     await startBranch(job, { ...conv, modelRef: conv.modelRef ?? model.id }, [user, assistant], assistant, model, atts);
@@ -223,7 +229,7 @@ export async function editMessage(conversationId: string, messageId: string, tex
     const model = conv.modelRef ? await db.models.get(conv.modelRef) : undefined;
     if (!model) throw new NoModelError();
     const now = Date.now();
-    const user = userMessage(conv.id, orig.parentId, text, now);
+    const user = { ...userMessage(conv.id, orig.parentId, text, now), ...(orig.web ? { web: true } : {}) };
     const assistant = assistantMessage(conv.id, user.id, model, now + 1);
     // Lampiran pesan asli ikut ke versi editan.
     const original = await db.attachments.where("messageId").equals(orig.id).sortBy("createdAt");
@@ -391,8 +397,17 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     const path = activePath(all, msg.parentId);
     const attachments = await contextAttachments(conv.id, path, effectiveCapabilities(model).vision !== false);
     if (await stoppedEarly()) return;
+    // Alat (docs/BLUEPRINT.md 15.D): hanya jika model mendukung, kunci pencarian ada, dan
+    // pengguna menyalakan ikon internet atau pencarian otomatis aktif. Tidak untuk Continue.
+    const userMsg = path[path.length - 1];
+    const forceWeb = !!userMsg?.web;
+    const toolCapable = effectiveCapabilities(model).tools !== false && !model.overrides.rejectedParams?.includes("tools");
+    const searchKey = toolCapable && !base && (forceWeb || settings.autoSearch) ? await readSecret(searchKeyName(settings.searchProvider)) : null;
+    const tools = searchKey?.status === "ok" ? toolDefinitions(settings) : undefined;
     const ctx = buildContext({
       attachments,
+      appVersion: __APP_VERSION__,
+      toolGuide: tools ? (forceWeb ? `${TOOL_GUIDE}\n\n${FORCE_WEB_NOTE}` : TOOL_GUIDE) : undefined,
       inlineImages: settings.inlineImages,
       path,
       continuation: base?.text,
@@ -406,14 +421,17 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       contextLength: model.contextLength,
       maxTokens: conv.params.maxTokens,
     });
-    const body = buildChatBody({
-      modelId: model.modelId,
-      messages: ctx.messages,
-      params: conv.params,
-      providerOptions: provider.options,
-      rejectedParams: model.overrides.rejectedParams,
-    });
-    await update({ contextTrimmed: ctx.trimmed });
+    const bodyFor = (extra: WireMessage[], withTools: boolean) =>
+      buildChatBody({
+        modelId: model.modelId,
+        messages: [...ctx.messages, ...extra],
+        params: conv.params,
+        providerOptions: provider.options,
+        rejectedParams: model.overrides.rejectedParams,
+        tools: withTools ? tools : undefined,
+      });
+    let body = bodyFor([], !!tools);
+    await update({ contextTrimmed: ctx.trimmed, toolSteps: [], sources: [] });
     if (await stoppedEarly()) return;
 
     if (settings.keepAwake) {
@@ -429,36 +447,95 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     }, SAVE_EVERY_MS);
 
     try {
-      for await (const ev of streamChat({
-        baseUrl: provider.baseUrl,
-        apiKey: key.value,
-        body,
-        signal,
-        onRate: (r) => useLive.getState().setRate(model.id, r),
-      })) {
-        if (ev.type === "reasoning") {
-          reasoningStart ??= Date.now();
-          if (!newReasoning && reasoning) reasoning += "\n\n";
-          newReasoning = true;
-          reasoning += ev.text;
-        } else if (ev.type === "text") {
-          if (reasoningStart !== null && reasoningMs === null) reasoningMs = Date.now() - reasoningStart;
-          text += ev.text;
-        } else if (ev.type === "usage") usage = ev.usage;
-        else if (ev.type === "finish") finishReason = ev.reason;
-        if (!raf) raf = requestAnimationFrame(flushLive);
+      // Putaran alat: model meminta alat, Mei menjalankannya, hasilnya dikirim balik, sampai model
+      // menjawab tanpa meminta alat lagi atau batas langkah tercapai.
+      const extra: WireMessage[] = [];
+      const steps: ToolStep[] = [];
+      const sources: Source[] = [];
+      const maxSteps = Math.max(1, settings.maxToolSteps);
+      let rateWaits = 0;
+      for (;;) {
+        const turnStart = text;
+        let calls: ToolCall[] = [];
+        try {
+          for await (const ev of streamChat({
+            baseUrl: provider.baseUrl,
+            apiKey: key.value,
+            body,
+            signal,
+            onRate: (r) => useLive.getState().setRate(model.id, r),
+          })) {
+            if (ev.type === "reasoning") {
+              reasoningStart ??= Date.now();
+              if (!newReasoning && reasoning) reasoning += "\n\n";
+              newReasoning = true;
+              reasoning += ev.text;
+            } else if (ev.type === "text") {
+              if (reasoningStart !== null && reasoningMs === null) reasoningMs = Date.now() - reasoningStart;
+              text += ev.text;
+            } else if (ev.type === "tool_calls") calls = ev.calls;
+            else if (ev.type === "usage") usage = addUsage(usage, ev.usage);
+            else if (ev.type === "finish") finishReason = ev.reason;
+            if (!raf) raf = requestAnimationFrame(flushLive);
+          }
+        } catch (e) {
+          // Kuota habis di tengah putaran alat: tunggu di tempat agar hasil alat tidak dibuang.
+          const err = e instanceof ApiError ? e.error : null;
+          if (err?.code === "rate_limit" && steps.length > 0 && rateWaits < 2) {
+            rateWaits++;
+            text = turnStart;
+            const at = Date.now() + Math.min(75, err.retryAfter ?? DEFAULT_RETRY_S) * 1000;
+            await update({ status: "queued", error: { ...toMessageError(err), retryAt: at } });
+            await waitUntil(at, signal);
+            await update({ status: "streaming", error: null });
+            continue;
+          }
+          throw e;
+        }
+        if (!calls.length || steps.length >= maxSteps) break;
+
+        // Teks pengantar sebelum memanggil alat ("Saya carikan dulu…") tidak menjadi bagian jawaban.
+        const pre = text.slice(turnStart.length);
+        text = turnStart;
+        extra.push({
+          role: "assistant",
+          content: pre.trim() || null,
+          tool_calls: calls.map((c, i) => ({ id: c.id || `call_${steps.length + i}`, type: "function", function: { name: c.name, arguments: c.arguments || "{}" } })),
+        });
+        for (const [i, c] of calls.entries()) {
+          const callId = c.id || `call_${steps.length}`;
+          if (steps.length >= maxSteps) {
+            extra.push({ role: "tool", tool_call_id: callId, content: "Skipped: step limit reached. Answer with what you have." });
+            continue;
+          }
+          const args = parseArgs(c.arguments);
+          const step: ToolStep = { id: `${callId}-${i}`, name: c.name, args, status: "running", summary: "", startedAt: Date.now() };
+          steps.push(step);
+          await update({ toolSteps: [...steps], sources: [...sources] });
+          const out = await runTool(c.name, args, { settings, signal, sources });
+          Object.assign(step, out.step, { endedAt: Date.now() });
+          await update({ toolSteps: [...steps], sources: [...sources] });
+          extra.push({ role: "tool", tool_call_id: callId, content: out.content });
+        }
+        if (await stoppedEarly()) return;
+        body = bodyFor(extra, steps.length < maxSteps);
       }
       if (reasoningStart !== null && reasoningMs === null) reasoningMs = Date.now() - reasoningStart;
       cleanupLocal();
       usage = addUsage(base?.usage ?? null, usage);
+      // Hanya sumber yang disitasi yang tampil (nomornya tetap sama dengan di teks); jika model tidak
+      // menyitasi apa pun, semua sumber yang dibaca ditampilkan.
+      const cited = new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
 
       const exhausted = finishReason === "length" && !text.slice(baseText.length).trim();
+      const finalSources = (await db.messages.get(id))?.sources ?? [];
       await settle({
         content: text,
         reasoning: reasoning || null,
         reasoningMs,
         usage,
         finishReason,
+        sources: finalSources.some((x) => cited.has(x.n)) ? finalSources.filter((x) => cited.has(x.n)) : finalSources,
         status: exhausted ? "error" : "complete",
         error: exhausted ? { code: "reasoning_exhausted", message: "" } : null,
       });
@@ -478,6 +555,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         return await queue(job, at + 500, attempt, toMessageError(err));
       }
       const param = err.code === "bad_param" ? findRejectedParam(err.message, Object.keys(body)) : undefined;
+      // Gateway yang menolak `tools` diingat per model, lalu dijawab tanpa alat.
       if (param && attempt.param === 0 && fresh()) {
         keepJob = settled = true;
         await rememberRejectedParam(model.id, param);
@@ -617,11 +695,13 @@ async function contextAttachments(conversationId: string, path: Message[], visio
   const all = (await db.attachments.where("conversationId").equals(conversationId).sortBy("createdAt")).filter((a) => ids.has(a.messageId));
   if (!all.length) return out;
   const withImages = path.filter((m) => all.some((a) => a.messageId === m.id && a.kind === "image")).map((m) => m.id);
+  // Nomor gambar mengikuti urutan semua gambar di percakapan (sama dengan pratinjau HTML).
+  const numbers = await imageNumbers(conversationId);
   const sendImagesFor = new Set(vision ? withImages.slice(-IMAGE_MESSAGES_SENT) : []);
   for (const a of all) {
     const list = out.get(a.messageId) ?? [];
     if (a.kind === "image") {
-      list.push({ kind: "image", name: a.name, dataUrl: sendImagesFor.has(a.messageId) ? await blobToDataUrl(a.blob) : null });
+      list.push({ kind: "image", name: a.name, n: numbers.get(a.id) ?? 0, dataUrl: sendImagesFor.has(a.messageId) ? await blobToDataUrl(a.blob) : null });
     } else {
       list.push({ kind: "document", name: a.name, text: a.extractedText ?? "", pages: a.pages, noText: a.noText });
     }
@@ -629,3 +709,20 @@ async function contextAttachments(conversationId: string, path: Message[], visio
   }
   return out;
 }
+
+function waitUntil(at: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new DOMException("Dihentikan", "AbortError"));
+    const t = setTimeout(done, Math.max(0, at - Date.now()));
+    function done() {
+      signal.removeEventListener("abort", abort);
+      resolve();
+    }
+    function abort() {
+      clearTimeout(t);
+      reject(new DOMException("Dihentikan", "AbortError"));
+    }
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+

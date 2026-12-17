@@ -1,5 +1,5 @@
 import { ChevronDown, Clock, Copy, Info, ListEnd, RefreshCw, Share2, TriangleAlert } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, IconButton } from "../../../components/ui/controls";
 import { MeiMark } from "../../../components/ui/MeiMark";
@@ -16,6 +16,10 @@ import { markStateFor } from "../mark-state";
 import { BusyError, continueMessage, NoModelError, regenerateMessage, retryMessage, stopConversation } from "../chat.service";
 import { useLongPress } from "../../../components/ui/useLongPress";
 import { BranchNav, type Branch } from "./BranchNav";
+import { Sources } from "./Sources";
+import { DocContext } from "../../documents/DocContext";
+import { ToolSteps } from "./ToolSteps";
+import { WaitingLine } from "./WaitingLine";
 import { ACTION_LABEL, errorCopy, type ErrorAction } from "../error-copy";
 
 // Pesan Mei (docs/DESIGN.md 5): blok "Berpikir", jawaban Markdown, aksi, dan pemberitahuan.
@@ -54,8 +58,11 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
   const reasoning = streaming && live ? live.reasoning : (m.reasoning ?? "");
   const reasoningMs = streaming && live ? live.reasoningMs : (m.reasoningMs ?? null);
   const thinking = streaming && !text && (!!reasoning || !live);
+  // Belum ada teks jawaban: baris Mei menampilkan kalimat "sedang bekerja" (berpikir, alat, atau menunggu).
+  const waiting = streaming && !text;
   const now = useNow(thinking || queued);
   const [open, setOpen] = useState(false);
+  const docCtx = useMemo(() => ({ conversationId: conversation.id }), [conversation.id]);
 
   const model = models.find((x) => x.providerId === m.providerId && x.modelId === m.modelId);
   const provider = providers.find((p) => p.id === m.providerId);
@@ -65,37 +72,49 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
 
   return (
     <div className="text-[15px] leading-[1.6]">
-      {/* Satu baris: tanda Mei (fasenya menunjukkan berpikir/menjawab), model, dan lama berpikir.
-          Jika ada teks reasoning, baris ini bisa diketuk untuk membukanya. */}
+      {/* Baris utama (mockup v1.2 nomor 16–17): tanda Mei dan status. Nama model ada di dalam panel
+          berpikir dan di Info, agar baris ini tetap ringkas. Panahnya sejajar dengan baris alat. */}
       <button
         type="button"
         disabled={!reasoning}
         onClick={() => setOpen(!open)}
         aria-expanded={reasoning ? open : undefined}
-        className="-ml-1 mb-1.5 flex max-w-full items-center gap-2 rounded-pill py-0.5 pr-2 pl-1 text-left text-[12.5px] text-muted enabled:active:bg-surface-2"
+        className={`flex h-[30px] w-full items-center gap-2 text-left text-[13px] ${open ? "text-fg" : "text-muted"}`}
       >
-        <MeiMark size={18} state={markStateFor(m, !!text)} />
-        {/* Nama model yang terpotong jika panjang; lama berpikir selalu terlihat. */}
-        <span className="shrink-0">Mei ·</span>
-        <span className="-ml-1 min-w-0 truncate">{modelName}</span>
-        {(reasoning || thinking) && (
-          <span className={`-ml-1 shrink-0 ${thinking ? "text-fg" : ""}`}>
-            · {thinking ? `Berpikir${secs ? ` ${secs} dtk` : "…"}` : `Berpikir ${secs ?? 1} dtk`}
-          </span>
+        <span className="grid w-[18px] shrink-0 place-items-center">
+          <MeiMark size={18} state={markStateFor(m, !!text)} />
+        </span>
+        {waiting ? (
+          <WaitingLine seed={m.id} startedAt={m.createdAt} steps={m.toolSteps} address={address} reasoning={!!reasoning && !m.toolSteps?.some((x) => x.status === "running")} />
+        ) : reasoning ? (
+          <span>{`Berpikir ${secs ?? 1} dtk`}</span>
+        ) : (
+          <span>Mei</span>
         )}
-        {reasoning && <ChevronDown size={14} className={`shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />}
+        {reasoning && <ChevronDown size={14} className={`mr-0.5 ml-auto shrink-0 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />}
       </button>
 
       {reasoning && (
         <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
           <div className="overflow-hidden">
-            <p className="mb-2.5 border-l-2 border-line pl-3 text-[13.5px] leading-[1.55] whitespace-pre-wrap text-muted">{reasoning}</p>
+            <div className="mt-0.5 mb-2.5 ml-[7px] border-l-2 border-line pl-[17px]">
+              <div className="mb-1 text-[11.5px] text-muted">
+                Model <span className="font-medium text-fg">{model?.modelId ?? m.modelId ?? modelName}</span>
+              </div>
+              <p className="text-[13.5px] leading-[1.55] whitespace-pre-wrap text-muted">{reasoning}</p>
+            </div>
           </div>
         </div>
       )}
 
-      {text && <MarkdownRenderer text={text} streaming={streaming} />}
-      {streaming && !text && !reasoning && <span className="inline-block h-4 w-2 animate-pulse rounded-[2px] bg-fg" aria-hidden="true" />}
+      {m.toolSteps && m.toolSteps.length > 0 && <ToolSteps steps={m.toolSteps} answering={!!text} />}
+
+      {text && (
+        <DocContext.Provider value={docCtx}>
+          <MarkdownRenderer text={text} streaming={streaming} sources={m.sources} />
+        </DocContext.Provider>
+      )}
+      {!streaming && !queued && text && m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
 
       {m.status === "stopped" && <p className="mt-1 text-[12.5px] text-muted">{COPY.stopped}</p>}
 

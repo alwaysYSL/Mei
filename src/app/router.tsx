@@ -18,6 +18,7 @@ export const router = createBrowserRouter([
       { path: "settings/providers", lazy: () => import("../features/providers/ProvidersScreen").then((m) => ({ Component: m.ProvidersScreen })) },
       { path: "settings/providers/:id", lazy: () => import("../features/providers/ProviderScreen").then((m) => ({ Component: m.ProviderScreen })) },
       { path: "settings/models", lazy: () => import("../features/models/ModelsScreen").then((m) => ({ Component: m.ModelsScreen })) },
+      { path: "settings/tools", lazy: () => import("../features/settings/ToolsScreen").then((m) => ({ Component: m.ToolsScreen })) },
       { path: "settings/data", lazy: () => import("../features/settings/DataScreen").then((m) => ({ Component: m.DataScreen })) },
       ...(__CHANNEL__ === "dev"
         ? [{ path: "settings/mei-mark", lazy: () => import("../features/settings/MarkPreviewScreen").then((m) => ({ Component: m.MarkPreviewScreen })) }]

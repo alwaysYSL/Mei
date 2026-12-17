@@ -24,6 +24,9 @@ interface UiState {
   editing: { conversationId: string; messageId: string; prevDraft: string } | null;
   /** Pemilih model sedang dibuka untuk "Ulangi dengan model lain" pada jawaban ini. */
   regenFor: { conversationId: string; messageId: string } | null;
+  /** Ikon internet di composer menyala (docs/BLUEPRINT.md 15.E). Bertahan selama sesi. */
+  web: boolean;
+  setWeb: (on: boolean) => void;
   /** Dialog tawaran pengecualian optimasi baterai (docs/BLUEPRINT.md 15.A). */
   batteryPromptOpen: boolean;
   setBatteryPrompt: (open: boolean) => void;
@@ -65,6 +68,8 @@ export const useUi = create<UiState>((set) => ({
   setIntro: (v) => set({ intro: v }),
   editing: null,
   regenFor: null,
+  web: false,
+  setWeb: (on) => set({ web: on }),
   batteryPromptOpen: false,
   setBatteryPrompt: (open) => set({ batteryPromptOpen: open }),
   startEdit: (conversationId, messageId, text) =>

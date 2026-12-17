@@ -114,6 +114,29 @@ export interface MessageError {
   retryAt?: number;
 }
 
+/** Satu langkah alat dalam jawaban (docs/BLUEPRINT.md 15.D). */
+export interface ToolStep {
+  id: string;
+  /** Nama alat, misalnya "web_search" atau "fetch_page". */
+  name: string;
+  args: Record<string, unknown>;
+  status: "running" | "done" | "error";
+  /** Ringkasan untuk ditampilkan, misalnya "5 hasil" atau "1.840 kata". */
+  summary: string;
+  /** Hasil pencarian (judul, URL, tanggal) untuk rincian langkah. */
+  results?: { title: string; url: string; date?: string | null }[];
+  error?: string;
+  startedAt: number;
+  endedAt?: number;
+}
+
+/** Sumber bernomor yang bisa disitasi jawaban sebagai [n]. */
+export interface Source {
+  n: number;
+  title: string;
+  url: string;
+}
+
 export interface Message {
   id: string;
   conversationId: string;
@@ -130,6 +153,12 @@ export interface Message {
   usage: TokenUsage | null;
   /** Lama model berpikir sebelum teks jawaban pertama, dalam ms. */
   reasoningMs?: number | null;
+  /** Pesan user: ikon internet dinyalakan untuk pesan ini (docs/BLUEPRINT.md 15.E). */
+  web?: boolean;
+  /** Jawaban: langkah alat yang dijalankan sebelum jawaban akhir. */
+  toolSteps?: ToolStep[];
+  /** Jawaban: sumber dari internet yang bisa disitasi. */
+  sources?: Source[];
   /** True jika sebagian pesan lama tidak dikirim agar muat di konteks model. */
   contextTrimmed?: boolean;
   createdAt: number;

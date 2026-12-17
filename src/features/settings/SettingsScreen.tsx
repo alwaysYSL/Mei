@@ -79,6 +79,7 @@ export function SettingsScreen() {
             onClick={() => navigate(providers?.length ? "/settings/providers" : "/settings/providers/new")}
           />
           <Row label="Model default" sub="Untuk chat baru" value={defaultModel?.name ?? "Belum dipilih"} chevron onClick={() => navigate("/settings/models")} />
+          <Row label="Alat dan internet" sub="Pencarian web dan membuka halaman" chevron onClick={() => navigate("/settings/tools")} />
         </Group>
 
         <Group label="Tampilan">

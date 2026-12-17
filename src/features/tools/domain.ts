@@ -1,0 +1,8 @@
+/** "kompas.com" dari URL lengkap. */
+export function domainOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}

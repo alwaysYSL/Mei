@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowUp, Camera, FileText, Image as ImageIcon, Pencil, Plus, Square, WifiOff, X } from "lucide-react";
+import { ArrowUp, Camera, FileText, Globe, Image as ImageIcon, Pencil, Plus, Square, WifiOff, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Button, IconButton } from "../../../components/ui/controls";
@@ -15,7 +15,9 @@ import { useLive } from "../../../stores/live";
 import { useUi } from "../../../stores/ui";
 import { AttachmentTray } from "../../attachments/AttachmentTray";
 import { DOCUMENT_ACCEPT, MAX_ATTACHMENTS, processFile, type PendingAttachment } from "../../attachments/process";
-import { effectiveCapabilities } from "../../models/mappers";
+import { effectiveCapabilities, isFree } from "../../models/mappers";
+import { readSecret } from "../../../core/platform/secrets";
+import { searchKeyName } from "../../tools/search";
 import { COPY } from "../../persona/microcopy";
 import { ensureNotificationPermission } from "../background";
 import { BusyError, editMessage, NoModelError, sendMessage, stopConversation } from "../chat.service";
@@ -25,6 +27,8 @@ import { BusyError, editMessage, NoModelError, sendMessage, stopConversation } f
 // pesan asli ikut ke versi editan.
 // Lampiran (docs/BLUEPRINT.md 15.B): tombol + membuka Galeri, Kamera, dan File. File diproses di HP
 // (gambar dikompres, dokumen dibaca) sebelum bisa dikirim.
+// Tata letak B (disepakati 17 Desember 2026): kotak teks selebar penuh, di bawahnya baris tombol
+// + · Internet · kirim. Ikon internet meminta Mei mencari di web untuk pesan ini.
 
 const NO_PENDING: PendingAttachment[] = [];
 
@@ -41,6 +45,11 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
   // `undefined` selama memuat, agar kirim cepat setelah aplikasi dibuka tidak salah dialihkan.
   const providerCount = useLiveQuery(() => db.providers.count(), []);
   const busy = useLive((s) => (conversationId ? !!s.active[conversationId] : false));
+  // Garis kilau di tepi atas composer selama Mei bekerja dan belum menulis (mockup v1.2 nomor 24).
+  const working = useLive((s) => {
+    const id = conversationId ? s.active[conversationId] : undefined;
+    return !!id && !s.messages[id]?.text;
+  });
   const [sending, setSending] = useState(false);
   const online = useOnline();
   const editing = useUi((s) => (conversationId && s.editing && s.editing.conversationId === conversationId ? s.editing : null));
@@ -61,6 +70,22 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
   const settings = useSettings();
   const model = useModel((conversationId ? conversation?.modelRef : null) ?? settings?.defaultModelRef ?? null);
   const ready = pending.filter((a) => a.status === "ready");
+  const web = useUi((s) => s.web);
+  const setWeb = useUi((s) => s.setWeb);
+  const toolCapable = !model || effectiveCapabilities(model).tools !== false;
+  const webOn = web && toolCapable;
+
+  const toggleWeb = async () => {
+    haptic.tap();
+    if (web) return setWeb(false);
+    if (!toolCapable) return showToast(COPY.webUnsupported);
+    if (settings && (await readSecret(searchKeyName(settings.searchProvider))).status !== "ok") {
+      showToast(COPY.webNoKey);
+      navigate("/settings/tools");
+      return;
+    }
+    setWeb(true);
+  };
   const processing = pending.some((a) => a.status === "processing");
 
   // Masuk mode edit: fokus ke composer dengan kursor di akhir teks.
@@ -133,7 +158,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
         endEdit();
         return;
       }
-      const id = await sendMessage(conversationId, text, toSend);
+      const id = await sendMessage(conversationId, text, toSend, { web: webOn });
       setText("");
       clearPending(draftKey);
       if (id !== conversationId) navigate(`/c/${id}`, { replace: !!conversationId });
@@ -168,29 +193,50 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
           </button>
         </div>
       )}
-      <div className={`mb-3.5 rounded-lg border border-line bg-surface py-2.5 pr-2.5 transition-colors duration-200 focus-within:border-muted ${editing ? "pl-4" : "pl-1.5"}`}>
+      {webOn && model && isFree(model) && (
+        <div className="anim-fade mb-1.5 flex items-center gap-2 px-2 text-[12.5px] text-muted">
+          <Globe size={14} />
+          {COPY.webFreeModel}
+        </div>
+      )}
+      <div className="relative mb-3.5 rounded-[26px] border border-line bg-surface px-2 pt-1.5 pb-2 transition-colors duration-200 focus-within:border-muted">
+        {working && <span className="composer-glow anim-fade" aria-hidden="true" />}
         {!editing && (
-          <div className="pl-1.5">
+          <div className="px-1">
             <AttachmentTray items={pending} contextLength={model?.contextLength ?? null} onRemove={(id) => removePending(draftKey, id)} />
           </div>
         )}
-        <div className="flex items-end gap-1.5">
+        {/* Jarak vertikal memakai margin, bukan padding textarea: saat isi digulir, teks terpotong rapi
+            di dalam kotak, tidak menempel ke garis tepi composer. */}
+        <textarea
+          ref={ref}
+          rows={1}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={busy ? COPY.composerStreaming : COPY.composerPlaceholder}
+          aria-label="Pesan untuk Mei"
+          className="mx-2 my-2 block max-h-36 min-h-6 w-[calc(100%-16px)] resize-none bg-transparent py-0 text-[15.5px] leading-6 text-fg outline-none placeholder:text-muted"
+        />
+        <div className="flex items-center gap-1">
           {!editing && (
-            <IconButton label="Lampirkan" className="size-10 text-muted" onClick={() => setPickerOpen(true)} disabled={pending.length >= MAX_ATTACHMENTS}>
-              <Plus size={22} strokeWidth={1.9} />
-            </IconButton>
+            <>
+              <IconButton label="Lampirkan" className="size-9 text-muted" onClick={() => setPickerOpen(true)} disabled={pending.length >= MAX_ATTACHMENTS}>
+                <Plus size={22} strokeWidth={1.9} />
+              </IconButton>
+              <button
+                type="button"
+                aria-pressed={webOn}
+                onClick={() => void toggleWeb()}
+                className={`ripple flex h-[34px] items-center gap-1.5 rounded-pill border pr-3 pl-2.5 text-[13px] transition-colors duration-200 ${
+                  webOn ? "border-transparent bg-fg font-semibold text-on-accent" : `border-line text-muted ${toolCapable ? "" : "opacity-50"}`
+                }`}
+              >
+                <Globe size={16} strokeWidth={1.9} />
+                Internet
+              </button>
+            </>
           )}
-          {/* Jarak vertikal memakai margin, bukan padding textarea: saat isi digulir, teks terpotong rapi
-              di dalam kotak, tidak menempel ke garis tepi composer. */}
-          <textarea
-            ref={ref}
-            rows={1}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={busy ? COPY.composerStreaming : COPY.composerPlaceholder}
-            aria-label="Pesan untuk Mei"
-            className="my-2 max-h-36 min-h-6 flex-1 resize-none bg-transparent py-0 text-[15.5px] leading-6 text-fg outline-none placeholder:text-muted"
-          />
+          <span className="flex-1" />
           {busy && conversationId ? (
             <button
               type="button"

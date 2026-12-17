@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- Pratinjau HTML/CSS/JS (docs/BLUEPRINT.md 15.F).
+     Halaman ini dimuat di iframe sandbox tanpa allow-same-origin, jadi berjalan di origin buram:
+     tidak bisa membaca IndexedDB, penyimpanan, atau API key Mei. Kebijakannya sendiri (bukan
+     warisan CSP aplikasi) agar script inline dan library dari CDN bisa berjalan. -->
+<meta http-equiv="Content-Security-Policy" content="default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; img-src * data: blob:; media-src * data: blob:" />
+<title>Pratinjau</title>
+<style>html,body{margin:0;background:#fff}</style>
+<script>
+  (function () {
+    var post = function (type, data) {
+      try { parent.postMessage({ source: "mei-preview", type: type, data: data }, "*"); } catch (e) {}
+    };
+    window.addEventListener("message", function (e) {
+      var m = e.data;
+      if (!m || m.source !== "mei" || m.type !== "render") return;
+      var html = String(m.html || "");
+      // Penangkap konsol disisipkan di awal dokumen baru, sebelum script pengguna.
+      var hook =
+        "<script>(function(){var p=function(l,a){try{parent.postMessage({source:'mei-preview',type:'console',data:{level:l,text:Array.prototype.map.call(a,function(x){try{return typeof x==='string'?x:JSON.stringify(x)}catch(e){return String(x)}}).join(' ')}},'*')}catch(e){}};" +
+        "['log','info','warn','error'].forEach(function(l){var o=console[l];console[l]=function(){p(l,arguments);o&&o.apply(console,arguments)}});" +
+        "window.addEventListener('error',function(e){p('error',[e.message+(e.lineno?' (baris '+e.lineno+')':'')])});" +
+        "window.addEventListener('unhandledrejection',function(e){p('error',['Promise: '+(e.reason&&e.reason.message||e.reason)])});})();<\/script>";
+      var doc = /<html[\s>]/i.test(html) ? html : "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'></head><body>" + html + "</body></html>";
+      doc = /<head[^>]*>/i.test(doc) ? doc.replace(/<head[^>]*>/i, function (h) { return h + hook; }) : hook + doc;
+      document.open();
+      document.write(doc);
+      document.close();
+    });
+    post("ready", null);
+  })();
+</script>
+</head>
+<body></body>
+</html>

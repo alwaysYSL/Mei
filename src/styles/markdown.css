@@ -193,3 +193,31 @@
     animation: none;
   }
 }
+
+/* Sitasi [n] ke sumber internet (docs/BLUEPRINT.md 15.E). */
+.mei-md a.mei-cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  margin-left: 2px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  vertical-align: 2px;
+}
+
+/* Layar penuh tabel bawaan renderer: jangan tertutup status bar dan navigation bar. */
+[data-streamdown="table-fullscreen"] {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+
+/* Komponen Mei di dalam jawaban (kartu dokumen): --muted kembali menjadi warna teks sekunder. */
+.mei-md .mei-embed { --muted: var(--muted-fg); }

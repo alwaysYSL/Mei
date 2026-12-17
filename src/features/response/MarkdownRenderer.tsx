@@ -3,8 +3,11 @@ import remarkBreaks from "remark-breaks";
 import { defaultRemarkPlugins, Streamdown, type Components } from "streamdown/core";
 import "streamdown/styles.css";
 import { openExternal } from "../../core/platform/native";
+import type { Source } from "../../core/db/types";
 import { ImageCard } from "./ImageCard";
 import { InlineImage } from "../images/InlineImage";
+import { HtmlCodeBlock } from "../preview/HtmlCodeBlock";
+import { DocumentCard } from "../documents/DocumentCard";
 import { parseImageSrc } from "../images/markers";
 import { mayHaveMath, useMathPlugin } from "./math-loader";
 import { preprocessMarkdown } from "./math-preprocess";
@@ -17,7 +20,14 @@ import { urlTransform } from "./url-transform";
 //   jawaban pertama kali berisi rumus (math-loader.ts); sebelum siap, rumus tampil sebagai teks.
 // - Kode: Shiki dengan bahasa terbatas (shiki.ts).
 
-const basePlugins = { code: codePlugin };
+// Code block khusus: HTML mendapat tombol Pratinjau (docs/BLUEPRINT.md 15.F).
+// Blok ```dokumen menjadi kartu dokumen (15.J).
+const renderers = [
+  { language: ["html", "htm"], component: HtmlCodeBlock },
+  { language: ["dokumen", "document"], component: DocumentCard },
+];
+const basePlugins = { code: codePlugin, renderers };
+const CITE_TITLE = "mei-cite";
 // Baris baru tunggal dari model ditampilkan sebagai baris baru, seperti yang dimaksud model.
 const remarkPlugins = [...Object.values(defaultRemarkPlugins), remarkBreaks];
 
@@ -37,8 +47,23 @@ function textOf(node: ReactNode): string {
   return "";
 }
 
-function Link({ href, children }: ComponentProps<"a">) {
+function Link({ href, children, title }: ComponentProps<"a">) {
   if (!href) return <span>{children}</span>;
+  // Sitasi [n] ke sumber internet (docs/BLUEPRINT.md 15.E).
+  if (title === CITE_TITLE) {
+    return (
+      <a
+        href={href}
+        onClick={(e) => {
+          e.preventDefault();
+          void openExternal(href);
+        }}
+        className="mei-cite"
+      >
+        {children}
+      </a>
+    );
+  }
   // Link anchor (misalnya catatan kaki GFM) menggulir di dalam jawaban.
   if (href.startsWith("#")) {
     return (
@@ -114,8 +139,11 @@ const controls = {
   image: false,
 } as const;
 
-export const MarkdownRenderer = memo(function MarkdownRenderer({ text, streaming }: { text: string; streaming: boolean }) {
-  const source = useMemo(() => preprocessMarkdown(text), [text]);
+export const MarkdownRenderer = memo(function MarkdownRenderer({ text, streaming, sources }: { text: string; streaming: boolean; sources?: Source[] }) {
+  const source = useMemo(() => {
+    const cites = sources?.length ? new Map(sources.map((s) => [s.n, s.url])) : undefined;
+    return preprocessMarkdown(text, cites ? { cites, citeTitle: CITE_TITLE } : undefined);
+  }, [text, sources]);
   const math = useMathPlugin(mayHaveMath(text));
   const plugins = useMemo(() => (math ? { ...basePlugins, math } : basePlugins), [math]);
   return (

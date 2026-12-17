@@ -56,8 +56,8 @@ export const haptic = {
 
 // ---- File (export cadangan) ----
 
-function downloadInBrowser(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+function downloadInBrowser(name: string, data: string | Blob) {
+  const url = URL.createObjectURL(typeof data === "string" ? new Blob([data], { type: "application/json" }) : data);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -70,13 +70,28 @@ function downloadInBrowser(name: string, text: string) {
  * File ditulis dulu ke cache aplikasi. Di browser, file diunduh.
  * Mengembalikan false jika pengguna menutup share sheet tanpa memilih.
  */
-export async function shareFile(name: string, text: string): Promise<boolean> {
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+/** Isi file untuk @capacitor/filesystem: teks UTF-8, atau base64 untuk file biner. */
+async function fileData(data: string | Blob) {
+  const { Encoding } = await import("@capacitor/filesystem");
+  return typeof data === "string" ? { data, encoding: Encoding.UTF8 } : { data: await blobToBase64(data) };
+}
+
+export async function shareFile(name: string, text: string | Blob): Promise<boolean> {
   if (!isNative) {
     downloadInBrowser(name, text);
     return true;
   }
-  const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
-  const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+  const { Filesystem, Directory } = await import("@capacitor/filesystem");
+  const { uri } = await Filesystem.writeFile({ path: name, directory: Directory.Cache, ...(await fileData(text)) });
   try {
     await Share.share({ files: [uri], title: name, dialogTitle: "Simpan cadangan" });
     return true;
@@ -91,17 +106,30 @@ export async function shareFile(name: string, text: string): Promise<boolean> {
  * penyimpanan; Android 11 ke atas tidak, tetapi aplikasi hanya bisa membaca file buatannya sendiri.
  * Mengembalikan lokasi yang bisa ditampilkan ke pengguna.
  */
-export async function saveToDocuments(name: string, text: string): Promise<string> {
+export async function saveToDocuments(name: string, text: string | Blob): Promise<string> {
   if (!isNative) {
     downloadInBrowser(name, text);
     return "Unduhan";
   }
-  const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
+  const { Filesystem, Directory } = await import("@capacitor/filesystem");
   const perm = await Filesystem.checkPermissions();
   if (perm.publicStorage !== "granted") {
     const asked = await Filesystem.requestPermissions();
     if (asked.publicStorage !== "granted") throw new Error("Izin penyimpanan ditolak.");
   }
-  await Filesystem.writeFile({ path: `Mei/${name}`, data: text, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
-  return `Documents/Mei/${name}`;
+  // File yang sudah ada tidak ditimpa: "Laporan.docx" menjadi "Laporan (2).docx".
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  let final = name;
+  for (let i = 2; i < 100; i++) {
+    try {
+      await Filesystem.stat({ path: `Mei/${final}`, directory: Directory.Documents });
+      final = `${stem} (${i})${ext}`;
+    } catch {
+      break;
+    }
+  }
+  await Filesystem.writeFile({ path: `Mei/${final}`, directory: Directory.Documents, recursive: true, ...(await fileData(text)) });
+  return `Documents/Mei/${final}`;
 }
