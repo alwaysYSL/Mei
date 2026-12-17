@@ -13,7 +13,8 @@ Status: Phase 4 (renderer, gerak, dan gesture) di kode. Lihat roadmap di [docs/B
 
 ## Unduh
 
-- **Mei Dev** (build pengembangan, diperbarui setiap push): [rilis `dev`](https://github.com/alwaysYSL/Mei/releases/tag/dev). Application ID `com.alwaysysl.mei.dev`. Build berikutnya bisa dipasang sebagai update tanpa uninstall.
+- **Mei Dev** (build pengembangan, satu pre-release `dev-build-N` per push): [daftar rilis](https://github.com/alwaysYSL/Mei/releases). Application ID `com.alwaysysl.mei.dev`. Build berikutnya bisa dipasang sebagai update tanpa uninstall. Build 19 ke bawah ada di rilis lama `dev`.
+- Semua APK, dev maupun rilis, disimpan sebagai riwayat. Tidak ada yang ditimpa atau dihapus.
 
 ## Development
 

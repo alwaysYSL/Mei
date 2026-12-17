@@ -1040,7 +1040,7 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
   - Saat streaming, hanya pesan yang mengalir yang dirender ulang (pesan di-memo).
   - Chat panjang: `content-visibility: auto` per pesan. Uji 300 pesan: terbuka dalam ±350 ms di desktop, gulir stabil.
 - [x] Offline (status dari `@capacitor/network`): penanda di atas composer, jawaban yang gagal karena offline dikirim ulang otomatis saat koneksi kembali (30 menit terakhir, jawaban terakhir di cabang yang tampil).
-- [x] Cek update dari GitHub Releases (maksimal sekali sehari, bisa dimatikan, "Cek update sekarang" di Tentang). Mei rilis membaca `/releases/latest`; Mei Dev membandingkan nomor build di rilis `dev`. Banner di layar utama dengan Unduh APK, Catatan rilis, dan Nanti.
+- [x] Cek update dari GitHub Releases (maksimal sekali sehari, bisa dimatikan, "Cek update sekarang" di Tentang). Mei rilis membaca `/releases/latest`; Mei Dev membandingkan nomor build di pre-release `dev-build-N` (sejak build 20; sebelumnya rilis `dev`). Banner di layar utama dengan Unduh APK, Catatan rilis, dan Nanti.
 - [x] Polishing UI: tanda Mei di header chat dihapus; catatan privasi di Tentang.
 - [x] Intro tali mengikuti target jika tata letak bergeser saat aplikasi baru dibuka (inset sistem dipasang ke WebView setelah pengukuran).
 - [x] Versi web mengikuti tag rilis (`MEI_VERSION_NAME`), catatan rilis dari docs/release-notes/.
