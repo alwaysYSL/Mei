@@ -1090,7 +1090,8 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 |---|---|
 | v1.1 | Foreground service (15.A), lampiran gambar dan dokumen (15.B), gambar di dalam jawaban (15.C) |
 | v1.2 | Dasar tool calling (15.D), akses internet (15.E), pratinjau HTML/CSS/JS (15.F), membuat dan mengedit dokumen (15.J), layar penuh tabel tidak tertutup status bar |
-| v1.3 | Akses file, galeri, dan kalender (15.G), kelola file dengan persetujuan (15.H) |
+| v1.3 | Akses file, galeri, kalender, dan kontak (15.G); kelola file dengan persetujuan, Urungkan, dan Setujui semua (15.H); Bagikan ke Mei, Bersihkan penyimpanan, Selalu izinkan di chat ini (15.L) |
+| v1.4 | Ingatan Mei, Pengingat, Input suara (15.M) |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
 
 Sebelum setiap versi dikerjakan, rincian fitur dan tampilannya disepakati dulu dengan pengguna.
@@ -1179,20 +1180,25 @@ interface ImageResult {
 - Panel bisa layar penuh, dimuat ulang, dan dibagikan sebagai file `.html`.
 - Cocok untuk contoh animasi, komponen UI, dan visualisasi kecil.
 
-### G. Akses file, galeri, dan kalender (v1.3)
+### G. Akses file, galeri, kalender, dan kontak (v1.3)
 
-- **File:** dengan izin "Akses semua file" (`MANAGE_EXTERNAL_STORAGE`; diizinkan karena Mei tidak didistribusikan lewat Play Store). Alat: cari file (nama, jenis, folder, tanggal), baca isi file teks/PDF/DOCX, lampirkan file ke chat.
-- Hasil file tampil sebagai kartu berisi nama, ukuran, dan path lengkap, dengan tombol **Buka** (aplikasi bawaan lewat FileProvider), **Bagikan**, dan **Salin path**. Membuka folder di aplikasi file tidak dijanjikan karena Android tidak punya cara standar untuk itu.
-- **Galeri:** lewat MediaStore. Cari foto berdasarkan tanggal, album, atau lokasi, lalu tampilkan atau lampirkan ke model vision.
-- **Kalender:** baca acara lewat CalendarContract (`READ_CALENDAR`). Menulis atau mengubah acara opsional dan wajib persetujuan.
-- Plugin native buatan sendiri.
+Disepakati 17 Desember 2026.
+
+- **Umum:** semua lewat tool calling (hanya model yang mendukung alat). Pengaturan → **Alat** (sebelumnya "Alat dan internet") punya sakelar **File**, **Galeri**, **Kalender**, **Kontak** dengan status izin dan tombol "Beri izin". Jika sakelar menyala, Mei memakai alatnya sendiri saat perlu, tanpa ikon di composer. Membaca berjalan otomatis; mengubah selalu lewat persetujuan (15.H). Sebelum izin sistem diminta, Mei menjelaskan bahwa isi yang dibaca ikut terkirim ke provider AI. Plugin native `MeiSystem` diperluas; semuanya berjalan di HP.
+- **File:** izin "Akses semua file" (`MANAGE_EXTERNAL_STORAGE`, Android 11+; diizinkan karena Mei tidak lewat Play Store; Android 10 ke bawah memakai izin penyimpanan). Pencarian lewat indeks MediaStore agar cepat. Alat: cari file (nama, jenis, folder, tanggal, ukuran), lihat isi folder, baca isi file (PDF, DOCX, teks, gambar, memakai pembaca lampiran 15.B), lampirkan ke chat. Kartu file: ikon jenis, nama, ukuran, tanggal, path lengkap; tombol **Buka**, **Lampirkan**, **Bagikan**, **Salin path**; hasil banyak ditumpuk dengan "+N lainnya". Membuka folder di aplikasi file tidak dijanjikan (Android tidak punya cara standar).
+- **Folder dikecualikan** (bisa diubah pengguna): `Android/data`, `Android/obb`, folder berawalan titik, dan sampah Mei.
+- **Galeri:** MediaStore; cari foto/video berdasarkan tanggal, album (Camera, Screenshots, WhatsApp Images, …), dan nama. Grid thumbnail (dibuat native), ketuk untuk layar penuh, tombol lampirkan. **Melihat foto:** Mei mengirim foto ke model vision secara otomatis bila perlu, terlihat sebagai langkah "Melihat N foto", maksimal 6 foto per jawaban.
+- **Kalender:** CalendarContract. Baca acara per rentang tanggal (kartu agenda). Tambah, ubah, dan hapus acara lewat persetujuan (`READ_CALENDAR`, `WRITE_CALENDAR`).
+- **Kontak:** cari nama, nomor, email (`READ_CONTACTS`), kartu kontak dengan tombol Telepon, Pesan, Salin. Tidak mengubah kontak.
 
 ### H. Kelola file dengan persetujuan (v1.3)
 
-- Alat: ganti nama, pindah, salin, buat folder, dan hapus.
-- Setiap aksi menampilkan kartu persetujuan berisi aksi dan path sebelum/sesudah, dengan tombol Setujui dan Tolak. Beberapa aksi sekaligus bisa disetujui bersama setelah ditinjau.
-- Hapus memindahkan file ke folder sampah Mei (`Documents/Mei/.sampah`) dan bisa dikembalikan. Sampah dibersihkan setelah 30 hari.
-- Setiap aksi dicatat (waktu, aksi, path) dan bisa dilihat di Pengaturan.
+- Alat: ganti nama, pindah, salin, buat folder, hapus, dan simpan dokumen buatan Mei ke folder pilihan.
+- **Kartu persetujuan:** aksi dan path sebelum/sesudah, tombol **Setujui** dan **Tolak**; Mei menunggu jawaban sebelum melanjutkan. Banyak aksi sekaligus: daftar ringkas dengan centang per item dan **Setujui semua**.
+- **Urungkan:** setelah selesai, kartu menampilkan "Selesai ✓" dan tombol Urungkan untuk ganti nama, pindah, dan hapus.
+- **Hapus** memindahkan file ke `Documents/Mei/.sampah` (bisa dikembalikan, dibersihkan otomatis setelah 30 hari). Layar **Sampah Mei** di Pengaturan.
+- **Riwayat aksi:** setiap aksi dicatat (waktu, aksi, path) di Pengaturan → Alat → Riwayat aksi.
+- Kalender (tambah/ubah/hapus acara) memakai kartu persetujuan yang sama.
 
 ### I. Nanti
 
@@ -1211,6 +1217,18 @@ Ditempatkan di v1.2 karena mengedit butuh lampiran dokumen (v1.1) sudah ada.
 - **Batasan yang dijelaskan ke pengguna:** DOCX yang diedit dibuat ulang dari teks, jadi gaya khusus file asli (font, warna, header/footer, tata letak rumit) tidak dipertahankan. PDF diedit dari teksnya, bukan tata letak aslinya.
 - Tidak butuh tool calling, jadi berfungsi di semua model. Di v1.3, dokumen yang dibuat bisa langsung disimpan ke folder pilihan lewat alat kelola file (15.H).
 - Library dimuat terpisah saat pertama kali membuat dokumen.
+
+### L. Tambahan v1.3 (disepakati 17 Desember 2026)
+
+- **Bagikan ke Mei:** Mei muncul di share sheet Android (intent `SEND` dan `SEND_MULTIPLE` untuk teks, link, gambar, PDF, DOCX, dan file teks). Membuka chat baru dengan lampiran atau teks sudah terisi di composer, belum terkirim.
+- **Bersihkan penyimpanan:** memakai alat file; mencari file terbesar, duplikat (ukuran dan hash sama), unduhan lama, dan screenshot menumpuk. Ringkasan per kategori dengan perkiraan ruang yang bisa dikosongkan; penghapusan lewat kartu persetujuan dan sampah.
+- **Selalu izinkan di chat ini:** opsi di kartu persetujuan untuk sesi panjang; berlaku sampai chat ditutup atau aplikasi ditutup. Hapus tetap masuk sampah.
+
+### M. v1.4: Mei yang lebih personal (disepakati 17 Desember 2026)
+
+- **Ingatan Mei:** hal penting tentang pengguna yang diingat lintas percakapan (nama keluarga, pekerjaan, preferensi gaya jawaban, proyek). Disimpan hanya jika diminta ("ingat ya, …") atau setelah Mei bertanya. Bisa dilihat, diedit, dan dihapus di Pengaturan; hanya di HP; ikut cadangan.
+- **Pengingat:** "ingatkan saya jam 7 malam …" menjadwalkan notifikasi lokal lewat kartu persetujuan; ketuk notifikasi membuka chat terkait.
+- **Input suara:** tombol mikrofon di composer memakai pengenal suara bawaan Android; teks bisa diedit sebelum dikirim.
 
 ### K. Opsional (tidak dijadwalkan)
 
