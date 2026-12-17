@@ -132,6 +132,8 @@ export interface ToolStep {
   output?: StepOutput;
   /** Aksi yang mengubah sesuatu dan menunggu persetujuan (docs/BLUEPRINT.md 15.H). */
   approval?: Approval;
+  /** Posisi di teks jawaban saat alat dipanggil; langkah tampil di titik ini. Tidak ada = di atas. */
+  textOffset?: number;
 }
 
 export interface FileInfo {
@@ -169,7 +171,9 @@ export type StepOutput =
   | { type: "photos"; items: MediaInfo[]; viewed?: number[] }
   | { type: "events"; events: EventInfo[]; start: number; end: number }
   | { type: "contacts"; contacts: { id: number; name: string; phones: string[]; emails: string[] }[] }
-  | { type: "storage"; total: number; free: number; scanned: number; categories: { key: string; count: number; bytes: number }[] };
+  | { type: "storage"; total: number; free: number; scanned: number; categories: { key: string; count: number; bytes: number }[] }
+  /** Ingatan yang disimpan, diubah, atau dihapus di jawaban ini (chip "Diingat"). */
+  | { type: "memory"; op: "saved" | "updated" | "forgotten"; id: string; text: string; before?: Pick<Memory, "text" | "category" | "expiresAt"> | null };
 
 export type UndoOp =
   | { op: "move"; from: string; to: string }
@@ -177,7 +181,9 @@ export type UndoOp =
   | { op: "remove"; path: string }
   | { op: "event-delete"; id: number }
   | { op: "event-update"; id: number; before: Partial<EventInfo> & { description?: string | null } }
-  | { op: "event-insert"; calendarId: number; event: Partial<EventInfo> & { description?: string | null } };
+  | { op: "event-insert"; calendarId: number; event: Partial<EventInfo> & { description?: string | null } }
+  | { op: "reminder-cancel"; id: string }
+  | { op: "reminder-restore"; reminder: Reminder };
 
 export interface ApprovalItem {
   id: string;
@@ -187,7 +193,28 @@ export interface ApprovalItem {
   checked: boolean;
 }
 
-export type ApprovalOp = "move" | "rename" | "copy" | "mkdir" | "delete" | "restore" | "event-add" | "event-update" | "event-delete";
+export type ApprovalOp =
+  | "move"
+  | "rename"
+  | "copy"
+  | "mkdir"
+  | "delete"
+  | "restore"
+  | "write"
+  | "edit"
+  | "event-add"
+  | "event-update"
+  | "event-delete"
+  | "reminder-add"
+  | "reminder-cancel";
+
+/** Satu potongan perubahan isi file: baris lama, baris baru, dan baris di sekitarnya. */
+export interface DiffHunk {
+  before: string[];
+  del: string[];
+  add: string[];
+  after: string[];
+}
 
 export interface Approval {
   kind: "files" | "calendar";
@@ -203,6 +230,14 @@ export interface Approval {
   failed?: string[];
   /** Entri riwayat aksi untuk aksi ini. */
   actionId?: string;
+  /** Ringkasan di atas daftar item, misalnya Dari/Ke/Isi/Ukuran (docs/BLUEPRINT.md 15.M). */
+  summary?: { label: string; value: string }[];
+  /** Perubahan isi file (edit_file). */
+  diff?: DiffHunk[];
+  /** File hasil aksi tulis, untuk tombol Buka dan Bagikan di kartu selesai. */
+  file?: { path: string; name: string; size: number; inMeiFolder: boolean };
+  /** Alasan dari pengguna saat menolak. */
+  reason?: string;
   undo?: UndoOp[];
   undone?: boolean;
 }
@@ -225,6 +260,41 @@ export interface ActionLogEntry {
   summary: string;
   details: string[];
   undone?: boolean;
+}
+
+/** Ingatan Mei lintas percakapan (docs/BLUEPRINT.md 15.M). */
+export type MemoryCategory = "preferensi" | "proyek" | "orang" | "rutinitas";
+
+export interface Memory {
+  id: string;
+  text: string;
+  category: MemoryCategory;
+  /** Epoch ms; setelah lewat, ingatan tidak dikirim lagi dan tampil sebagai kedaluwarsa. */
+  expiresAt: number | null;
+  sourceConversationId: string | null;
+  sourceTitle: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type ReminderRepeat = "none" | "daily" | "weekly" | "monthly" | "yearly";
+
+/** Pengingat lewat notifikasi lokal, tidak masuk kalender (docs/BLUEPRINT.md 15.M). */
+export interface Reminder {
+  id: string;
+  title: string;
+  message: string;
+  /** Waktu berikutnya (epoch ms). Untuk pengingat berulang: kejadian pertama. */
+  at: number;
+  repeat: ReminderRepeat;
+  status: "pending" | "done" | "skipped";
+  /** Id notifikasi Android (bilangan bulat 31-bit). */
+  notificationId: number;
+  /** Notifikasi tunda yang sedang dijadwalkan, jika ada. */
+  snoozeId?: number | null;
+  conversationId: string | null;
+  createdAt: number;
+  doneAt?: number | null;
 }
 
 /** Sumber bernomor yang bisa disitasi jawaban sebagai [n]. */

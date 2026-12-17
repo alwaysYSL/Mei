@@ -11,7 +11,13 @@ import { TITLE_PROMPT } from "../../core/context/prompts";
 import type { Attachment, Conversation, Message, MessageError, Model, Provider, Source, TokenUsage, ToolStep } from "../../core/db/types";
 import type { WireMessage, WirePart } from "../../core/api/request-builder";
 import { phoneGuide, phoneState, phoneToolDefinitions } from "../tools/phone-tools";
+import { WRITE_GUIDE, writeToolDefinitions } from "../tools/file-write-tools";
+import { memoryGuide, memoryToolDefinitions } from "../tools/memory-tools";
+import { REMINDER_GUIDE, reminderToolDefinitions } from "../tools/reminder-tools";
+import { memoriesForPrompt, memoryBlock } from "../memory/memory";
+import { isNative } from "../../core/platform";
 import { phoneMemo } from "../phone/memo";
+import { cleanModelText } from "../response/clean";
 import type { ToolCall } from "../../core/api/client";
 import { readSecret } from "../../core/platform/secrets";
 import { FORCE_WEB_NOTE, parseArgs, runTool, TOOL_GUIDE, toolDefinitions } from "../tools/registry";
@@ -411,19 +417,28 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     const webTools = searchKey?.status === "ok" ? toolDefinitions(settings) : [];
     // Akses HP (docs/BLUEPRINT.md 15.G): tidak butuh kunci pencarian, hanya pengaturan dan izin Android.
     const phone = await phoneState(settings);
-    const phoneTools = toolCapable && !base ? phoneToolDefinitions(phone, vision) : [];
-    const allTools = [...webTools, ...phoneTools];
+    const withTools = toolCapable && !base;
+    const phoneTools = withTools ? [...phoneToolDefinitions(phone, vision), ...writeToolDefinitions(phone)] : [];
+    // Ingatan dan pengingat (docs/BLUEPRINT.md 15.M) tidak butuh izin HP.
+    const memoryTools = withTools ? memoryToolDefinitions() : [];
+    const reminderTools = withTools ? reminderToolDefinitions() : [];
+    const allTools = [...webTools, ...phoneTools, ...memoryTools, ...reminderTools];
     const tools = allTools.length ? allTools : undefined;
     const guides = [
       webTools.length ? (forceWeb ? `${TOOL_GUIDE}\n\n${FORCE_WEB_NOTE}` : TOOL_GUIDE) : "",
-      phoneTools.length ? phoneGuide(phone) : "",
+      phoneTools.length ? `${phoneGuide(phone)}${phone.files === "on" ? `\n${WRITE_GUIDE}` : ""}` : "",
+      memoryTools.length ? memoryGuide(settings.memoryAuto) : "",
+      reminderTools.length ? `More tools:\n${REMINDER_GUIDE}` : "",
     ].filter(Boolean);
+    const memory = memoryBlock(await memoriesForPrompt(userMsg?.role === "user" ? userMsg.content : ""));
     const ctx = buildContext({
       attachments,
       appVersion: __APP_VERSION__,
       toolGuide: guides.length ? guides.join("\n\n") : undefined,
       web: webTools.length > 0,
       phone,
+      memory,
+      voice: isNative,
       toolMemo: phoneMemo,
       inlineImages: settings.inlineImages,
       path,
@@ -513,9 +528,11 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         }
         if (!calls.length || steps.length >= maxSteps) break;
 
-        // Teks pengantar sebelum memanggil alat ("Saya carikan dulu…") tidak menjadi bagian jawaban.
-        const pre = text.slice(turnStart.length);
-        text = turnStart;
+        // Teks pengantar sebelum memanggil alat ("Saya carikan dulu…") tetap bagian jawaban; langkah
+        // alat tampil di bawahnya, lalu jawaban berlanjut sebagai paragraf baru.
+        const pre = cleanModelText(text.slice(turnStart.length));
+        text = pre.trim() ? `${turnStart}${pre.trimEnd()}\n\n` : turnStart;
+        const textOffset = text.length;
         extra.push({
           role: "assistant",
           content: pre.trim() || null,
@@ -529,7 +546,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
             continue;
           }
           const args = parseArgs(c.arguments);
-          const step: ToolStep = { id: `${callId}-${i}`, name: c.name, args, status: "running", summary: "", startedAt: Date.now() };
+          const step: ToolStep = { id: `${callId}-${i}`, name: c.name, args, status: "running", summary: "", startedAt: Date.now(), textOffset };
           steps.push(step);
           const save = () => update({ toolSteps: [...steps], sources: [...sources] });
           await save();
@@ -575,6 +592,10 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
 
       const exhausted = finishReason === "length" && !text.slice(baseText.length).trim();
       const finalSources = (await db.messages.get(id))?.sources ?? [];
+      // Sisa sintaks alat yang bocor ke teks dibersihkan sebelum disimpan, agar riwayat tidak
+      // mengajari model menirunya. Bagian sebelum langkah alat sudah bersih, jadi posisinya tetap.
+      const lastOffset = Math.max(0, ...steps.map((s) => s.textOffset ?? 0));
+      text = text.slice(0, lastOffset) + cleanModelText(text.slice(lastOffset));
       await settle({
         content: text,
         reasoning: reasoning || null,

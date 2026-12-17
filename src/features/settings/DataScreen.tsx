@@ -18,6 +18,7 @@ import {
   type DataStats,
   type ImportMode,
 } from "../../core/db/backup";
+import { cancelAllReminders } from "../reminders/reminders";
 import { setSetting, useSettings } from "../../core/db/repositories/settings";
 import { saveToDocuments, shareFile } from "../../core/platform/native";
 import { clearAllSecrets, deleteApiKey, readApiKey } from "../../core/platform/secrets";
@@ -112,6 +113,8 @@ export function DataScreen() {
     setBusy(true);
     try {
       await stopAll();
+      // Notifikasi pengingat yang sudah dijadwalkan ikut dibatalkan.
+      await cancelAllReminders();
       await wipeDatabase();
       await clearAllSecrets();
       // Muat ulang dari awal agar tidak ada state lama yang tersisa di memori.

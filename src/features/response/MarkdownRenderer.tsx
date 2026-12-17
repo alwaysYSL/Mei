@@ -8,6 +8,8 @@ import { ImageCard } from "./ImageCard";
 import { InlineImage } from "../images/InlineImage";
 import { HtmlCodeBlock } from "../preview/HtmlCodeBlock";
 import { DocumentCard } from "../documents/DocumentCard";
+import { QuickReplies } from "./QuickReplies";
+import { cleanModelText } from "./clean";
 import { parseImageSrc } from "../images/markers";
 import { mayHaveMath, useMathPlugin } from "./math-loader";
 import { preprocessMarkdown } from "./math-preprocess";
@@ -25,6 +27,8 @@ import { urlTransform } from "./url-transform";
 const renderers = [
   { language: ["html", "htm"], component: HtmlCodeBlock },
   { language: ["dokumen", "document"], component: DocumentCard },
+  // Pilihan jawaban cepat (15.M).
+  { language: ["pilihan", "choices"], component: QuickReplies },
 ];
 const basePlugins = { code: codePlugin, renderers };
 const CITE_TITLE = "mei-cite";
@@ -142,7 +146,7 @@ const controls = {
 export const MarkdownRenderer = memo(function MarkdownRenderer({ text, streaming, sources }: { text: string; streaming: boolean; sources?: Source[] }) {
   const source = useMemo(() => {
     const cites = sources?.length ? new Map(sources.map((s) => [s.n, s.url])) : undefined;
-    return preprocessMarkdown(text, cites ? { cites, citeTitle: CITE_TITLE } : undefined);
+    return preprocessMarkdown(cleanModelText(text), cites ? { cites, citeTitle: CITE_TITLE } : undefined);
   }, [text, sources]);
   const math = useMathPlugin(mayHaveMath(text));
   const plugins = useMemo(() => (math ? { ...basePlugins, math } : basePlugins), [math]);

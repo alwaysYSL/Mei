@@ -5,6 +5,7 @@ import { db } from "../../core/db/db";
 import { isNative } from "../../core/platform";
 import { useLive } from "../../stores/live";
 import { stopAll } from "./chat.service";
+import { handleReminderAction, setupReminders } from "../reminders/reminders";
 
 // Mei tetap bekerja di latar belakang (docs/BLUEPRINT.md 15.A).
 // - Selama ada jawaban yang berjalan (streaming atau antrean), foreground service aktif dengan
@@ -110,6 +111,8 @@ async function onJobFinished(conversationId: string, messageId: string) {
         smallIcon: "ic_stat_mei",
         channelId: DONE_CHANNEL,
         autoCancel: true,
+        // Tampil seketika; tidak perlu alarm tepat waktu.
+        isExactNotification: false,
         extra: { conversationId },
       },
     ],
@@ -125,6 +128,7 @@ export function installBackgroundWork(open: (conversationId: string) => void, on
   onBackgroundFailure = onFailure;
   const handles: Promise<{ remove: () => Promise<void> }>[] = [];
   void setupChannels();
+  void setupReminders();
 
   handles.push(
     App.addListener("appStateChange", ({ isActive }) => {
@@ -137,9 +141,14 @@ export function installBackgroundWork(open: (conversationId: string) => void, on
     }),
   );
   handles.push(
-    LocalNotifications.addListener("localNotificationActionPerformed", ({ notification }) => {
-      const id = (notification.extra as { conversationId?: string } | undefined)?.conversationId;
-      if (id) open(id);
+    LocalNotifications.addListener("localNotificationActionPerformed", ({ actionId, notification }) => {
+      const extra = (notification.extra ?? {}) as { conversationId?: string | null; reminderId?: string };
+      // Pengingat (docs/BLUEPRINT.md 15.M): tombol Selesai/Tunda/Besok tidak membuka chat.
+      if (extra.reminderId) {
+        void handleReminderAction(actionId, extra).then((id) => id && open(id));
+        return;
+      }
+      if (extra.conversationId) open(extra.conversationId);
     }),
   );
 

@@ -21,6 +21,10 @@ import { DocContext } from "../../documents/DocContext";
 import { ToolSteps } from "./ToolSteps";
 import { ApprovalCards } from "./ApprovalCard";
 import { PhoneOutputs } from "./PhoneCards";
+import { MemoryChips } from "./MemoryChips";
+import { splitAnswer } from "../split-answer";
+import { MEMORY_TOOLS } from "../../tools/memory-tools";
+import { stripChoices } from "../../response/choices";
 import { WaitingLine } from "./WaitingLine";
 import { ACTION_LABEL, errorCopy, type ErrorAction } from "../error-copy";
 
@@ -60,11 +64,16 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
   const reasoning = streaming && live ? live.reasoning : (m.reasoning ?? "");
   const reasoningMs = streaming && live ? live.reasoningMs : (m.reasoningMs ?? null);
   const thinking = streaming && !text && (!!reasoning || !live);
-  // Belum ada teks jawaban: baris Mei menampilkan kalimat "sedang bekerja" (berpikir, alat, atau menunggu).
-  const waiting = streaming && !text;
+  // Belum ada teks jawaban, atau alat sedang berjalan setelah teks pembuka: baris Mei menampilkan
+  // kalimat "sedang bekerja" (berpikir, alat, atau menunggu persetujuan).
+  const waiting = streaming && (!text || !!m.toolSteps?.some((s) => s.status === "running"));
   const now = useNow(thinking || queued);
   const [open, setOpen] = useState(false);
-  const docCtx = useMemo(() => ({ conversationId: conversation.id }), [conversation.id]);
+  const canReply = isLast && !busy && !streaming && !queued;
+  const docCtx = useMemo(() => ({ conversationId: conversation.id, canReply }), [conversation.id, canReply]);
+  // Langkah ingatan tampil sebagai chip "Diingat", bukan di baris alat.
+  const toolSteps = useMemo(() => (m.toolSteps ?? []).filter((s) => !MEMORY_TOOLS.has(s.name) || s.status === "error"), [m.toolSteps]);
+  const segments = useMemo(() => splitAnswer(text, toolSteps), [text, toolSteps]);
 
   const model = models.find((x) => x.providerId === m.providerId && x.modelId === m.modelId);
   const provider = providers.find((p) => p.id === m.providerId);
@@ -109,20 +118,22 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
         </div>
       )}
 
-      {m.toolSteps && m.toolSteps.length > 0 && (
-        <>
-          <ToolSteps steps={m.toolSteps} answering={!!text} />
-          <PhoneOutputs steps={m.toolSteps} draftKey={conversation.id} />
-          <ApprovalCards steps={m.toolSteps} messageId={m.id} conversationId={conversation.id} streaming={streaming} />
-        </>
-      )}
-
-      {text && (
-        <DocContext.Provider value={docCtx}>
-          <MarkdownRenderer text={text} streaming={streaming} sources={m.sources} />
-        </DocContext.Provider>
-      )}
+      {/* Alur jawaban: teks pembuka, langkah alat di titik alat dipanggil, lalu jawaban berlanjut. */}
+      <DocContext.Provider value={docCtx}>
+        {segments.map((seg, i) =>
+          seg.kind === "text" ? (
+            <MarkdownRenderer key={`t${seg.at}`} text={seg.text} streaming={streaming && i === segments.length - 1} sources={m.sources} />
+          ) : (
+            <div key={`s${seg.at}`} className={seg.at > 0 ? "mt-2" : ""}>
+              <ToolSteps steps={seg.steps} answering={seg.answered} />
+              <PhoneOutputs steps={seg.steps} draftKey={conversation.id} />
+              <ApprovalCards steps={seg.steps} messageId={m.id} conversationId={conversation.id} streaming={streaming} />
+            </div>
+          ),
+        )}
+      </DocContext.Provider>
       {!streaming && !queued && text && m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
+      {!streaming && m.toolSteps?.some((s) => s.output?.type === "memory") && <MemoryChips steps={m.toolSteps} />}
 
       {m.status === "stopped" && <p className="mt-1 text-[12.5px] text-muted">{COPY.stopped}</p>}
 
@@ -274,7 +285,7 @@ function Actions({ message: m, conversation, branch, isLast, busy }: { message: 
         className="size-9 text-muted"
         onClick={() => {
           haptic.tap();
-          void copyText(stripImageMarkers(m.content)).then((ok) => showToast(ok ? "Tersalin" : "Gagal menyalin"));
+          void copyText(stripChoices(stripImageMarkers(m.content))).then((ok) => showToast(ok ? "Tersalin" : "Gagal menyalin"));
         }}
       >
         <Copy size={17} />
@@ -293,7 +304,7 @@ function Actions({ message: m, conversation, branch, isLast, busy }: { message: 
       <IconButton
         label="Bagikan"
         className="size-9 text-muted"
-        onClick={() => void shareText(stripImageMarkers(m.content)).then((r) => r === "copied" && showToast("Tersalin untuk dibagikan"))}
+        onClick={() => void shareText(stripChoices(stripImageMarkers(m.content))).then((r) => r === "copied" && showToast("Tersalin untuk dibagikan"))}
       >
         <Share2 size={17} />
       </IconButton>

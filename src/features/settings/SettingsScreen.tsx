@@ -1,6 +1,8 @@
 import { App } from "@capacitor/app";
+import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { db } from "../../core/db/db";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { inputClass } from "../../components/ui/classes";
 import { Button, Segmented, Toggle } from "../../components/ui/controls";
@@ -29,6 +31,8 @@ export function SettingsScreen() {
   const [checking, setChecking] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const showToast = useUi((s) => s.showToast);
+  const memoryCount = useLiveQuery(() => db.memories.count(), []);
+  const reminderCount = useLiveQuery(() => db.reminders.where("status").equals("pending").filter((r) => r.repeat !== "none" || r.at > Date.now()).count(), []);
 
   const checkNow = async () => {
     setChecking(true);
@@ -68,6 +72,8 @@ export function SettingsScreen() {
               options={[{ value: "mei", label: "Mei" }, { value: "neutral", label: "Netral" }]}
             />
           </Row>
+          <Row label="Ingatan Mei" sub={memoryCount === undefined ? "…" : `${memoryCount} ingatan · ${settings.memoryAuto ? "simpan otomatis" : "hanya saat diminta"}`} chevron onClick={() => navigate("/settings/memory")} />
+          {isNative && <Row label="Pengingat" sub={reminderCount ? `${reminderCount} akan datang` : "Belum ada pengingat"} chevron onClick={() => navigate("/settings/reminders")} />}
         </Group>
 
         <Group label="AI">

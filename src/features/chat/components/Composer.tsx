@@ -1,5 +1,8 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowUp, Camera, FileText, Globe, Image as ImageIcon, Pencil, Plus, Square, WifiOff, X } from "lucide-react";
+import { ArrowUp, Camera, FileText, Globe, Image as ImageIcon, Mic, Pencil, Plus, Square, WifiOff, X } from "lucide-react";
+import { isNative } from "../../../core/platform";
+import { useVoice } from "../../voice/useVoice";
+import { HoldBar, HoldMic, LockedBar, VoiceTranscript } from "../../voice/VoiceUi";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Button, IconButton } from "../../../components/ui/controls";
@@ -38,6 +41,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
   // Draf disimpan per percakapan di store UI, agar tidak hilang saat pindah layar atau ke pengaturan.
   const draftKey = conversationId ?? "home";
   const text = useUi((s) => s.drafts[draftKey] ?? "");
+  const draftText = text;
   const setDraft = useUi((s) => s.setDraft);
   const setText = (v: string) => setDraft(draftKey, v);
   const navigate = useNavigate();
@@ -99,6 +103,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
   const hasContent = text.trim().length > 0 || (!editing && ready.length > 0);
   const canSend = hasContent && !(processing && !editing) && !busy && !sending && providerCount !== undefined;
 
+
   // Tinggi textarea mengikuti isi, maksimal 6 baris.
   useEffect(() => {
     const el = ref.current;
@@ -120,8 +125,10 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
     input.click();
   };
 
-  const send = async (opts: { dropImages?: boolean } = {}) => {
-    if (!canSend) return;
+  const send = async (opts: { dropImages?: boolean; text?: string } = {}) => {
+    // Teks dari dikte dikirim langsung, sebelum state draf sempat diperbarui.
+    const text = opts.text ?? draftText;
+    if (opts.text === undefined ? !canSend : !opts.text.trim() || busy || sending || providerCount === undefined) return;
     // Model yang diketahui tidak bisa membaca gambar: tanya dulu (docs/BLUEPRINT.md 15.B).
     if (!opts.dropImages && !editing && model && effectiveCapabilities(model).vision === false && ready.some((a) => a.kind === "image")) {
       setVisionAsk(true);
@@ -160,6 +167,27 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
       setSending(false);
     }
   };
+
+  // Input suara (docs/BLUEPRINT.md 15.M): kotak kosong = tombol mic; tahan juga saat ada teks.
+  const voiceOn = isNative && !busy && !sending;
+  const micMode = voiceOn && !hasContent && !editing;
+  const voice = useVoice({
+    enabled: voiceOn,
+    onTap: () => {
+      if (canSend) void send();
+      else if (micMode) showToast("Tahan untuk bicara");
+    },
+    onResult: (spoken, sendNow) => {
+      const cur = useUi.getState().drafts[draftKey] ?? "";
+      const next = cur.trim() ? `${cur.trimEnd()} ${spoken}` : spoken;
+      setText(next);
+      // Panah saat terkunci: langsung kirim.
+      if (sendNow) void send({ text: next });
+    },
+    onMessage: showToast,
+  });
+  const listening = voice.state.mode !== "idle";
+  const stopPressed = useRef(false);
 
   return (
     <div className="pb-safe shrink-0 bg-bg px-3 pt-2">
@@ -200,10 +228,24 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
           onChange={(e) => setText(e.target.value)}
           placeholder={busy ? COPY.composerStreaming : COPY.composerPlaceholder}
           aria-label="Pesan untuk Mei"
-          className="mx-2 my-2 block max-h-36 min-h-6 w-[calc(100%-16px)] resize-none bg-transparent py-0 text-[15.5px] leading-6 text-fg outline-none placeholder:text-muted"
+          className={`mx-2 my-2 block max-h-36 min-h-6 w-[calc(100%-16px)] resize-none bg-transparent py-0 text-[15.5px] leading-6 text-fg outline-none placeholder:text-muted ${listening ? "hidden" : ""}`}
         />
-        <div className="flex items-center gap-1">
-          {!editing && (
+        {listening && <VoiceTranscript base={text} state={voice.state} />}
+        {listening && voice.state.mode === "locked" && (
+          <LockedBar
+            state={voice.state}
+            onCancel={voice.cancel}
+            onDone={() => voice.finish(false)}
+            onSend={() => {
+              haptic.tap();
+              voice.finish(true);
+            }}
+          />
+        )}
+        {/* Saat ditahan, baris ini tetap terpasang: tombolnya memegang gestur jari. */}
+        <div className={`flex items-center gap-1 ${voice.state.mode === "locked" ? "hidden" : ""}`}>
+          {voice.state.mode === "hold" && <HoldBar state={voice.state} />}
+          {!editing && !listening && (
             <>
               <IconButton label="Lampirkan" className="size-9 text-muted" onClick={() => setPickerOpen(true)} disabled={pending.length >= MAX_ATTACHMENTS}>
                 <Plus size={22} strokeWidth={1.9} />
@@ -221,12 +263,18 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
               </button>
             </>
           )}
-          <span className="flex-1" />
+          {!listening && <span className="flex-1" />}
           {busy && conversationId ? (
             <button
+              key="stop"
               type="button"
               aria-label="Hentikan"
-              onClick={() => {
+              // Ketukan kirim yang sama tidak boleh menghentikan jawaban: stop hanya jika jari juga
+              // ditekan di tombol ini (atau lewat keyboard).
+              onPointerDown={() => (stopPressed.current = true)}
+              onClick={(e) => {
+                if (!stopPressed.current && e.detail !== 0) return;
+                stopPressed.current = false;
                 haptic.tap();
                 void stopConversation(conversationId);
               }}
@@ -236,16 +284,23 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
             </button>
           ) : (
             <button
+              key="send"
               type="button"
-              aria-label={editing ? "Kirim versi baru" : "Kirim"}
-              onClick={() => void send()}
-              disabled={!canSend}
-              className={`press grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent transition-[opacity,transform] duration-200 disabled:opacity-30 ${canSend ? "scale-100" : "scale-90"}`}
+              aria-label={micMode ? "Tahan untuk bicara" : editing ? "Kirim versi baru" : "Kirim"}
+              onClick={voiceOn ? undefined : () => void send()}
+              {...(voiceOn ? voice.handlers : {})}
+              disabled={!canSend && !micMode}
+              className={`press grid size-10 shrink-0 touch-none place-items-center rounded-full transition-[opacity,transform] duration-200 select-none disabled:opacity-30 ${
+                micMode || listening ? "bg-surface-2 text-fg" : "bg-fg text-on-accent"
+              } ${canSend || micMode || listening ? "scale-100" : "scale-90"} ${listening ? "opacity-0" : ""}`}
             >
-              <ArrowUp size={20} strokeWidth={2.2} />
+              {micMode ? <Mic size={20} strokeWidth={2} /> : <ArrowUp size={20} strokeWidth={2.2} />}
             </button>
           )}
         </div>
+        {/* Tombol mic membesar di bawah jari selama ditahan, dengan gembok di atasnya (mockup v1.4 nomor 2).
+            Tombol aslinya tetap ada (tersembunyi) agar gestur penunjuk tidak terputus. */}
+        {voice.state.mode === "hold" && <HoldMic state={voice.state} />}
       </div>
 
       <input ref={gallery} type="file" accept="image/*" multiple className="hidden" onChange={(e) => pick(e.target.files)} />

@@ -23,6 +23,18 @@ export async function moveToTrash(abs: string, size: number): Promise<TrashEntry
   return entry;
 }
 
+/** Menyimpan salinan file ke sampah sebelum isinya diganti, agar perubahan bisa diurungkan. */
+export async function copyToTrash(abs: string, size: number): Promise<TrashEntry> {
+  await loadRoot();
+  const now = Date.now();
+  const name = baseName(abs);
+  const trashPath = toAbs(`${TRASH_DIR}/${now}-sebelum-${safeFileName(name)}`);
+  await Phone.fileOp({ op: "copy", from: abs, to: trashPath });
+  const entry: TrashEntry = { id: newId(), original: abs, trashPath, name, size, deletedAt: now };
+  await db.trash.add(entry);
+  return entry;
+}
+
 /** Mengembalikan file dari sampah ke lokasi asalnya. Jika lokasinya sudah terisi, namanya diberi akhiran. */
 export async function restoreFromTrash(id: string): Promise<string> {
   const e = await db.trash.get(id);
