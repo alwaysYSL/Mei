@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ToolStep } from "../../../core/db/types";
 import { domainOf } from "../../tools/domain";
+import { stepTitle } from "../../tools/registry";
 
 // Status saat Mei belum menulis apa pun (keputusan 17 Desember 2026, mockup v1.2 nomor 22):
 // kalimat berkilau di baris "Mei", berganti pelan sesuai persona Mei yang tenang dan sedikit jenaka.
@@ -40,9 +41,11 @@ function shuffled(seed: string, list: string[]): string[] {
 }
 
 function toolPhrase(step: ToolStep): string {
+  if (step.approval?.status === "pending") return "Menunggu persetujuanmu…";
   if (step.name === "web_search") return `Mencari "${String(step.args.query ?? "").slice(0, 40)}"…`;
   if (step.name === "fetch_page") return `Membaca ${domainOf(String(step.args.url ?? ""))}…`;
-  return "Menjalankan alat…";
+  const { verb, object } = stepTitle(step);
+  return `${verb}${object ? ` ${object.slice(0, 40)}` : ""}…`;
 }
 
 export function WaitingLine({ seed, startedAt, steps, address, reasoning }: { seed: string; startedAt: number; steps?: ToolStep[]; address: string; reasoning: boolean }) {

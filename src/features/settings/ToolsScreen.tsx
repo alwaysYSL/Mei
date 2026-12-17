@@ -1,104 +1,208 @@
-import { Check, TriangleAlert } from "lucide-react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { Calendar, Folder, History, Image, ShieldCheck, Trash2, User, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
-import { inputClass } from "../../components/ui/classes";
 import { Button, Segmented, Toggle } from "../../components/ui/controls";
 import { Group, Row } from "../../components/ui/list";
-import { Dialog } from "../../components/ui/overlay";
-import { setSetting, useSettings, type SearchProvider, type Settings } from "../../core/db/repositories/settings";
-import { openExternal } from "../../core/platform/native";
-import { deleteSecret, maskKey, readSecret, saveSecret } from "../../core/platform/secrets";
+import { Sheet } from "../../components/ui/overlay";
+import { db } from "../../core/db/db";
+import { setSetting, useSettings, type Settings } from "../../core/db/repositories/settings";
+import { isNative } from "../../core/platform";
+import { openAppSettings } from "../../core/platform/mei-system";
+import { Phone } from "../../core/platform/phone";
+import { readSecret } from "../../core/platform/secrets";
 import { useUi } from "../../stores/ui";
-import { SEARCH_PROVIDERS, searchKeyName, tavilyUsage, testSearchKey } from "../tools/search";
+import { fmtBytes } from "../phone/format";
+import { useTrash } from "../phone/trash";
+import { useAccess } from "../phone/useAccess";
+import type { PhoneGroup } from "../tools/phone-tools";
+import { SEARCH_PROVIDERS, searchKeyName } from "../tools/search";
 
-// Pengaturan → Alat dan internet (docs/BLUEPRINT.md 15.D, 15.E; mockup v1.2 nomor 4).
+// Pengaturan → Alat (docs/BLUEPRINT.md 15.D, 15.G, 15.H; mockup v1.3 nomor 1 dan 2).
 
-type KeyState = { masked: string | null; tested: "ok" | "fail" | null };
+type PhoneSetting = keyof Pick<Settings, "phoneFiles" | "phoneGallery" | "phoneCalendar" | "phoneContacts">;
+
+const GROUPS: { key: PhoneGroup; setting: PhoneSetting; label: string; icon: LucideIcon }[] = [
+  { key: "files", setting: "phoneFiles", label: "File", icon: Folder },
+  { key: "gallery", setting: "phoneGallery", label: "Galeri", icon: Image },
+  { key: "calendar", setting: "phoneCalendar", label: "Kalender", icon: Calendar },
+  { key: "contacts", setting: "phoneContacts", label: "Kontak", icon: User },
+];
+
+const EXPLAIN: Record<PhoneGroup, { title: string; body: string[]; button: string }> = {
+  files: {
+    title: "Izinkan Mei membuka file",
+    body: [
+      'Mei bisa mencari, membaca, dan merapikan file di HP ini saat kamu memintanya, misalnya "cari PDF slip gaji bulan lalu".',
+      "Android akan membuka layar Akses semua file. Nyalakan untuk Mei, lalu kembali ke aplikasi.",
+    ],
+    button: "Buka pengaturan",
+  },
+  gallery: {
+    title: "Izinkan Mei melihat galeri",
+    body: ['Mei bisa mencari foto dan video, lalu melihat sampai 6 foto sekaligus jika modelnya bisa membaca gambar, misalnya "struk minggu ini mana yang paling mahal?".'],
+    button: "Izinkan",
+  },
+  calendar: {
+    title: "Izinkan Mei membuka kalender",
+    body: ["Mei bisa membaca jadwalmu, lalu menambah, mengubah, atau menghapus acara. Setiap perubahan menunggu persetujuanmu."],
+    button: "Izinkan",
+  },
+  contacts: {
+    title: "Izinkan Mei mencari kontak",
+    body: ["Mei bisa mencari nomor dan email di kontak, lalu menampilkan tombol telepon, SMS, dan salin. Mei tidak bisa menelepon atau mengirim pesan sendiri."],
+    button: "Izinkan",
+  },
+};
+
+const WEEK = 7 * 24 * 3600 * 1000;
 
 export function ToolsScreen() {
   const settings = useSettings();
+  const navigate = useNavigate();
   const showToast = useUi((s) => s.showToast);
-  const [keys, setKeys] = useState<Partial<Record<SearchProvider, KeyState>>>({});
-  const [editing, setEditing] = useState<SearchProvider | null>(null);
-  const [usage, setUsage] = useState<{ used: number; limit: number } | null>(null);
+  const { access, refresh } = useAccess();
+  const [asking, setAsking] = useState<PhoneGroup | null>(null);
+  const [hasKey, setHasKey] = useState<boolean | null>(null);
+  const trash = useTrash();
+  const [weekStart] = useState(() => Date.now() - WEEK);
+  const actions = useLiveQuery(() => db.actions.where("at").above(weekStart).count(), [weekStart]);
   const provider = settings?.searchProvider ?? "tavily";
 
-  const loadKey = async (p: SearchProvider) => {
-    const r = await readSecret(searchKeyName(p));
-    setKeys((k) => ({ ...k, [p]: { masked: r.status === "ok" ? maskKey(r.value) : null, tested: k[p]?.tested ?? null } }));
-  };
   useEffect(() => {
     // Kunci dibaca dari secure storage (sistem luar), lalu disimpan di state.
     let alive = true;
-    void Promise.all((["tavily", "exa"] as const).map(async (p) => [p, await readSecret(searchKeyName(p))] as const)).then((list) => {
-      if (!alive) return;
-      setKeys(Object.fromEntries(list.map(([p, r]) => [p, { masked: r.status === "ok" ? maskKey(r.value) : null, tested: null }])));
-    });
+    void readSecret(searchKeyName(provider)).then((r) => alive && setHasKey(r.status === "ok"));
     return () => {
       alive = false;
     };
-  }, []);
-  const hasTavily = !!keys.tavily?.masked;
-  useEffect(() => {
-    if (provider === "tavily" && hasTavily) void tavilyUsage().then(setUsage);
-  }, [provider, hasTavily]);
+  }, [provider]);
 
   if (!settings) return null;
-  const set = <K extends keyof Settings>(k: K) => (v: Settings[K]) => void setSetting(k, v);
-  const info = SEARCH_PROVIDERS[provider];
-  const key = keys[provider];
+
+  const grant = async (g: PhoneGroup) => {
+    const meta = GROUPS.find((x) => x.key === g)!;
+    await setSetting(meta.setting, true);
+    setAsking(null);
+    try {
+      if (g === "files") {
+        await Phone.requestAllFiles();
+        return;
+      }
+      const a = await Phone.requestAccess({ kind: g });
+      await refresh();
+      if (!a[g]) showToast("Izin belum diberikan. Bisa diubah di Info aplikasi, bagian Izin.");
+    } catch (e) {
+      showToast(String((e as Error)?.message ?? e));
+    }
+  };
+
+  const trashBytes = trash?.reduce((n, e) => n + e.size, 0) ?? 0;
 
   return (
     <div className="flex h-full flex-col">
-      <ScreenHeader title="Alat dan internet" />
+      <ScreenHeader title="Alat" />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
-        <Group label="Pencarian web" hint="Kunci disimpan di penyimpanan aman Android dan tidak ikut file cadangan.">
-          <Row label="Penyedia">
-            <Segmented<SearchProvider>
-              label="Penyedia pencarian"
-              value={provider}
-              onChange={set("searchProvider")}
-              options={[
-                { value: "tavily", label: "Tavily" },
-                { value: "exa", label: "Exa" },
-              ]}
-            />
-          </Row>
+        <Group label="Internet">
           <Row
-            label={`Kunci API ${info.name}`}
-            sub={key?.masked ? <span className="font-mono">{key.masked}</span> : "Belum dimasukkan"}
-            onClick={() => setEditing(provider)}
+            label="Pencarian web"
+            sub={`${SEARCH_PROVIDERS[provider].name} · ${hasKey === null ? "…" : hasKey ? "kunci tersimpan" : "belum ada kunci"}`}
             chevron
-          >
-            {key?.tested === "ok" && (
-              <span className="flex items-center gap-1 text-[12.5px] text-ok">
-                <Check size={14} /> Teruji
-              </span>
-            )}
-            {key?.tested === "fail" && (
-              <span className="flex items-center gap-1 text-[12.5px] text-warn">
-                <TriangleAlert size={14} /> Gagal
-              </span>
-            )}
-          </Row>
-          {provider === "tavily" && usage && (
-            <Row label="Sisa kredit bulan ini" sub="1 kredit per pencarian" value={`${Math.max(0, usage.limit - usage.used).toLocaleString("id-ID")} / ${usage.limit.toLocaleString("id-ID")}`} />
-          )}
-          {!key?.masked && <Row label={`Daftar di ${info.name}`} sub="Paket gratis, tanpa kartu kredit" onClick={() => void openExternal(info.signup)} chevron />}
+            onClick={() => navigate("/settings/tools/web")}
+          />
         </Group>
 
-        <Group label="Alat" hint="Ikon Internet di composer meminta Mei mencari untuk pesan itu. Alat hanya dipakai di model yang mendukungnya.">
-          <Row label="Pencarian otomatis" sub="Mei boleh mencari sendiri walau ikon Internet mati">
-            <Toggle label="Pencarian otomatis" checked={settings.autoSearch} onChange={set("autoSearch")} />
-          </Row>
-          <Row label="Buka halaman" sub="Membaca isi halaman dari hasil pencarian atau link">
-            <Toggle label="Buka halaman" checked={settings.fetchPages} onChange={set("fetchPages")} />
-          </Row>
-          <Row label="Batas langkah per jawaban">
+        <Group
+          label="Akses HP"
+          hint={
+            isNative
+              ? "Membaca berjalan otomatis. Mengubah file atau kalender selalu menunggu persetujuanmu. Isi yang dibaca Mei ikut terkirim ke provider AI."
+              : "Akses HP hanya tersedia di aplikasi Android."
+          }
+        >
+          {GROUPS.map((g) => {
+            const on = !!settings[g.setting];
+            const granted = !!access?.[g.key];
+            const Icon = g.icon;
+            const sub = !isNative ? (
+              "Tidak tersedia di browser"
+            ) : !on ? (
+              "Mati"
+            ) : access === null ? (
+              "…"
+            ) : granted ? (
+              <span className="text-ok">{g.key === "files" ? "Diizinkan · akses semua file" : "Diizinkan"}</span>
+            ) : (
+              <span className="text-warn">Belum diizinkan</span>
+            );
+            return (
+              <Row
+                key={g.key}
+                label={
+                  <span className="flex items-center gap-2.5">
+                    <Icon size={18} className="shrink-0" /> {g.label}
+                  </span>
+                }
+                sub={<span className="ml-[28px] block">{sub}</span>}
+              >
+                {isNative &&
+                  (on && access && !granted ? (
+                    <Button className="px-3 py-1.5 text-[13px]" onClick={() => setAsking(g.key)}>
+                      Beri izin
+                    </Button>
+                  ) : (
+                    <Toggle
+                      label={g.label}
+                      checked={on && (access === null || granted)}
+                      onChange={(v) => {
+                        if (!v) void setSetting(g.setting, false);
+                        else if (granted) void setSetting(g.setting, true);
+                        else setAsking(g.key);
+                      }}
+                    />
+                  ))}
+              </Row>
+            );
+          })}
+        </Group>
+
+        <Group label="Pengelolaan">
+          <Row
+            label={
+              <span className="flex items-center gap-2.5">
+                <ShieldCheck size={18} className="shrink-0" /> Folder dikecualikan
+              </span>
+            }
+            sub={<span className="ml-[28px] block truncate">{[...settings.excludedFolders, "folder tersembunyi"].join(", ")}</span>}
+            chevron
+            onClick={() => navigate("/settings/tools/excluded")}
+          />
+          <Row
+            label={
+              <span className="flex items-center gap-2.5">
+                <History size={18} className="shrink-0" /> Riwayat aksi
+              </span>
+            }
+            sub={<span className="ml-[28px] block">{actions ? `${actions} aksi minggu ini` : "Belum ada aksi minggu ini"}</span>}
+            chevron
+            onClick={() => navigate("/settings/tools/log")}
+          />
+          <Row
+            label={
+              <span className="flex items-center gap-2.5">
+                <Trash2 size={18} className="shrink-0" /> Sampah Mei
+              </span>
+            }
+            sub={<span className="ml-[28px] block">{trash?.length ? `${trash.length} file · ${fmtBytes(trashBytes)} · dibersihkan otomatis setelah 30 hari` : "Kosong"}</span>}
+            chevron
+            onClick={() => navigate("/settings/tools/trash")}
+          />
+          <Row label="Batas langkah per jawaban" sub="Berlaku untuk semua alat">
             <Segmented<number>
               label="Batas langkah"
               value={settings.maxToolSteps}
-              onChange={set("maxToolSteps")}
+              onChange={(v) => void setSetting("maxToolSteps", v)}
               options={[
                 { value: 4, label: "4" },
                 { value: 8, label: "8" },
@@ -109,86 +213,55 @@ export function ToolsScreen() {
         </Group>
       </main>
 
-      <Dialog open={editing !== null} onClose={() => setEditing(null)} title={`Kunci API ${editing ? SEARCH_PROVIDERS[editing].name : ""}`}>
-        {editing && (
-          <KeyForm
-            provider={editing}
-            hasKey={!!keys[editing]?.masked}
-            onClose={() => setEditing(null)}
-            onSaved={async (tested) => {
-              await loadKey(editing);
-              setKeys((k) => ({ ...k, [editing]: { masked: k[editing]?.masked ?? null, tested } }));
-              if (editing === "tavily" && tested === "ok") void tavilyUsage().then(setUsage);
-              showToast(tested === "ok" ? "Kunci tersimpan dan berhasil diuji" : tested === "fail" ? "Kunci tersimpan, tetapi uji gagal" : "Kunci dihapus");
+      <Sheet open={asking !== null} onClose={() => setAsking(null)}>
+        {asking && (
+          <PermissionExplainer
+            group={asking}
+            enabled={!!settings[GROUPS.find((g) => g.key === asking)!.setting]}
+            onGrant={() => void grant(asking)}
+            onLater={() => setAsking(null)}
+            onDisable={() => {
+              void setSetting(GROUPS.find((g) => g.key === asking)!.setting, false);
+              setAsking(null);
             }}
           />
         )}
-      </Dialog>
+      </Sheet>
     </div>
   );
 }
 
-function KeyForm({
-  provider,
-  hasKey,
-  onClose,
-  onSaved,
-}: {
-  provider: SearchProvider;
-  hasKey: boolean;
-  onClose: () => void;
-  onSaved: (tested: "ok" | "fail" | null) => Promise<void>;
-}) {
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const save = async () => {
-    if (!value.trim()) return;
-    setBusy(true);
-    setError(null);
-    await saveSecret(searchKeyName(provider), value.trim());
-    const err = await testSearchKey(provider);
-    setBusy(false);
-    if (err) setError(err);
-    await onSaved(err ? "fail" : "ok");
-    if (!err) onClose();
-  };
+function PermissionExplainer({ group, enabled, onGrant, onLater, onDisable }: { group: PhoneGroup; enabled: boolean; onGrant: () => void; onLater: () => void; onDisable: () => void }) {
+  const e = EXPLAIN[group];
+  const meta = GROUPS.find((g) => g.key === group)!;
+  const Icon = meta.icon;
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <p className="mb-3 text-[13.5px] text-muted">Satu pencarian kecil dijalankan untuk menguji kunci (1 kredit).</p>
-      <input
-        autoFocus
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder={SEARCH_PROVIDERS[provider].keyHint}
-        autoCapitalize="off"
-        autoCorrect="off"
-        spellCheck={false}
-        className={`${inputClass} mb-2 font-mono`}
-      />
-      {error && <p className="mb-2 text-[13px] text-warn">{error}</p>}
-      <div className="mt-3 flex flex-wrap justify-end gap-2">
-        {hasKey && (
-          <Button
-            variant="danger"
-            onClick={() => {
-              void deleteSecret(searchKeyName(provider)).then(() => onSaved(null));
-              onClose();
-            }}
-          >
-            Hapus
-          </Button>
-        )}
-        <Button onClick={onClose}>Batal</Button>
-        <Button variant="primary" type="submit" disabled={busy || !value.trim()}>
-          {busy ? "Menguji…" : "Simpan"}
+    <div className="px-5 pb-5">
+      <div className="mb-2.5 flex items-center gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-surface-2">
+          <Icon size={20} />
+        </span>
+        <h2 className="text-[17px] font-semibold">{e.title}</h2>
+      </div>
+      <div className="space-y-2 text-[14px] leading-[1.55] text-muted">
+        {e.body.map((p) => (
+          <p key={p}>{p}</p>
+        ))}
+        <p>Isi yang dibaca Mei ikut terkirim ke provider AI yang sedang dipakai. Mengubah atau menghapus sesuatu selalu menunggu persetujuanmu.</p>
+      </div>
+      <div className="mt-4 flex gap-2">
+        <Button className="flex-1" onClick={enabled ? onDisable : onLater}>
+          {enabled ? "Matikan" : "Nanti"}
+        </Button>
+        <Button variant="primary" className="flex-1 font-semibold" onClick={onGrant}>
+          {e.button}
         </Button>
       </div>
-    </form>
+      {group !== "files" && (
+        <button type="button" onClick={() => void openAppSettings()} className="mt-3 w-full text-center text-[12.5px] text-muted underline">
+          Sudah pernah ditolak? Buka Info aplikasi
+        </button>
+      )}
+    </div>
   );
 }

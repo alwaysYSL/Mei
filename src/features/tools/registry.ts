@@ -3,6 +3,7 @@ import type { Settings } from "../../core/db/repositories/settings";
 import type { Source, ToolStep } from "../../core/db/types";
 import { domainOf } from "./domain";
 import { fetchPage } from "./page";
+import { PHONE_TOOLS, runPhoneTool } from "./phone-tools";
 import { SEARCH_PROVIDERS, webSearch } from "./search";
 
 // Daftar alat dan pelaksananya (docs/BLUEPRINT.md 15.D, 15.E).
@@ -27,12 +28,25 @@ export interface ToolContext {
   signal: AbortSignal;
   /** Sumber bernomor untuk jawaban ini; diperbarui oleh alat. */
   sources: Source[];
+  /** Untuk alat HP (docs/BLUEPRINT.md 15.G, 15.H). */
+  conversationId?: string;
+  messageId?: string;
+  /** Langkah yang sedang berjalan; alat persetujuan menulis `approval` ke sini. */
+  step?: ToolStep;
+  /** Semua langkah jawaban ini dan jawaban sebelumnya (untuk mencari info foto). */
+  steps?: ToolStep[];
+  /** Menyimpan langkah ke database agar UI melihat perubahan. */
+  save?: () => Promise<unknown>;
+  /** Model bisa melihat gambar. */
+  vision?: boolean;
 }
 
 export interface ToolOutcome {
   /** Teks untuk model. */
   content: string;
-  step: Pick<ToolStep, "status" | "summary" | "results" | "error">;
+  step: Pick<ToolStep, "status" | "summary" | "results" | "error" | "output">;
+  /** Gambar untuk model (foto dari galeri), dikirim sebagai pesan user setelah hasil alat. */
+  images?: { label: string; dataUrl: string }[];
 }
 
 export function toolDefinitions(settings: Settings): WireTool[] {
@@ -75,9 +89,48 @@ function sourceFor(ctx: ToolContext, url: string, title: string): Source {
 }
 
 
+const arg = (step: Pick<ToolStep, "args">, k: string) => String(step.args[k] ?? "");
+const count = (step: Pick<ToolStep, "args">, k: string) => (Array.isArray(step.args[k]) ? (step.args[k] as unknown[]).length : 0);
+
 export function stepTitle(step: Pick<ToolStep, "name" | "args">): { verb: string; object: string } {
-  if (step.name === "web_search") return { verb: "Mencari", object: String(step.args.query ?? "") };
-  if (step.name === "fetch_page") return { verb: "Membuka", object: domainOf(String(step.args.url ?? "")) };
+  switch (step.name) {
+    case "web_search":
+      return { verb: "Mencari", object: arg(step, "query") };
+    case "fetch_page":
+      return { verb: "Membuka", object: domainOf(arg(step, "url")) };
+    case "find_files":
+      return { verb: "Mencari file", object: arg(step, "query") || (Array.isArray(step.args.extensions) ? (step.args.extensions as string[]).join(", ") : "") || arg(step, "folder") };
+    case "list_folder":
+      return { verb: "Membuka folder", object: arg(step, "path") || "penyimpanan utama" };
+    case "read_file":
+      return { verb: "Membaca", object: arg(step, "path").split("/").pop() ?? "" };
+    case "analyze_storage":
+      return { verb: "Memeriksa penyimpanan", object: "" };
+    case "search_photos":
+      return { verb: "Mencari foto", object: arg(step, "album") || arg(step, "query") };
+    case "view_photos":
+      return { verb: "Melihat foto", object: "" };
+    case "list_events":
+      return { verb: "Membuka kalender", object: arg(step, "query") };
+    case "add_event":
+      return { verb: "Menambah acara", object: arg(step, "title") };
+    case "update_event":
+      return { verb: "Mengubah acara", object: arg(step, "title") };
+    case "delete_event":
+      return { verb: "Menghapus acara", object: "" };
+    case "search_contacts":
+      return { verb: "Mencari kontak", object: arg(step, "query") };
+    case "move_files":
+      return { verb: "Memindahkan", object: `${count(step, "paths")} file` };
+    case "copy_files":
+      return { verb: "Menyalin", object: `${count(step, "paths")} file` };
+    case "rename_file":
+      return { verb: "Mengganti nama", object: arg(step, "path").split("/").pop() ?? "" };
+    case "create_folder":
+      return { verb: "Membuat folder", object: arg(step, "path") };
+    case "delete_files":
+      return { verb: "Menghapus", object: `${count(step, "paths")} file` };
+  }
   return { verb: "Menjalankan", object: step.name };
 }
 
@@ -91,6 +144,7 @@ export function parseArgs(raw: string): Record<string, unknown> {
 }
 
 export async function runTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
+  if (PHONE_TOOLS.has(name)) return runPhoneTool(name, args, ctx);
   try {
     if (name === "web_search") {
       const query = String(args.query ?? "").trim();

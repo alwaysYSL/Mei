@@ -10,7 +10,8 @@ interface MeiSystemPlugin {
   openFile(o: { path: string; mimeType: string }): Promise<void>;
 }
 
-const MeiSystem = registerPlugin<MeiSystemPlugin>("MeiSystem");
+/** Didaftarkan sekali; core/platform/phone.ts memakai objek yang sama untuk akses HP. */
+export const MeiSystem = registerPlugin<MeiSystemPlugin>("MeiSystem");
 
 /** True jika Mei sudah dikecualikan dari optimasi baterai. Di browser selalu true. */
 export async function isIgnoringBatteryOptimizations(): Promise<boolean> {

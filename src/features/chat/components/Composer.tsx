@@ -5,7 +5,7 @@ import { useNavigate } from "react-router";
 import { Button, IconButton } from "../../../components/ui/controls";
 import { Dialog, Sheet } from "../../../components/ui/overlay";
 import { useBackToClose } from "../../../components/ui/useBackToClose";
-import { db, newId } from "../../../core/db/db";
+import { db } from "../../../core/db/db";
 import { useConversation } from "../../../core/db/repositories/conversations";
 import { useModel } from "../../../core/db/repositories/providers";
 import { useSettings } from "../../../core/db/repositories/settings";
@@ -14,7 +14,8 @@ import { useOnline } from "../../../core/platform/online";
 import { useLive } from "../../../stores/live";
 import { useUi } from "../../../stores/ui";
 import { AttachmentTray } from "../../attachments/AttachmentTray";
-import { DOCUMENT_ACCEPT, MAX_ATTACHMENTS, processFile, type PendingAttachment } from "../../attachments/process";
+import { attachFiles } from "../../attachments/attach";
+import { DOCUMENT_ACCEPT, MAX_ATTACHMENTS, type PendingAttachment } from "../../attachments/process";
 import { effectiveCapabilities, isFree } from "../../models/mappers";
 import { readSecret } from "../../../core/platform/secrets";
 import { searchKeyName } from "../../tools/search";
@@ -57,8 +58,6 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
   useBackToClose(!!editing, endEdit);
 
   const pending = useUi((s) => s.pending[draftKey] ?? NO_PENDING);
-  const addPending = useUi((s) => s.addPending);
-  const updatePending = useUi((s) => s.updatePending);
   const removePending = useUi((s) => s.removePending);
   const clearPending = useUi((s) => s.clearPending);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -81,7 +80,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
     if (!toolCapable) return showToast(COPY.webUnsupported);
     if (settings && (await readSecret(searchKeyName(settings.searchProvider))).status !== "ok") {
       showToast(COPY.webNoKey);
-      navigate("/settings/tools");
+      navigate("/settings/tools/web");
       return;
     }
     setWeb(true);
@@ -111,21 +110,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
 
   const pick = (list: FileList | null) => {
     if (!list?.length) return;
-    const room = MAX_ATTACHMENTS - pending.length;
-    const chosen = Array.from(list).slice(0, Math.max(0, room));
-    if (list.length > room) showToast(`Maksimal ${MAX_ATTACHMENTS} lampiran per pesan.`);
-    const items: PendingAttachment[] = chosen.map((f) => ({
-      id: newId(),
-      kind: f.type.startsWith("image/") ? "image" : "document",
-      name: f.name || "Lampiran",
-      mimeType: f.type,
-      size: f.size,
-      status: "processing",
-      // Pratinjau langsung dari file asli selagi dikompres.
-      blob: f.type.startsWith("image/") ? f : undefined,
-    }));
-    addPending(draftKey, items);
-    items.forEach((item, i) => void processFile(chosen[i], item.id).then((done) => updatePending(draftKey, done)));
+    if (attachFiles(draftKey, Array.from(list)) > 0) showToast(`Maksimal ${MAX_ATTACHMENTS} lampiran per pesan.`);
   };
 
   const openInput = (input: HTMLInputElement | null) => {

@@ -52,6 +52,25 @@ export interface AppGuideVars {
   /** Gambar lampiran di percakapan ini, untuk penanda lampiran:N. */
   imageCount: number;
   appVersion: string;
+  /** Akses HP (docs/BLUEPRINT.md 15.G): aktif, dimatikan, atau menunggu izin sistem. */
+  phone?: Record<"files" | "gallery" | "calendar" | "contacts", "on" | "off" | "no-permission">;
+}
+
+const PHONE_NAMES = { files: "files", gallery: "gallery", calendar: "calendar", contacts: "contacts" } as const;
+
+function phoneLine(phone: AppGuideVars["phone"]): string {
+  const p = phone ?? { files: "off", gallery: "off", calendar: "off", contacts: "off" };
+  const keys = Object.keys(PHONE_NAMES) as (keyof typeof PHONE_NAMES)[];
+  const on = keys.filter((k) => p[k] === "on");
+  const waiting = keys.filter((k) => p[k] === "no-permission");
+  const off = keys.filter((k) => p[k] === "off");
+  const parts: string[] = [];
+  if (on.length) parts.push(`on for ${on.join(", ")} (see Phone tools)`);
+  if (waiting.length) parts.push(`${waiting.join(", ")} switched on but Android permission is missing (the user taps "Beri izin" in Pengaturan → Alat)`);
+  if (off.length) parts.push(`off for ${off.join(", ")} (the user can switch it on in Pengaturan → Alat → Akses HP)`);
+  return `- Phone access: ${parts.join("; ")}. Changing files or the calendar
+  always waits for the user's approval on a card in the chat. Mei can
+  also receive files and text shared from other apps ("Bagikan" → Mei).`;
 }
 
 /**
@@ -90,14 +109,16 @@ export function appGuide(v: AppGuideVars): string {
       : `- Internet: off for this reply. If the user needs current or online
   information, say you cannot check it now and suggest tapping the
   "Internet" button under the message box (a search API key is set in
-  Pengaturan → Alat dan internet).`,
+  Pengaturan → Alat → Pencarian web).`,
     `- Other features the user has: "Ulangi" (regenerate, long-press to pick
   another model), editing a sent message, answer versions ‹ 1/2 ›,
   "Lanjutkan" for cut-off answers, and backup in Pengaturan → Data dan
   cadangan. Mention them only when relevant.`,
-    `- Not available yet: phone files, gallery, calendar, contacts, alarms,
-  notifications, and running code outside "Pratinjau" (no terminal).
-  Say so plainly when asked and offer the closest thing you can do.`,
+    phoneLine(v.phone),
+    `- Not available yet: reminders, alarms, notifications, calls or SMS
+  (contact cards only open the Phone/Messages app), memory across
+  chats, and running code outside "Pratinjau" (no terminal). Say so
+  plainly when asked and offer the closest thing you can do.`,
     `- When guiding the user, use the app's Indonesian button names:
   "Pratinjau", "Simpan ke HP", "Internet", "Lanjutkan", "Ulangi".`,
   );

@@ -33,6 +33,13 @@ export interface Settings {
   fetchPages: boolean;
   /** Batas langkah alat per jawaban. */
   maxToolSteps: number;
+  /** Akses HP v1.3 (docs/BLUEPRINT.md 15.G). Izin sistem tetap dibutuhkan. */
+  phoneFiles: boolean;
+  phoneGallery: boolean;
+  phoneCalendar: boolean;
+  phoneContacts: boolean;
+  /** Folder (relatif ke penyimpanan utama) yang tidak dicari atau diubah Mei. */
+  excludedFolders: string[];
   /** Gambar dari Wikimedia di posisi relevan dalam jawaban (docs/BLUEPRINT.md 15.C). */
   inlineImages: boolean;
   /** Tawaran pengecualian optimasi baterai sudah pernah ditampilkan. */
@@ -76,6 +83,11 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSearch: true,
   fetchPages: true,
   maxToolSteps: 8,
+  phoneFiles: false,
+  phoneGallery: false,
+  phoneCalendar: false,
+  phoneContacts: false,
+  excludedFolders: ["Android/data", "Android/obb"],
 };
 
 export async function getSettings(): Promise<Settings> {
