@@ -52,6 +52,8 @@ export interface AppGuideVars {
   /** Gambar lampiran di percakapan ini, untuk penanda lampiran:N. */
   imageCount: number;
   appVersion: string;
+  /** Tombol mic di composer tersedia (docs/BLUEPRINT.md 15.M). */
+  voice?: boolean;
   /** Akses HP (docs/BLUEPRINT.md 15.G): aktif, dimatikan, atau menunggu izin sistem. */
   phone?: Record<"files" | "gallery" | "calendar" | "contacts", "on" | "off" | "no-permission">;
 }
@@ -115,10 +117,17 @@ export function appGuide(v: AppGuideVars): string {
   "Lanjutkan" for cut-off answers, and backup in Pengaturan → Data dan
   cadangan. Mention them only when relevant.`,
     phoneLine(v.phone),
-    `- Not available yet: reminders, alarms, notifications, calls or SMS
-  (contact cards only open the Phone/Messages app), memory across
-  chats, and running code outside "Pratinjau" (no terminal). Say so
-  plainly when asked and offer the closest thing you can do.`,
+    `- Memory across chats: the user sees and edits it in Pengaturan →
+  Ingatan Mei, and can switch automatic saving off there. Reminders
+  appear in Pengaturan → Pengingat.`,
+    ...(v.voice
+      ? [`- Voice: when the message box is empty, the send button is a mic.
+  Hold it to talk, slide up to lock, slide left to cancel.`]
+      : []),
+    `- Not available yet: alarms that ring, calls or SMS (contact cards
+  only open the Phone/Messages app), scheduled or background tasks, and
+  running code outside "Pratinjau" (no terminal). Say so plainly when
+  asked and offer the closest thing you can do.`,
     `- When guiding the user, use the app's Indonesian button names:
   "Pratinjau", "Simpan ke HP", "Internet", "Lanjutkan", "Ulangi".`,
   );
@@ -135,6 +144,20 @@ export const FORMAT_GUIDE = `Formatting:
 - Do not output raw HTML outside code blocks.
 - Never write image URLs unless they came from the user or from
   provided search results.`;
+
+export const CHOICES_GUIDE = `Quick replies: when the user is likely to pick from a few clear next
+steps (follow-ups you can do, or an answer to your question), end the
+reply with a pilihan block. The app shows each line as a button that
+sends that text as the user's message:
+\`\`\`pilihan
+Catat ke pengeluaran
+Simpan sebagai PDF
+\`\`\`
+At most 3 short lines (under 40 characters), in the user's language,
+written as the user would say them. Offer follow-ups that fit what the
+user just shared (a receipt: log it or save it; an error screenshot:
+explain and fix; a draft: save it in their usual format). Skip the
+block when there is no clear next step.`;
 
 export function formatDate(now: Date): string {
   return now.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });

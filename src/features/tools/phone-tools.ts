@@ -268,7 +268,7 @@ function knownMedia(steps: ToolStep[] | undefined, id: number): MediaInfo | unde
 
 // ---- Persetujuan ----
 
-interface ExecResult {
+export interface ExecResult {
   result: string;
   detail?: string;
   failed: string[];
@@ -276,11 +276,17 @@ interface ExecResult {
   /** Teks untuk model. */
   text: string;
   details: string[];
+  file?: Approval["file"];
 }
 
-async function withApproval(ctx: ToolContext, base: Omit<Approval, "status">, exec: (ids: Set<string>) => Promise<ExecResult>): Promise<ToolOutcome> {
+export async function withApproval(
+  ctx: ToolContext,
+  base: Omit<Approval, "status">,
+  exec: (ids: Set<string>) => Promise<ExecResult>,
+  opts: { auto?: boolean } = {},
+): Promise<ToolOutcome> {
   const step = ctx.step!;
-  const auto = isAlwaysAllowed(ctx.conversationId!);
+  const auto = opts.auto || isAlwaysAllowed(ctx.conversationId!);
   const approval: Approval = { ...base, status: auto ? "auto" : "pending" };
   step.approval = approval;
   await ctx.save?.();
@@ -290,7 +296,11 @@ async function withApproval(ctx: ToolContext, base: Omit<Approval, "status">, ex
       const d = await awaitDecision(approvalKey(ctx.messageId!, step.id), ctx.signal);
       if (!d.approved) {
         approval.status = "rejected";
-        return { content: "The user rejected this action. Nothing was changed. Do not try it again unless the user asks.", step: { status: "done", summary: "Ditolak" } };
+        approval.reason = d.reason;
+        return {
+          content: `The user rejected this action. Nothing was changed.${d.reason ? ` Reason: "${d.reason}". Adjust your next proposal to it.` : ""} Do not try the same action again unless the user asks.`,
+          step: { status: "done", summary: "Ditolak" },
+        };
       }
       ids = new Set(d.ids);
       approval.status = "approved";
@@ -313,6 +323,7 @@ async function withApproval(ctx: ToolContext, base: Omit<Approval, "status">, ex
   }
   approval.result = r.result;
   approval.detail = r.detail;
+  if (r.file) approval.file = r.file;
   approval.failed = r.failed;
   approval.undo = r.undo;
   if (r.undo.length) approval.actionId = await logAction({ conversationId: ctx.conversationId ?? null, summary: r.result, details: r.details });
@@ -348,6 +359,34 @@ async function targets(list: unknown, settings: Settings): Promise<{ ok: Target[
   return { ok, bad };
 }
 
+function kindOfName(name: string, dir: boolean): string {
+  if (dir) return "folder";
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  if (["jpg", "jpeg", "png", "webp", "gif", "heic", "bmp"].includes(ext)) return "gambar";
+  if (["mp4", "mkv", "mov", "3gp", "webm", "avi"].includes(ext)) return "video";
+  if (["mp3", "m4a", "wav", "ogg", "opus", "aac", "flac"].includes(ext)) return "audio";
+  if (ext === "pdf") return "PDF";
+  if (["doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "odt"].includes(ext)) return "dokumen";
+  if (ext === "apk") return "APK";
+  return "lainnya";
+}
+
+/** Ringkasan di atas daftar item kartu persetujuan, untuk aksi lebih dari 3 item (15.M). */
+function summarize(list: Target[], dest?: { abs: string; isNew: boolean }): Approval["summary"] {
+  if (list.length <= 3) return undefined;
+  const dirs = [...new Set(list.map((t) => toRel(dirName(t.abs)) || "penyimpanan utama"))];
+  const counts = new Map<string, number>();
+  for (const t of list) {
+    const k = kindOfName(t.file.name, t.file.dir);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const isi = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(", ");
+  const rows = [{ label: "Dari", value: dirs.length === 1 ? dirs[0] : `${dirs.length} folder` }];
+  if (dest) rows.push({ label: "Ke", value: `${toRel(dest.abs) || "penyimpanan utama"}${dest.isNew ? " (folder baru)" : ""}` });
+  rows.push({ label: "Isi", value: isi }, { label: "Ukuran", value: fmtBytes(list.reduce((n, t) => n + t.file.size, 0)) });
+  return rows;
+}
+
 const badNote = (bad: string[]) => (bad.length ? `\nSkipped before asking the user:\n${bad.map((b) => `- ${b}`).join("\n")}` : "");
 
 async function transfer(name: "move_files" | "copy_files", a: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
@@ -367,6 +406,7 @@ async function transfer(name: "move_files" | "copy_files", a: Record<string, unk
       op: move ? "move" : "copy",
       title: `${move ? "Pindahkan" : "Salin"} ${list.length} ${list.length === 1 && list[0].file.dir ? "folder" : "file"}`,
       subtitle: `Ke ${toRel(dest) || "penyimpanan utama"}${destStat ? "" : " (folder baru)"}`,
+      summary: summarize(list, { abs: dest, isNew: !destStat }),
       items,
     },
     async (ids) => {
@@ -770,6 +810,7 @@ export async function runPhoneTool(name: string, a: Record<string, unknown>, ctx
             op: "delete",
             title: `Hapus ${ok.length} ${ok.length === 1 && ok[0].file.dir ? "folder" : "file"}`,
             subtitle: `${fmtBytes(total)} · masuk Sampah Mei, bisa dikembalikan 30 hari`,
+            summary: summarize(ok),
             items: ok.map((t, i) => ({ id: String(i), label: t.file.name, from: `${toRel(dirName(t.abs))}/${t.file.dir ? "" : ` · ${fmtBytes(t.file.size)}`}`, checked: true })),
           },
           async (ids) => {

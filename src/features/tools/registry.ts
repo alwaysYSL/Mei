@@ -3,6 +3,9 @@ import type { Settings } from "../../core/db/repositories/settings";
 import type { Source, ToolStep } from "../../core/db/types";
 import { domainOf } from "./domain";
 import { fetchPage } from "./page";
+import { WRITE_TOOLS, runWriteTool } from "./file-write-tools";
+import { MEMORY_TOOLS, runMemoryTool } from "./memory-tools";
+import { REMINDER_TOOLS, runReminderTool } from "./reminder-tools";
 import { PHONE_TOOLS, runPhoneTool } from "./phone-tools";
 import { SEARCH_PROVIDERS, webSearch } from "./search";
 
@@ -136,6 +139,22 @@ export function stepTitle(step: Pick<ToolStep, "name" | "args">): { verb: string
       return { verb: "Mengembalikan", object: `${count(step, "ids")} file` };
     case "list_actions":
       return { verb: "Membaca riwayat aksi", object: "" };
+    case "remember":
+      return { verb: "Mengingat", object: arg(step, "fact") };
+    case "forget":
+      return { verb: "Melupakan", object: "" };
+    case "recall":
+      return { verb: "Membuka ingatan", object: arg(step, "query") };
+    case "write_file":
+      return { verb: "Menulis", object: arg(step, "path").split("/").pop() ?? "" };
+    case "edit_file":
+      return { verb: "Mengubah", object: arg(step, "path").split("/").pop() ?? "" };
+    case "set_reminder":
+      return { verb: "Membuat pengingat", object: arg(step, "title") };
+    case "list_reminders":
+      return { verb: "Membuka pengingat", object: "" };
+    case "cancel_reminder":
+      return { verb: "Membatalkan pengingat", object: "" };
   }
   return { verb: "Menjalankan", object: step.name };
 }
@@ -151,6 +170,9 @@ export function parseArgs(raw: string): Record<string, unknown> {
 
 export async function runTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
   if (PHONE_TOOLS.has(name)) return runPhoneTool(name, args, ctx);
+  if (MEMORY_TOOLS.has(name)) return runMemoryTool(name, args, ctx);
+  if (WRITE_TOOLS.has(name)) return runWriteTool(name, args, ctx);
+  if (REMINDER_TOOLS.has(name)) return runReminderTool(name, args, ctx);
   try {
     if (name === "web_search") {
       const query = String(args.query ?? "").trim();

@@ -163,7 +163,7 @@ export function TrashScreen() {
       </main>
       {!!trash?.length && (
         <div className="pb-safe px-4 pb-4">
-          <Button className="w-full text-danger" onClick={() => setConfirm(true)}>
+          <Button className="w-full !text-danger" onClick={() => setConfirm(true)}>
             Kosongkan sampah · {fmtBytes(total)}
           </Button>
         </div>

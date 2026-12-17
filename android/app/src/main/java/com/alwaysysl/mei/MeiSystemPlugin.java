@@ -8,10 +8,14 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
 import android.os.PowerManager;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -41,7 +45,8 @@ import org.json.JSONArray;
         @Permission(alias = "storageLegacy", strings = { Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE }),
         @Permission(alias = "media", strings = { "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO" }),
         @Permission(alias = "calendar", strings = { Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR }),
-        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS })
+        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
+        @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
     }
 )
 public class MeiSystemPlugin extends Plugin {
@@ -496,6 +501,127 @@ public class MeiSystemPlugin extends Plugin {
         // Intent yang sama tidak dibaca dua kali (misalnya setelah aplikasi diputar).
         intent.setAction(Intent.ACTION_MAIN);
         return any;
+    }
+
+    // ---- Input suara (docs/BLUEPRINT.md 15.M) ----
+    // Pengenal suara bawaan Android. Hasil sementara, hasil akhir, level suara, dan error dikirim lewat
+    // event "speech". Satu sesi berakhir saat pengguna diam; JS memulai sesi baru jika mic masih
+    // ditahan atau dikunci.
+
+    private SpeechRecognizer recognizer;
+    private long lastLevelAt = 0;
+
+    @PluginMethod
+    public void speechAvailable(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("available", SpeechRecognizer.isRecognitionAvailable(getContext()));
+        r.put("permission", getPermissionState("microphone") == PermissionState.GRANTED);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void requestMicrophone(PluginCall call) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+            JSObject r = new JSObject();
+            r.put("granted", true);
+            call.resolve(r);
+            return;
+        }
+        requestPermissionForAlias("microphone", call, "micPermissionDone");
+    }
+
+    @com.getcapacitor.annotation.PermissionCallback
+    private void micPermissionDone(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("granted", getPermissionState("microphone") == PermissionState.GRANTED);
+        call.resolve(r);
+    }
+
+    private void emitSpeech(String type, String text, Integer code) {
+        JSObject o = new JSObject();
+        o.put("type", type);
+        if (text != null) o.put("text", text);
+        if (code != null) o.put("code", code);
+        notifyListeners("speech", o);
+    }
+
+    private static String first(Bundle results) {
+        if (results == null) return "";
+        ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        return list != null && !list.isEmpty() && list.get(0) != null ? list.get(0) : "";
+    }
+
+    private final RecognitionListener speechListener = new RecognitionListener() {
+        @Override public void onReadyForSpeech(Bundle params) { emitSpeech("ready", null, null); }
+        @Override public void onBeginningOfSpeech() {}
+        @Override public void onRmsChanged(float rmsdB) {
+            long now = System.currentTimeMillis();
+            if (now - lastLevelAt < 90) return;
+            lastLevelAt = now;
+            JSObject o = new JSObject();
+            o.put("type", "level");
+            o.put("value", rmsdB);
+            notifyListeners("speech", o);
+        }
+        @Override public void onBufferReceived(byte[] buffer) {}
+        @Override public void onEndOfSpeech() {}
+        @Override public void onError(int error) { emitSpeech("error", null, error); }
+        @Override public void onResults(Bundle results) { emitSpeech("final", first(results), null); }
+        @Override public void onPartialResults(Bundle partialResults) { emitSpeech("partial", first(partialResults), null); }
+        @Override public void onEvent(int eventType, Bundle params) {}
+    };
+
+    @PluginMethod
+    public void startListening(PluginCall call) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            call.reject("Izin mikrofon belum diberikan.");
+            return;
+        }
+        String lang = call.getString("language", "id-ID");
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (recognizer == null) {
+                    recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+                    recognizer.setRecognitionListener(speechListener);
+                }
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);
+                recognizer.startListening(i);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Pengenal suara tidak tersedia.");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stopListening(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (recognizer != null) recognizer.stopListening();
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void cancelListening(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (recognizer != null) recognizer.cancel();
+            call.resolve();
+        });
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (recognizer != null) {
+            recognizer.destroy();
+            recognizer = null;
+        }
+        super.handleOnDestroy();
     }
 
     @PluginMethod

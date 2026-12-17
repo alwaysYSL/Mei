@@ -40,6 +40,8 @@ export interface Settings {
   phoneContacts: boolean;
   /** Folder (relatif ke penyimpanan utama) yang tidak dicari atau diubah Mei. */
   excludedFolders: string[];
+  /** Mei menyimpan ingatan sendiri dari chat (docs/BLUEPRINT.md 15.M). Jika mati, hanya saat diminta. */
+  memoryAuto: boolean;
   /** Gambar dari Wikimedia di posisi relevan dalam jawaban (docs/BLUEPRINT.md 15.C). */
   inlineImages: boolean;
   /** Tawaran pengecualian optimasi baterai sudah pernah ditampilkan. */
@@ -88,6 +90,7 @@ export const DEFAULT_SETTINGS: Settings = {
   phoneCalendar: false,
   phoneContacts: false,
   excludedFolders: ["Android/data", "Android/obb"],
+  memoryAuto: true,
 };
 
 export async function getSettings(): Promise<Settings> {

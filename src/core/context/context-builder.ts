@@ -1,6 +1,6 @@
 import type { WireMessage, WirePart } from "../api/request-builder";
 import type { Message, Persona } from "../db/types";
-import { appGuide, type AppGuideVars, CONTINUE_PROMPT, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
+import { appGuide, type AppGuideVars, CHOICES_GUIDE, CONTINUE_PROMPT, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
 
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
 
@@ -54,6 +54,10 @@ export interface ContextInput {
   web?: boolean;
   /** Status akses HP untuk panduan aplikasi. */
   phone?: AppGuideVars["phone"];
+  /** Ingatan Mei tentang pengguna (docs/BLUEPRINT.md 15.M), sudah diformat. */
+  memory?: string | null;
+  /** Input suara tersedia (aplikasi Android). */
+  voice?: boolean;
   /** Catatan hasil alat yang disambung ke jawaban lama (docs/BLUEPRINT.md 15.H). */
   toolMemo?: (m: Message) => string | null;
   /** messageId → lampiran pesan itu. */
@@ -80,11 +84,12 @@ export function buildSystemPrompt(input: ContextInput): string {
       }),
     );
   }
+  if (input.memory) parts.push(input.memory);
   const imageCount = [...(input.attachments?.values() ?? [])].flat().filter((a) => a.kind === "image").length;
   parts.push(
-    appGuide({ web: input.web ?? !!input.toolGuide, inlineImages: !!input.inlineImages, imageCount, appVersion: input.appVersion ?? "1", phone: input.phone }),
+    appGuide({ web: input.web ?? !!input.toolGuide, inlineImages: !!input.inlineImages, imageCount, appVersion: input.appVersion ?? "1", phone: input.phone, voice: !!input.voice }),
   );
-  parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE);
+  parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE, CHOICES_GUIDE);
   if (input.inlineImages) parts.push(IMAGE_GUIDE);
   if (input.toolGuide) parts.push(input.toolGuide);
   if (input.globalInstructions.trim()) parts.push(`User instructions:\n${input.globalInstructions.trim()}`);

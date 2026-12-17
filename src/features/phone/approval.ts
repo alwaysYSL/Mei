@@ -9,6 +9,8 @@ export interface Decision {
   approved: boolean;
   /** Item yang dicentang (untuk aksi dengan banyak item). */
   ids: string[];
+  /** Alasan singkat saat menolak (docs/BLUEPRINT.md 15.M). */
+  reason?: string;
 }
 
 interface ApprovalState {

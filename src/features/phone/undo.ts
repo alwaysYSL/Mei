@@ -1,6 +1,7 @@
 import { db } from "../../core/db/db";
 import type { UndoOp } from "../../core/db/types";
 import { Phone } from "../../core/platform/phone";
+import { deleteReminder, restoreReminder } from "../reminders/reminders";
 import { moveToTrash, restoreFromTrash } from "./trash";
 
 // Urungkan aksi dari kartu "Selesai" (docs/BLUEPRINT.md 15.H). Langkah dibalik dari yang terakhir.
@@ -26,6 +27,12 @@ async function runUndo(op: UndoOp): Promise<void> {
       return;
     case "event-insert":
       await Phone.calendarWrite({ op: "insert", calendarId: op.calendarId, event: op.event });
+      return;
+    case "reminder-cancel":
+      await deleteReminder(op.id);
+      return;
+    case "reminder-restore":
+      await restoreReminder(op.reminder);
       return;
   }
 }
