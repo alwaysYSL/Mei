@@ -1027,9 +1027,9 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ### Phase 6 — Finalisasi
 
-**Status: selesai di kode, menunggu uji di HP lalu tag `v1.0.0`** (16 Desember 2026).
+**Status: selesai. `v1.0.0` dirilis 16 Desember 2026**, diuji di Realme RMX2193 (Android 11), data dipindahkan dari Mei Dev tanpa kendala.
 
-- [ ] Uji di perangkat Android: checklist di docs/device-test-v1.md.
+- [x] Uji di perangkat Android: checklist di docs/device-test-v1.md.
 - [x] Optimasi performa:
   - Bundle awal 1.284 KB → 516 KB (gzip 402 → 166 KB). Layar chat, layar pengaturan, KaTeX, dan Shiki dimuat terpisah; layar chat, KaTeX, dan Shiki dimuat di latar belakang setelah intro.
   - KaTeX baru dimuat saat jawaban berisi rumus (atau di latar belakang), sebelum siap rumus tampil sebagai teks.
@@ -1040,33 +1040,33 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 - [x] Polishing UI: tanda Mei di header chat dihapus; catatan privasi di Tentang.
 - [x] Intro tali mengikuti target jika tata letak bergeser saat aplikasi baru dibuka (inset sistem dipasang ke WebView setelah pengukuran).
 - [x] Versi web mengikuti tag rilis (`MEI_VERSION_NAME`), catatan rilis dari docs/release-notes/.
-- [ ] Rilis `v1.0.0`: APK bertanda tangan di GitHub Releases, lalu instal di HP.
+- [x] Rilis `v1.0.0`: APK bertanda tangan di GitHub Releases, lalu instal di HP.
 
 ---
 
 ## 14. Kriteria keberhasilan v1
 
-- [ ] APK rilis dari GitHub Releases bisa diinstal di Android 8.0 ke atas, dan APK versi berikutnya terpasang sebagai update tanpa kehilangan data.
-- [ ] Tombol back, status bar, dan keyboard berperilaku benar.
-- [ ] API key tersimpan di secure storage dan tidak ada di IndexedDB.
-- [ ] Bisa menambahkan Kenari dan minimal satu gateway lain, dan uji koneksi menunjukkan hasil per langkah.
-- [ ] Daftar model tersinkron, model gratis bertanda, model sunset diberi peringatan.
-- [ ] Bisa mengirim pesan dan menerima jawaban secara streaming.
-- [ ] Stop menghentikan generasi dan bagian yang sudah masuk tetap tersimpan.
-- [ ] Stream yang terputus ditandai dan bisa dilanjutkan.
-- [ ] Heading, divider, list, tabel, code block (dengan highlighting dan copy), dan math dirender dengan benar, termasuk saat streaming.
-- [ ] Reasoning tampil terlipat untuk model yang mengirimkannya.
-- [ ] Gambar dari Markdown tampil aman, dengan fallback jika gagal dimuat.
-- [ ] Regenerate dan edit prompt membuat cabang, dan semua cabang bisa dibuka.
-- [ ] Bisa ganti model di tengah percakapan tanpa kehilangan riwayat.
-- [ ] Persona Mei aktif dan bisa dimatikan per percakapan. Mei menyebut model yang sedang dipakai saat ditanya.
-- [ ] Error 401, 402, 404, 429, offline, dan network menampilkan pesan dan aksi yang sesuai.
-- [ ] Riwayat tetap ada setelah aplikasi ditutup dan dibuka lagi.
-- [ ] Bisa search, rename, pin, dan hapus percakapan.
-- [ ] Export dan import berjalan, dan API key tidak ikut export secara default.
-- [ ] Riwayat bisa dibuka saat offline.
-- [ ] Banner update muncul ketika ada rilis baru di GitHub.
-- [ ] Unit test di bagian 12 lolos.
+- [ ] APK rilis dari GitHub Releases bisa diinstal di Android 8.0 ke atas, dan APK versi berikutnya terpasang sebagai update tanpa kehilangan data. (Terpasang di Android 11; update ke versi berikutnya baru bisa diuji di rilis berikutnya.)
+- [x] Tombol back, status bar, dan keyboard berperilaku benar.
+- [x] API key tersimpan di secure storage dan tidak ada di IndexedDB.
+- [x] Bisa menambahkan Kenari dan minimal satu gateway lain, dan uji koneksi menunjukkan hasil per langkah.
+- [x] Daftar model tersinkron, model gratis bertanda, model sunset diberi peringatan.
+- [x] Bisa mengirim pesan dan menerima jawaban secara streaming.
+- [x] Stop menghentikan generasi dan bagian yang sudah masuk tetap tersimpan.
+- [x] Stream yang terputus ditandai dan bisa dilanjutkan.
+- [x] Heading, divider, list, tabel, code block (dengan highlighting dan copy), dan math dirender dengan benar, termasuk saat streaming.
+- [x] Reasoning tampil terlipat untuk model yang mengirimkannya.
+- [x] Gambar dari Markdown tampil aman, dengan fallback jika gagal dimuat.
+- [x] Regenerate dan edit prompt membuat cabang, dan semua cabang bisa dibuka.
+- [x] Bisa ganti model di tengah percakapan tanpa kehilangan riwayat.
+- [x] Persona Mei aktif dan bisa dimatikan per percakapan. Mei menyebut model yang sedang dipakai saat ditanya.
+- [x] Error 401, 402, 404, 429, offline, dan network menampilkan pesan dan aksi yang sesuai.
+- [x] Riwayat tetap ada setelah aplikasi ditutup dan dibuka lagi.
+- [x] Bisa search, rename, pin, dan hapus percakapan.
+- [x] Export dan import berjalan, dan API key tidak ikut export secara default.
+- [x] Riwayat bisa dibuka saat offline.
+- [x] Banner update muncul ketika ada rilis baru di GitHub.
+- [x] Unit test di bagian 12 lolos.
 
 ---
 
