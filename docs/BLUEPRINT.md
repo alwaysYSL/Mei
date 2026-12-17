@@ -1,11 +1,14 @@
 # Mei — Blueprint
 
-Versi 2.2 · 15 Desember 2026
+Versi 2.3 · 16 Desember 2026
 
 Dokumen ini adalah revisi dari blueprint "AI Client" di Notion (v1.0). Perubahan utama dirangkum di [bagian 16](#16-perubahan-dari-blueprint-v10).
 
 - v2.1: Mei didistribusikan sebagai APK Android (Capacitor), bukan PWA. Tidak ada hosting.
 - v2.2: Hasil Phase 0 dimasukkan: Streamdown dipakai, rate limit model gratis, `max_tokens` tidak dikirim secara default, pemetaan error berdasarkan `error.code`, preset Kenari.
+- v2.3: v1.0.0 dirilis. Rancangan "Fitur v2" diganti roadmap v1.1–v1.3 sesuai kebutuhan pengguna (bagian 15); fitur yang tidak diminta menjadi opsional.
+
+Catatan: "Versi 2.x" di atas adalah versi dokumen ini, bukan versi aplikasi.
 
 ---
 
@@ -13,7 +16,7 @@ Dokumen ini adalah revisi dari blueprint "AI Client" di Notion (v1.0). Perubahan
 
 1. [Identitas dan konsep](#1-identitas-dan-konsep)
 2. [Persona Mei](#2-persona-mei)
-3. [Cakupan fitur v1 dan v2](#3-cakupan-fitur-v1-dan-v2)
+3. [Cakupan fitur v1 dan setelahnya](#3-cakupan-fitur-v1-dan-setelahnya)
 4. [Spesifikasi fitur v1](#4-spesifikasi-fitur-v1)
 5. [Desain UI/UX](#5-desain-uiux)
 6. [Struktur folder](#6-struktur-folder)
@@ -25,7 +28,7 @@ Dokumen ini adalah revisi dari blueprint "AI Client" di Notion (v1.0). Perubahan
 12. [Library dan dependencies](#12-library-dan-dependencies)
 13. [Roadmap](#13-roadmap)
 14. [Kriteria keberhasilan v1](#14-kriteria-keberhasilan-v1)
-15. [Fitur v2 (rancangan)](#15-fitur-v2-rancangan)
+15. [Fitur setelah v1 (roadmap v1.1–v1.3)](#15-fitur-setelah-v1-roadmap-v11v13)
 16. [Perubahan dari blueprint v1.0](#16-perubahan-dari-blueprint-v10)
 
 ---
@@ -67,7 +70,7 @@ Mei punya kepribadian sendiri (lihat bagian 2), sehingga terasa seperti satu asi
 
 - Tidak perlu hosting. Aplikasi bisa dibuka offline sepenuhnya.
 - API key bisa disimpan di Android Keystore, bukan di IndexedDB.
-- Akses fitur native: share sheet, clipboard, tombol back, status bar, menjaga layar menyala, dan simpan file ke penyimpanan (untuk v2).
+- Akses fitur native: share sheet, clipboard, tombol back, status bar, menjaga layar menyala, dan simpan file ke penyimpanan.
 - Kode tetap React + Vite, sehingga UI bisa dikembangkan dan dites di browser laptop.
 
 ### Batasan yang diterima sejak awal
@@ -82,7 +85,7 @@ Mei punya kepribadian sendiri (lihat bagian 2), sehingga terasa seperti satu asi
 | Layanan | Hasil |
 |---|---|
 | Kenari `https://kenari.id/v1` | Preflight `OPTIONS` untuk `/models` dan `/chat/completions` mengembalikan `access-control-allow-origin: *` dan mengizinkan header `authorization, content-type`. `GET /models` bisa diakses tanpa key dan mengembalikan 96 model, 11 di antaranya gratis (ID berakhiran `:free`). Header `retry-after` dan `x-ratelimit-*` di-expose ke browser. |
-| Wikimedia Commons API | Mengizinkan akses browser dengan parameter `origin=*`. Mengembalikan URL thumbnail, lisensi, dan nama pembuat. Dipakai untuk image search di v2. |
+| Wikimedia Commons API | Mengizinkan akses browser dengan parameter `origin=*`. Mengembalikan URL thumbnail, lisensi, dan nama pembuat. Dipakai untuk gambar di dalam jawaban (v1.1). |
 | Capacitor | Versi aktif v9 (rilis 30 November 2026). Minimum Android 8.0 (API 26), Node 24, Android Studio 2026.1.4. `CapacitorHttp` tidak mendukung streaming. |
 | Secure storage | `capacitor-secure-storage-plugin` 0.15.0 (mendukung Capacitor 9). Terbukti di perangkat pada Phase 0: simpan, baca, hapus, dan nilai sampai 4.000 karakter. Dipakai di v1. |
 
@@ -124,21 +127,22 @@ Prompt persona lengkap ada di bagian 10.
 
 ---
 
-## 3. Cakupan fitur v1 dan v2
+## 3. Cakupan fitur v1 dan setelahnya
 
-v1 adalah aplikasi chat yang benar-benar bisa dipakai sehari-hari. Fitur yang berat atau butuh layanan tambahan masuk v2.
+v1 adalah aplikasi chat yang benar-benar bisa dipakai sehari-hari. Kolom kanan merangkum roadmap di bagian 15; versi rilisnya tertulis di dalam kurung.
 
-| Modul | v1 | v2 |
+| Modul | v1 | Setelah v1 |
 |---|---|---|
-| A. Chat | Kirim, streaming, stop, regenerate, edit prompt (branching), copy, share, ganti model | Virtualisasi untuk chat sangat panjang |
-| B. Response Renderer | Markdown, heading, divider, list, tabel, code block, math, link aman, gambar Markdown | Komponen khusus tambahan |
-| C. Gambar kontekstual | Render gambar dari Markdown dengan aman | Image search via Wikimedia Commons |
-| D. Provider Manager | Preset Kenari + custom, uji koneksi, simpan API key | Preset gateway lain sesuai kebutuhan |
-| E. Model Explorer | Sinkronisasi model, badge gratis, favorit, search, filter, peringatan sunset | Perbandingan harga |
-| F. Pengaturan chat | Persona on/off, instruksi khusus per chat, temperature, max tokens, reasoning effort | Top P, stop sequences, preset system prompt |
-| G. Penyimpanan lokal | Riwayat, provider, model, pengaturan, export/import, hapus semua data | Statistik pemakaian token |
-| H. Aplikasi Android | Ikon, splash, status bar, tombol back, keyboard, share, cek update dari GitHub Releases | Foreground service agar stream tidak putus di background |
-| I. Attachments & Documents | — | Lampiran gambar (vision), PDF/DOCX/TXT, pembuatan dokumen |
+| A. Chat | Kirim, streaming, stop, regenerate, edit prompt (branching), copy, share, ganti model | Tool calling (v1.2). Virtualisasi penuh nanti, jika perlu |
+| B. Response Renderer | Markdown, heading, divider, list, tabel, code block, math, link aman, gambar Markdown | Pratinjau HTML/CSS/JS dan kartu dokumen buatan Mei (v1.2) |
+| C. Gambar kontekstual | Render gambar dari Markdown dengan aman | Gambar di posisi relevan dalam jawaban (v1.1) |
+| D. Provider Manager | Preset Kenari + custom, uji koneksi, simpan API key | Kunci API pencarian (v1.2) |
+| E. Model Explorer | Sinkronisasi model, badge gratis, favorit, search, filter, peringatan sunset | Model untuk tugas berat (v1.2) |
+| F. Pengaturan chat | Persona on/off, instruksi khusus per chat, temperature, max tokens, reasoning effort | Sakelar alat per chat (v1.2) |
+| G. Penyimpanan lokal | Riwayat, provider, model, pengaturan, export/import, hapus semua data | Lampiran dan cache gambar (v1.1) |
+| H. Aplikasi Android | Ikon, splash, status bar, tombol back, keyboard, share, cek update dari GitHub Releases | Foreground service (v1.1); akses file, galeri, kalender, kelola file (v1.3); Termux nanti |
+| I. Lampiran dan dokumen | — | Gambar (vision), PDF, DOCX, TXT, Markdown (v1.1); membuat dan mengedit dokumen (v1.2) |
+| J. Internet | — | Pencarian web dan baca halaman (v1.2) |
 
 ---
 
@@ -182,7 +186,7 @@ Lihat bagian 9.
 - Ketuk untuk melihat ukuran penuh.
 - Tidak ada unduhan otomatis ke perangkat.
 
-Model tanpa akses web hampir selalu mengarang URL gambar. Karena itu prompt Mei melarang model menulis URL gambar kecuali URL itu berasal dari pengguna atau dari hasil pencarian. Sumber gambar yang andal baru datang di v2 lewat image search.
+Model tanpa akses web hampir selalu mengarang URL gambar. Karena itu prompt Mei melarang model menulis URL gambar kecuali URL itu berasal dari pengguna atau dari hasil pencarian. Sumber gambar yang andal datang di v1.1 lewat pencarian gambar (bagian 15.C).
 
 ### D. Provider Manager
 
@@ -223,8 +227,8 @@ Model ID disimpan persis seperti dari gateway, termasuk akhiran seperti `:free`.
 | Temperature | Ya | Kosong berarti memakai default model |
 | Max output tokens | Ya | Kosong (default) berarti tidak dikirim. Untuk model reasoning, UI memberi peringatan bahwa token reasoning ikut terhitung |
 | Reasoning effort | Ya | Hanya tampil jika model mendukung. Pilihan diambil dari metadata (Kenari: `supported_reasoning_levels`) |
-| Top P, stop sequences | v2 | |
-| Preset system prompt | v2 | |
+| Top P, stop sequences | Opsional | Bagian 15.K |
+| Preset system prompt | Opsional | Bagian 15.K |
 
 Parameter yang kosong tidak dikirim. Ini mengurangi error dari model yang tidak mendukung parameter tertentu.
 
@@ -512,7 +516,7 @@ export class MeiDatabase extends Dexie {
 export const db = new MeiDatabase();
 ```
 
-Tabel v2 (`attachments`, `image_cache`) ditambahkan lewat `this.version(2)`. Setiap perubahan schema wajib menaikkan versi, dan export JSON mencatat versi schema.
+Tabel baru di v1.1 (`attachments`, `image_cache`) ditambahkan lewat `this.version(2)`. Setiap perubahan schema wajib menaikkan versi, dan export JSON mencatat versi schema.
 
 ---
 
@@ -566,7 +570,7 @@ Tujuannya menghindari endpoint ganda seperti `/v1/v1/chat/completions`.
 ```ts
 type ContentPart =
   | { type: "text"; text: string }
-  | { type: "image_url"; image_url: { url: string } }; // dipakai di v2
+  | { type: "image_url"; image_url: { url: string } }; // dipakai mulai v1.1
 
 interface ChatRequest {
   provider: Provider;
@@ -805,7 +809,7 @@ Kontrol tambahan:
 - Tombol hapus per provider dan hapus semua data.
 - Saran di UI: pakai key khusus untuk Mei dan atur batas pengeluaran di dashboard gateway jika tersedia.
 
-Kunci aplikasi dengan sidik jari atau PIN perangkat (biometric lock) bisa ditambahkan di v2.
+Kunci aplikasi dengan sidik jari atau PIN perangkat (biometric lock) bersifat opsional (bagian 15.K).
 
 ### B. Content Security Policy
 
@@ -902,15 +906,15 @@ Versi terbaru dicek ulang saat setup proyek.
 - `android-debug.yml`: setiap push, build APK debug dan upload sebagai artifact.
 - `android-release.yml`: setiap tag `v*`, build APK rilis, tanda tangani dengan keystore dari GitHub Secrets, lalu publikasikan ke GitHub Releases. `versionCode` diambil dari nomor run, `versionName` dari tag.
 
-### v2
+### Setelah v1
 
-| Library | Fungsi |
-|---|---|
-| pdfjs-dist | Ekstraksi teks PDF |
-| mammoth | Ekstraksi teks DOCX |
-| docx | Membuat file DOCX |
-| jspdf | Membuat file PDF |
-| @tanstack/react-virtual | Virtualisasi daftar pesan panjang |
+| Library | Fungsi | Versi |
+|---|---|---|
+| pdfjs-dist | Ekstraksi teks PDF | v1.1 |
+| mammoth | Ekstraksi teks DOCX | v1.1 |
+| Plugin native Mei (Kotlin) | Foreground service, file, galeri, kalender, Termux | v1.1, v1.3, nanti |
+| @tanstack/react-virtual | Virtualisasi daftar pesan panjang | Nanti, jika perlu |
+| docx, jspdf | Membuat file DOCX dan PDF | v1.2 |
 
 Dihapus dari v1.0: `react-syntax-highlighter` dan `rehype-highlight` (diganti Shiki), DOMPurify (sanitasi ditangani renderer), `vite-plugin-pwa` (tidak lagi PWA).
 
@@ -1070,14 +1074,60 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ---
 
-## 15. Fitur v2 (rancangan)
+## 15. Fitur setelah v1 (roadmap v1.1–v1.3)
 
-### A. Image search kontekstual
+Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan rancangan "Fitur v2" sebelumnya.
 
-- Sumber: Wikimedia Commons API (`commons.wikimedia.org/w/api.php`, parameter `origin=*`). Gratis, tanpa API key, bisa diakses dari browser, dan menyertakan lisensi serta nama pembuat.
-- Alur: setelah jawaban selesai, ambil 1–2 topik utama (dari judul jawaban, atau minta model mengeluarkan kata kunci), cari gambar, lalu tampilkan galeri kecil di bawah jawaban dengan keterangan lisensi dan link sumber.
-- Tidak mencari gambar untuk setiap paragraf. Bisa dimatikan di Settings.
-- Hasil disimpan di tabel `image_cache` agar tidak mencari ulang.
+### Penomoran versi
+
+- `v1.x.0` untuk fitur baru, `v1.x.y` untuk perbaikan bug. Semua terpasang sebagai update di atas v1.0.0.
+- `v2.0.0` hanya untuk perubahan yang tidak cocok dengan versi lama, misalnya format cadangan atau database yang tidak bisa dibaca versi sebelumnya, atau tampilan yang dirombak total.
+- "v2" tidak lagi dipakai sebagai label perencanaan.
+
+### Urutan implementasi
+
+| Versi | Isi |
+|---|---|
+| v1.1 | Foreground service (15.A), lampiran gambar dan dokumen (15.B), gambar di dalam jawaban (15.C) |
+| v1.2 | Dasar tool calling (15.D), akses internet (15.E), pratinjau HTML/CSS/JS (15.F), membuat dan mengedit dokumen (15.J) |
+| v1.3 | Akses file, galeri, dan kalender (15.G), kelola file dengan persetujuan (15.H) |
+| Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
+
+Sebelum setiap versi dikerjakan, rincian fitur dan tampilannya disepakati dulu dengan pengguna.
+
+### Prinsip untuk semua fitur baru
+
+- **Model.** Fitur yang memakai alat butuh model dengan `tool_call`, dan gambar butuh model vision. Data Kenari 16 Desember 2026: dari 10 model gratis, 10 mendukung tool calling dan 3 mendukung gambar. Dari 85 model berbayar, 61 mendukung tool calling, 66 gambar, dan 52 keduanya. Model gratis (5 request per menit) bukan pilihan utama untuk tugas berat. Mei memberi peringatan jika tugas beralat dijalankan di model gratis, dan menyediakan pengaturan "Model untuk tugas berat" yang dipakai otomatis saat butuh alat.
+- **Persetujuan.** Aksi yang hanya membaca boleh berjalan otomatis jika fiturnya diaktifkan. Aksi yang mengubah sesuatu (file, perintah) selalu menunggu tombol Setujui atau Tolak dari pengguna.
+- **Privasi.** Isi file, foto, kalender, atau halaman web yang dibaca Mei ikut terkirim ke provider AI. Ini dijelaskan saat izin diminta dan di catatan Privasi.
+- **Izin Android** diminta saat fitur pertama kali dipakai, bukan saat aplikasi dibuka. Setiap fitur akses bisa dimatikan di Pengaturan.
+- **Performa.** Library besar (pembaca PDF dan sebagainya) dimuat terpisah saat dibutuhkan, sesuai aturan Phase 6.
+
+### A. Foreground service (v1.1)
+
+- Selama Mei menjawab, berjalan foreground service dengan notifikasi "Mei sedang menjawab…" dan tombol Hentikan. Notifikasi hilang saat jawaban selesai.
+- Tujuannya agar Android tidak menghentikan proses Mei saat pengguna pindah aplikasi.
+- **Risiko yang diuji lebih dulu:** streaming berjalan di WebView, dan WebView bisa diperlambat di latar belakang walaupun prosesnya hidup. Jika uji di HP menunjukkan stream tetap tersendat, request streaming dipindah ke kode native dan teksnya dikirim ke WebView.
+- Plugin native buatan sendiri (Kotlin). Izin: `FOREGROUND_SERVICE`, dan `POST_NOTIFICATIONS` untuk Android 13+.
+
+### B. Lampiran gambar dan dokumen (v1.1)
+
+- Tombol lampiran di composer membuka pilihan Foto, Kamera, dan File (file picker Android). Beberapa lampiran sekaligus, tampil sebagai kartu kecil di atas composer dan di gelembung pesan.
+- **Gambar:** dikompres di HP (sisi terpanjang sekitar 1.600 px, JPEG/WebP), lalu dikirim sebagai `image_url` berisi data URL. Hanya untuk model vision; jika model tidak mendukung, Mei memberi tahu sebelum mengirim. Saat chat lama dikirim ke model tanpa vision, gambar diganti teks "[gambar tidak dikirim]".
+- **Dokumen:** PDF (`pdfjs-dist`), DOCX (`mammoth`), TXT, Markdown, dan file kode dibaca menjadi teks di HP. Peringatan jika teks mendekati batas context model. PDF hasil scan (berisi gambar halaman) tidak terbaca sebagai teks; Mei memberi tahu.
+- **Untuk diuji:** banyak model Kenari menerima input `file` langsung. Jika terbukti berfungsi, PDF bisa dikirim apa adanya ke model yang mendukung, dengan ekstraksi teks sebagai cadangan.
+- Disimpan di tabel `attachments` (schema versi 2). File asli disimpan agar bisa dibuka lagi, dengan batas ukuran per file. Export cadangan menyertakan lampiran sebagai opsi, karena ukurannya bisa besar.
+
+Tabel `attachments`: `id`, `messageId`, `conversationId`, `kind` (`image` | `document`), `name`, `mimeType`, `size`, `extractedText`, `blob`, `createdAt`.
+
+### C. Gambar di dalam jawaban (v1.1)
+
+- Model menyisipkan penanda di tempat yang relevan di dalam jawaban, misalnya `[[gambar: Candi Borobudur dari udara]]`. Mei mencari gambar untuk penanda itu dan menampilkannya **di posisi penanda**, bukan di bawah jawaban.
+- Tidak setiap jawaban berisi gambar. Prompt meminta gambar hanya jika benar-benar membantu (tempat, benda, hewan, karya, diagram umum), maksimal 3 per jawaban.
+- Tidak butuh tool calling dan tidak memakai request model tambahan, jadi berfungsi di semua model.
+- **Sumber:** Wikimedia Commons sebagai bawaan (gratis, tanpa kunci, ada lisensi dan pembuat). Brave Search (pencarian gambar, butuh kunci) sebagai opsi jika hasil Wikimedia kurang.
+- Kartu gambar memakai ImageCard yang sudah ada (lazy load, tanpa referrer, layar penuh), ditambah keterangan sumber dan lisensi. Jika tidak ada hasil, penanda tidak ditampilkan.
+- Hasil pencarian disimpan di tabel `image_cache` (`query`, `results`, `createdAt`) agar tidak mencari ulang. Bisa dimatikan di Pengaturan.
 
 ```ts
 interface ImageSearchProvider {
@@ -1095,23 +1145,70 @@ interface ImageResult {
 }
 ```
 
-### B. Attachments dan dokumen
+### D. Dasar tool calling (v1.2)
 
-- **Gambar (vision):** dikirim sebagai data URL base64 dalam array `content`, hanya untuk model dengan kemampuan vision. Gambar dikompres di perangkat sebelum dikirim. Jika pengguna berganti ke model tanpa vision, gambar diganti teks penanda "[gambar tidak dikirim]".
-- **Dokumen:** PDF lewat `pdfjs-dist`, DOCX lewat `mammoth`, TXT dan Markdown dibaca langsung. Teks hasil ekstraksi disisipkan ke konteks dan disimpan di tabel `attachments`. Ukuran file divalidasi, dan aplikasi memberi peringatan jika teks mendekati batas context model.
-- **Membuat dan mengedit dokumen:** model menghasilkan isi, aplikasi mengubahnya menjadi file (Markdown/TXT langsung, DOCX lewat `docx`, PDF lewat `jspdf`), lalu disimpan ke folder Documents lewat `@capacitor/filesystem` atau dibagikan lewat share sheet. Untuk edit, model mengembalikan versi revisi lengkap. Lampiran dipilih lewat file picker Android.
-- Library dimuat secara lazy agar tidak menambah ukuran bundle awal.
+- Request mengirim daftar `tools` jika model mendukung dan fiturnya aktif. Mesin chat menjalankan putaran: model meminta alat, Mei menjalankannya, hasilnya dikirim balik, sampai model menjawab. Maksimal 8 langkah per jawaban.
+- Pesan menyimpan langkah alat (nama, argumen, hasil ringkas, status) agar riwayat dan konteks berikutnya lengkap.
+- Di UI, setiap langkah tampil sebagai satu baris yang bisa dibuka, misalnya "Mencari: harga emas hari ini · 5 hasil".
+- Stop, rate limit, antrean, dan Continue tetap berlaku di setiap langkah. Sisa kuota diperhitungkan sebelum langkah berikutnya.
+- Alat dikelompokkan per fitur (internet, file, dan seterusnya) dan masing-masing bisa dimatikan.
 
-Tabel `attachments`: `id`, `messageId`, `name`, `mimeType`, `size`, `extractedText`, `blob` (opsional), `createdAt`.
+### E. Akses internet (v1.2)
 
-### C. Lainnya
+- **Alat `web_search`:** penyedia utama Tavily (1.000 kredit per bulan gratis, tanpa kartu). Alternatif Exa (kredit US$10 per bulan gratis, tanpa kartu). Kunci API dimasukkan pengguna dan disimpan di secure storage seperti API key provider.
+- **Alat `fetch_page`:** membuka halaman lewat HTTP native (tidak terhalang CORS), mengambil teks utamanya, dan memotongnya sesuai batas.
+- Jawaban yang memakai internet menyertakan sumber sebagai link bernomor.
+- Isi halaman web diperlakukan sebagai data, bukan perintah. Instruksi yang tertanam di halaman tidak boleh memicu aksi yang mengubah sesuatu tanpa persetujuan (15.H).
 
-- Preset system prompt (Programming, Academic, Creative Writing, dan lainnya).
+### F. Pratinjau HTML/CSS/JS (v1.2)
+
+- Code block HTML (atau HTML+CSS+JS) mendapat tombol "Pratinjau" yang menjalankan kodenya di panel terisolasi: iframe `srcdoc` dengan `sandbox="allow-scripts"`, tanpa akses ke data Mei.
+- Panel bisa layar penuh, dimuat ulang, dan dibagikan sebagai file `.html`.
+- Cocok untuk contoh animasi, komponen UI, dan visualisasi kecil.
+
+### G. Akses file, galeri, dan kalender (v1.3)
+
+- **File:** dengan izin "Akses semua file" (`MANAGE_EXTERNAL_STORAGE`; diizinkan karena Mei tidak didistribusikan lewat Play Store). Alat: cari file (nama, jenis, folder, tanggal), baca isi file teks/PDF/DOCX, lampirkan file ke chat.
+- Hasil file tampil sebagai kartu berisi nama, ukuran, dan path lengkap, dengan tombol **Buka** (aplikasi bawaan lewat FileProvider), **Bagikan**, dan **Salin path**. Membuka folder di aplikasi file tidak dijanjikan karena Android tidak punya cara standar untuk itu.
+- **Galeri:** lewat MediaStore. Cari foto berdasarkan tanggal, album, atau lokasi, lalu tampilkan atau lampirkan ke model vision.
+- **Kalender:** baca acara lewat CalendarContract (`READ_CALENDAR`). Menulis atau mengubah acara opsional dan wajib persetujuan.
+- Plugin native buatan sendiri.
+
+### H. Kelola file dengan persetujuan (v1.3)
+
+- Alat: ganti nama, pindah, salin, buat folder, dan hapus.
+- Setiap aksi menampilkan kartu persetujuan berisi aksi dan path sebelum/sesudah, dengan tombol Setujui dan Tolak. Beberapa aksi sekaligus bisa disetujui bersama setelah ditinjau.
+- Hapus memindahkan file ke folder sampah Mei (`Documents/Mei/.sampah`) dan bisa dikembalikan. Sampah dibersihkan setelah 30 hari.
+- Setiap aksi dicatat (waktu, aksi, path) dan bisa dilihat di Pengaturan.
+
+### I. Nanti
+
+- **Terminal lewat Termux.** Mei mengirim perintah ke Termux dengan [RUN_COMMAND intent](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent) dan menerima output, error, dan kode keluar (maksimal 100 KB). Syarat: Termux dari F-Droid atau GitHub, `allow-external-apps = true` di `~/.termux/termux.properties`, dan izin "Run commands in Termux environment" untuk Mei. Setiap perintah wajib disetujui. Dengan `proot-distro`, ini juga menjadi pengganti "komputer virtual" tanpa server. Dikerjakan setelah Termux terpasang di HP pengguna.
+- **Virtualisasi penuh** daftar pesan (`@tanstack/react-virtual`), hanya jika chat panjang terasa berat. Saat ini `content-visibility` sudah cukup (uji 300 pesan lancar).
+
+### J. Membuat dan mengedit dokumen (v1.2)
+
+Ditempatkan di v1.2 karena mengedit butuh lampiran dokumen (v1.1) sudah ada.
+
+- **Membuat:** model menulis isi dokumen dalam blok khusus, misalnya ` ```dokumen nama="Laporan.docx" `, berisi Markdown. Mei menampilkannya sebagai kartu dokumen (nama, jenis, pratinjau singkat) dengan tombol **Simpan ke HP** (`Documents/Mei`), **Bagikan**, dan **Buka**.
+- **Format:** Markdown dan TXT langsung; DOCX lewat `docx` (heading, paragraf, tebal/miring, list, tabel); PDF lewat `jspdf` atau dicetak dari HTML hasil render. Rumus dan gambar di PDF/DOCX menyusul jika dibutuhkan.
+- **Mengedit:** pengguna melampirkan dokumen (15.B) dan meminta perubahan. Model mengembalikan versi revisi lengkap dalam blok yang sama, lalu Mei menyimpannya sebagai file baru (`Laporan (revisi 1).docx`), tidak menimpa file asli. Kartu menampilkan ringkasan perubahan dari model.
+- **Batasan yang dijelaskan ke pengguna:** DOCX yang diedit dibuat ulang dari teks, jadi gaya khusus file asli (font, warna, header/footer, tata letak rumit) tidak dipertahankan. PDF diedit dari teksnya, bukan tata letak aslinya.
+- Tidak butuh tool calling, jadi berfungsi di semua model. Di v1.3, dokumen yang dibuat bisa langsung disimpan ke folder pilihan lewat alat kelola file (15.H).
+- Library dimuat terpisah saat pertama kali membuat dokumen.
+
+### K. Opsional (tidak dijadwalkan)
+
+Ide dari rancangan sebelumnya. Dikerjakan hanya jika nanti dibutuhkan.
+
+- Preset system prompt (Programming, Academic, Creative Writing).
 - Top P dan stop sequences.
 - Statistik pemakaian token per model dan provider.
-- Virtualisasi daftar pesan.
-- Kunci aplikasi dengan sidik jari atau PIN perangkat.
-- Foreground service Android agar stream tetap berjalan saat aplikasi di background.
+- Perbandingan harga model.
+- Preset gateway selain Kenari.
+- Kunci aplikasi dengan sidik jari atau PIN.
+- Python di HP lewat Pyodide.
+- Komputer virtual di server atau layanan sandbox berbayar.
 
 ---
 
@@ -1120,7 +1217,7 @@ Tabel `attachments`: `id`, `messageId`, `name`, `mimeType`, `size`, `extractedTe
 | Area | v1.0 | v2.0 | Alasan |
 |---|---|---|---|
 | Nama | Personal AI Client | Mei, dengan persona | Keputusan pengguna |
-| Cakupan v1 | Termasuk attachments dan dokumen | Attachments dan image search pindah ke v2 | v1 fokus pada chat yang bisa dipakai. Library dokumen juga berat |
+| Cakupan v1 | Termasuk attachments dan dokumen | Attachments dan image search pindah ke setelah v1 (bagian 15, v1.1) | v1 fokus pada chat yang bisa dipakai. Library dokumen juga berat |
 | Roadmap | Database di Phase 4 | Database di Phase 2, uji teknis di Phase 0, mockup di Phase 1 | Streaming dan branching bergantung pada struktur data |
 | Branching | `siblingIndex` | `conversation.currentLeafId` + urutan `createdAt` | `siblingIndex` tidak bisa menandai cabang aktif |
 | Pesan | Hanya `modelId` | `providerId` + `modelId`, ditambah `reasoning`, `finishReason`, status lebih lengkap | Model ID yang sama bisa ada di beberapa gateway. Mendukung Continue dan reasoning |
