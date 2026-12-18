@@ -536,6 +536,163 @@ public class MeiSystemPlugin extends Plugin {
         return any;
     }
 
+    // ---- Indeks foto v1.6: teks dan label (docs/BLUEPRINT.md 15.O) ----
+
+    @PluginMethod
+    public void photoIndexConfigure(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", true);
+        StringBuilder ex = new StringBuilder();
+        for (String s : strings(call.getArray("excluded", new JSArray()))) ex.append(s).append('\n');
+        PhotoIndex.prefs(getContext()).edit().putBoolean("enabled", enabled).putString("excluded", ex.toString()).apply();
+        if (enabled && hasMedia()) PhotoIndexWorker.schedule(getContext());
+        else PhotoIndexWorker.cancel(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void photoIndexStatus(PluginCall call) {
+        background(call, () -> call.resolve(PhotoIndex.get(getContext()).status(getContext())));
+    }
+
+    /** Pengindeksan sebentar di depan (saat mencari dan indeks belum lengkap). */
+    @PluginMethod
+    public void photoIndexRun(PluginCall call) {
+        background(call, () -> {
+            PhotoIndex idx = PhotoIndex.get(getContext());
+            List<PhotoIndex.Item> todo = idx.pending(PhotoIndex.gallery(getContext(), num(call, "after", 0L), num(call, "before", 0L), call.getString("album", "")));
+            int n = idx.run(getContext(), todo, System.currentTimeMillis() + num(call, "maxMs", 20000L), null);
+            JSObject r = new JSObject();
+            r.put("indexed", Math.max(0, n));
+            r.put("remaining", Math.max(0, todo.size() - Math.max(0, n)));
+            r.put("modelMissing", n < 0);
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void photoIndexSearch(PluginCall call) {
+        background(call, () -> {
+            JSObject r = new JSObject();
+            r.put("items", PhotoIndex.get(getContext()).search(lower(call.getArray("text", new JSArray())), lower(call.getArray("labels", new JSArray())), num(call, "after", 0L), num(call, "before", 0L), call.getString("album", ""), count(call, "limit", 24)));
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void photoIndexClear(PluginCall call) {
+        background(call, () -> {
+            PhotoIndex.get(getContext()).clear();
+            call.resolve();
+        });
+    }
+
+    // ---- Pindahkan indeks antar-aplikasi Mei di HP yang sama (Dev ke rilis) ----
+
+    @PluginMethod
+    public void indexExportBegin(PluginCall call) {
+        background(call, () -> {
+            try {
+                JSObject r = new JSObject();
+                r.put("photos", IndexTransfer.begin(getContext()));
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void indexExportAdd(PluginCall call) {
+        background(call, () -> {
+            try {
+                IndexTransfer.addFiles(getContext(), call.getArray("rows", new JSArray()));
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void indexExportSave(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/octet-stream");
+        i.putExtra(Intent.EXTRA_TITLE, call.getString("name", "mei-indeks.db"));
+        startActivityForResult(call, i, "indexExportSaved");
+    }
+
+    @com.getcapacitor.annotation.ActivityCallback
+    private void indexExportSaved(PluginCall call, androidx.activity.result.ActivityResult result) {
+        if (call == null) return;
+        Uri uri = result.getData() != null ? result.getData().getData() : null;
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || uri == null) {
+            JSObject r = new JSObject();
+            r.put("saved", false);
+            call.resolve(r);
+            return;
+        }
+        background(call, () -> {
+            try {
+                IndexTransfer.writeTo(getContext(), uri);
+                JSObject r = new JSObject();
+                r.put("saved", true);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void indexImportPick(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(call, i, "indexImportPicked");
+    }
+
+    @com.getcapacitor.annotation.ActivityCallback
+    private void indexImportPicked(PluginCall call, androidx.activity.result.ActivityResult result) {
+        if (call == null) return;
+        Uri uri = result.getData() != null ? result.getData().getData() : null;
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || uri == null) {
+            JSObject r = new JSObject();
+            r.put("cancelled", true);
+            call.resolve(r);
+            return;
+        }
+        background(call, () -> {
+            try {
+                call.resolve(IndexTransfer.readFrom(getContext(), uri));
+            } catch (Exception e) {
+                IndexTransfer.finishImport(getContext());
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void indexImportFiles(PluginCall call) {
+        background(call, () -> {
+            JSObject r = new JSObject();
+            r.put("rows", IndexTransfer.readFiles(getContext(), count(call, "offset", 0), count(call, "limit", 200)));
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void indexImportDone(PluginCall call) {
+        IndexTransfer.finishImport(getContext());
+        call.resolve();
+    }
+
+    private static List<String> lower(JSONArray arr) {
+        List<String> out = new ArrayList<>();
+        for (String s : strings(arr)) if (!s.trim().isEmpty()) out.add(s.trim().toLowerCase(java.util.Locale.ROOT));
+        return out;
+    }
+
     // ---- HTTP native untuk provider AI (bebas CORS, mendukung streaming) ----
 
     @PluginMethod

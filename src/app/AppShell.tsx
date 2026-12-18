@@ -17,6 +17,7 @@ import { checkForUpdate } from "../features/updates/updates";
 import { preloadInBackground } from "./preload";
 import { installShareIntake } from "../features/phone/share-intake";
 import { purgeOldTrash } from "../features/phone/trash";
+import { usePhotoIndexSync } from "../features/phone/photo-index";
 import { useUi } from "../stores/ui";
 import { IntroOverlay } from "./IntroOverlay";
 import { useApplyTheme } from "./useTheme";
@@ -31,6 +32,8 @@ function screenGroup(pathname: string) {
 export function AppShell() {
   const settings = useSettings();
   useApplyTheme(settings);
+  // Indeks foto saat mengisi daya (docs/BLUEPRINT.md 15.O).
+  usePhotoIndexSync(settings);
 
   const navigate = useNavigate();
   const location = useLocation();

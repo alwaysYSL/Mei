@@ -136,6 +136,7 @@ function thumbUrl(m: MediaInfo): Promise<string> {
 }
 
 function Thumb({ item, marked }: { item: MediaInfo; marked: boolean }) {
+  const caption = item.ocr || item.labels?.slice(0, 2).map(labelId).join(" · ");
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -148,24 +149,31 @@ function Thumb({ item, marked }: { item: MediaInfo; marked: boolean }) {
   }, [item]);
   const showToast = useUi((s) => s.showToast);
   return (
-    <button
-      type="button"
-      aria-label={item.name}
-      disabled={!item.path}
-      onClick={() => void openFile(item.path, item.video ? "video/*" : "image/*").catch((e) => showToast(String((e as Error)?.message ?? e)))}
-      className={`relative aspect-square overflow-hidden rounded-[8px] bg-surface-2 ${marked ? "outline-2 -outline-offset-2 outline-fg" : ""}`}
-    >
-      {src && <img src={src} alt="" className="anim-fade size-full object-cover" />}
-      {item.video && (
-        <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-black/55 text-white">
-          <Play size={10} fill="currentColor" />
-        </span>
-      )}
-    </button>
+    <div className="min-w-0">
+      <button
+        type="button"
+        aria-label={item.name}
+        disabled={!item.path}
+        onClick={() => void openFile(item.path, item.video ? "video/*" : "image/*").catch((e) => showToast(String((e as Error)?.message ?? e)))}
+        className={`relative block aspect-square w-full overflow-hidden rounded-[8px] bg-surface-2 ${marked ? "outline-2 -outline-offset-2 outline-fg" : ""}`}
+      >
+        {src && <img src={src} alt="" className="anim-fade size-full object-cover" />}
+        {item.video && (
+          <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-black/55 text-white">
+            <Play size={10} fill="currentColor" />
+          </span>
+        )}
+      </button>
+      {caption && <div className="mt-0.5 line-clamp-2 text-[10.5px] leading-[1.3] break-words text-muted [overflow-wrap:anywhere]">{caption}</div>}
+    </div>
   );
 }
 
 const PHOTOS_SHOWN = 8;
+
+/** Label ML Kit (bahasa Inggris) ke bahasa Indonesia untuk yang umum. */
+const LABEL_ID: Record<string, string> = { Dog: "Anjing", Cat: "Kucing", Food: "Makanan", Dish: "Hidangan", Receipt: "Struk", Paper: "Kertas", Document: "Dokumen", Car: "Mobil", Person: "Orang", Selfie: "Selfie", Smile: "Senyum", Sky: "Langit", Plant: "Tanaman", Flower: "Bunga", Building: "Bangunan", Beach: "Pantai", Sea: "Laut", Tree: "Pohon", Screenshot: "Screenshot", Text: "Tulisan", Baby: "Bayi", Cake: "Kue", Bird: "Burung", Motorcycle: "Motor", Room: "Ruangan", Mountain: "Gunung" };
+const labelId = (l: string) => LABEL_ID[l] ?? l;
 
 function Photos({ items, viewed }: { items: MediaInfo[]; viewed?: number[] }) {
   const [open, setOpen] = useState(false);

@@ -19,6 +19,8 @@ import {
   type ImportMode,
 } from "../../core/db/backup";
 import { cancelAllReminders } from "../reminders/reminders";
+import { isNative } from "../../core/platform";
+import { Phone } from "../../core/platform/phone";
 import { setSetting, useSettings } from "../../core/db/repositories/settings";
 import { saveToDocuments, shareFile } from "../../core/platform/native";
 import { clearAllSecrets, deleteApiKey, readApiKey } from "../../core/platform/secrets";
@@ -115,6 +117,8 @@ export function DataScreen() {
       await stopAll();
       // Notifikasi pengingat yang sudah dijadwalkan ikut dibatalkan.
       await cancelAllReminders();
+      // Indeks foto ada di database native, bukan di Dexie.
+      if (isNative) await Phone.photoIndexClear().catch(() => {});
       await wipeDatabase();
       await clearAllSecrets();
       // Muat ulang dari awal agar tidak ada state lama yang tersisa di memori.

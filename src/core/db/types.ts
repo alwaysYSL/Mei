@@ -161,6 +161,10 @@ export interface MediaInfo {
   width: number;
   height: number;
   video: boolean;
+  /** Cuplikan tulisan di foto yang cocok (v1.6). */
+  ocr?: string;
+  /** Label objek (bahasa Inggris), misalnya "Dog". */
+  labels?: string[];
 }
 
 export interface EventInfo {
