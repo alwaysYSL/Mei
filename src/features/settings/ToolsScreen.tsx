@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { Calendar, Database, Folder, History, Image, ShieldCheck, Trash2, User, type LucideIcon } from "lucide-react";
+import { Calendar, Database, Folder, History, ScanText, Image, ShieldCheck, Trash2, User, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
@@ -188,6 +188,16 @@ export function ToolsScreen() {
             sub={<span className="ml-[28px] block">{indexCount ? `${indexCount.toLocaleString("id-ID")} file · ${settings.indexFolders.join(", ")}` : `Belum ada · ${settings.indexFolders.join(", ")}`}</span>}
             chevron
             onClick={() => navigate("/settings/tools/index")}
+          />
+          <Row
+            label={
+              <span className="flex items-center gap-2.5">
+                <ScanText size={18} className="shrink-0" /> Indeks foto
+              </span>
+            }
+            sub={<span className="ml-[28px] block">{!settings.phoneGallery ? "Butuh akses Galeri" : settings.photoIndex ? "Teks dan isi foto · saat mengisi daya" : "Dijeda"}</span>}
+            chevron
+            onClick={() => navigate("/settings/tools/photos")}
           />
           <Row
             label={

@@ -24,6 +24,21 @@ export interface PhoneMedia {
   width: number;
   height: number;
   video: boolean;
+  /** Indeks foto v1.6: cuplikan tulisan yang cocok dan label objek (bahasa Inggris). */
+  ocr?: string;
+  text?: string;
+  labels?: string[];
+}
+
+export interface PhotoIndexStatus {
+  total: number;
+  indexed: number;
+  enabled: boolean;
+  running: boolean;
+  lastRun: number;
+  /** Model ML Kit belum siap (masih diunduh Google Play Services). */
+  modelMissing: boolean;
+  bytes: number;
 }
 
 export interface PhoneEvent {
@@ -101,6 +116,11 @@ interface Plugin {
   searchContacts(o: { query: string; limit?: number; id?: number }): Promise<{ contacts: PhoneContact[] }>;
   openIntent(o: { action: "dial" | "sms" | "email"; value: string }): Promise<void>;
   takeShared(): Promise<{ items: SharedItem[] }>;
+  photoIndexConfigure(o: { enabled: boolean; excluded: string[] }): Promise<void>;
+  photoIndexStatus(): Promise<PhotoIndexStatus>;
+  photoIndexRun(o: { maxMs: number; after?: number; before?: number; album?: string }): Promise<{ indexed: number; remaining: number; modelMissing: boolean }>;
+  photoIndexSearch(o: { text: string[]; labels: string[]; after?: number; before?: number; album?: string; limit?: number }): Promise<{ items: PhoneMedia[] }>;
+  photoIndexClear(): Promise<void>;
   addListener(event: "shareReceived", cb: () => void): Promise<PluginListenerHandle>;
 }
 

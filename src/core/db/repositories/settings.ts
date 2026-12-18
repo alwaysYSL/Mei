@@ -44,6 +44,8 @@ export interface Settings {
   memoryAuto: boolean;
   /** Folder yang diindeks untuk pencarian isi (relatif ke penyimpanan utama). */
   indexFolders: string[];
+  /** Indeks teks dan label foto di latar belakang saat mengisi daya (v1.6). */
+  photoIndex: boolean;
   /** Gambar dari Wikimedia di posisi relevan dalam jawaban (docs/BLUEPRINT.md 15.C). */
   inlineImages: boolean;
   /** Tawaran pengecualian optimasi baterai sudah pernah ditampilkan. */
@@ -94,6 +96,7 @@ export const DEFAULT_SETTINGS: Settings = {
   excludedFolders: ["Android/data", "Android/obb"],
   memoryAuto: true,
   indexFolders: ["Documents", "Download"],
+  photoIndex: true,
 };
 
 export async function getSettings(): Promise<Settings> {

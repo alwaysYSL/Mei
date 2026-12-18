@@ -74,6 +74,11 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // v1.6: teks di foto (OCR) dan label objek lewat Google Play Services; model diunduh sekali.
+    implementation "com.google.android.gms:play-services-mlkit-text-recognition:19.0.2"
+    implementation "com.google.android.gms:play-services-mlkit-image-labeling:16.0.8"
+    // Indeks foto di latar belakang saat HP diisi daya.
+    implementation "androidx.work:work-runtime:2.12.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

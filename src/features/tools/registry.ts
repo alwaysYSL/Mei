@@ -119,8 +119,10 @@ export function stepTitle(step: Pick<ToolStep, "name" | "args">): { verb: string
       return { verb: "Membaca", object: arg(step, "path").split("/").pop() ?? "" };
     case "analyze_storage":
       return { verb: "Memeriksa penyimpanan", object: "" };
-    case "search_photos":
-      return { verb: "Mencari foto", object: arg(step, "album") || arg(step, "query") };
+    case "search_photos": {
+      const inPhoto = [...(Array.isArray(step.args.text) ? (step.args.text as string[]) : []), ...(Array.isArray(step.args.labels) ? (step.args.labels as string[]) : [])].join(" ");
+      return { verb: "Mencari foto", object: inPhoto || arg(step, "album") || arg(step, "query") };
+    }
     case "view_photos":
       return { verb: "Melihat foto", object: "" };
     case "list_events":

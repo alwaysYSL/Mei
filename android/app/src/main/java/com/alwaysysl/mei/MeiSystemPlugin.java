@@ -536,6 +536,62 @@ public class MeiSystemPlugin extends Plugin {
         return any;
     }
 
+    // ---- Indeks foto v1.6: teks dan label (docs/BLUEPRINT.md 15.O) ----
+
+    @PluginMethod
+    public void photoIndexConfigure(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", true);
+        StringBuilder ex = new StringBuilder();
+        for (String s : strings(call.getArray("excluded", new JSArray()))) ex.append(s).append('\n');
+        PhotoIndex.prefs(getContext()).edit().putBoolean("enabled", enabled).putString("excluded", ex.toString()).apply();
+        if (enabled && hasMedia()) PhotoIndexWorker.schedule(getContext());
+        else PhotoIndexWorker.cancel(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void photoIndexStatus(PluginCall call) {
+        background(call, () -> call.resolve(PhotoIndex.get(getContext()).status(getContext())));
+    }
+
+    /** Pengindeksan sebentar di depan (saat mencari dan indeks belum lengkap). */
+    @PluginMethod
+    public void photoIndexRun(PluginCall call) {
+        background(call, () -> {
+            PhotoIndex idx = PhotoIndex.get(getContext());
+            List<PhotoIndex.Item> todo = idx.pending(PhotoIndex.gallery(getContext(), num(call, "after", 0L), num(call, "before", 0L), call.getString("album", "")));
+            int n = idx.run(getContext(), todo, System.currentTimeMillis() + num(call, "maxMs", 20000L), null);
+            JSObject r = new JSObject();
+            r.put("indexed", Math.max(0, n));
+            r.put("remaining", Math.max(0, todo.size() - Math.max(0, n)));
+            r.put("modelMissing", n < 0);
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void photoIndexSearch(PluginCall call) {
+        background(call, () -> {
+            JSObject r = new JSObject();
+            r.put("items", PhotoIndex.get(getContext()).search(lower(call.getArray("text", new JSArray())), lower(call.getArray("labels", new JSArray())), num(call, "after", 0L), num(call, "before", 0L), call.getString("album", ""), count(call, "limit", 24)));
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void photoIndexClear(PluginCall call) {
+        background(call, () -> {
+            PhotoIndex.get(getContext()).clear();
+            call.resolve();
+        });
+    }
+
+    private static List<String> lower(JSONArray arr) {
+        List<String> out = new ArrayList<>();
+        for (String s : strings(arr)) if (!s.trim().isEmpty()) out.add(s.trim().toLowerCase(java.util.Locale.ROOT));
+        return out;
+    }
+
     // ---- HTTP native untuk provider AI (bebas CORS, mendukung streaming) ----
 
     @PluginMethod
