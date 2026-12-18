@@ -1280,7 +1280,7 @@ Cakupan v1.6 dipersempit menjadi OCR dan label foto. Pemantauan, aksi terjadwal,
 **Status v1.6: selesai di kode** (keputusan 18 Desember 2026: indeks di latar belakang saat mengisi daya, dengan pengindeksan singkat saat mencari sebagai cadangan; semua album kecuali folder dikecualikan). Catatan implementasi:
 - Native: `PhotoIndex.java` (SQLite `mei-photo-index.db`: id, path, album, tanggal, teks maks. 2.000 karakter, label dengan keyakinan ≥0,6) dan `PhotoIndexWorker.java` (WorkManager, syarat mengisi daya dan baterai tidak lemah, tiap jam, maks. 9 menit per putaran). Foto dibaca dari thumbnail 1280 px. Foto yang berubah dibaca ulang; foto yang hilang dibuang dari indeks.
 - `search_photos` menerima `text` (kata tertulis, semua harus ada) dan `labels` (objek dalam bahasa Inggris, salah satu cocok). Jika indeks belum lengkap, Mei membaca foto terbaru yang cocok dengan filter selama ±20 detik dulu, lalu memberi tahu bahwa hasil mungkin belum lengkap. Grid foto menampilkan cuplikan tulisan atau label di bawah foto.
-- Pengaturan → Alat → Indeks foto: sakelar, progres, Baca sekarang (30 detik), Hapus indeks. Model ML Kit diunduh Play Services lewat meta-data `com.google.mlkit.vision.DEPENDENCIES` (ocr, ica).
+- Pengaturan → Alat → Indeks foto: sakelar, progres, Baca sekarang (30 detik), Hapus indeks. Ekspor/Impor indeks (`IndexTransfer.java`) memindahkan indeks foto dan indeks isi file ke aplikasi Mei lain di HP yang sama (Mei Dev ke rilis) dalam satu file SQLite lewat pemilih file Android; nomor foto MediaStore sama antar-aplikasi di satu HP. Model ML Kit diunduh Play Services lewat meta-data `com.google.mlkit.vision.DEPENDENCIES` (ocr, ica).
 
 ### P. Dari daftar kebutuhan Mei, tidak dikerjakan
 

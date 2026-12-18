@@ -81,7 +81,7 @@ export function IndexScreen() {
           })}
         </Group>
         <p className="mx-5 -mt-1 mb-3 text-[12px] leading-[1.45] text-muted">
-          Folder lain diindeks hanya jika ditambah di sini atau diminta di chat. TXT, MD, CSV, DOCX, PDF, XLSX, PPTX, EPUB. Teks disimpan hanya di HP ini dan tidak ikut cadangan. File yang berubah dibaca ulang saat dicari.
+          Folder lain diindeks hanya jika ditambah di sini atau diminta di chat. TXT, MD, CSV, DOCX, PDF, XLSX, PPTX, EPUB. Teks disimpan hanya di HP ini dan tidak ikut cadangan. File yang berubah dibaca ulang saat dicari. Untuk memindahkan indeks ke Mei lain di HP ini, pakai Ekspor indeks di layar Indeks foto.
         </p>
         <Group>
           <Row label={<span className="text-danger">Hapus indeks</span>} onClick={() => setConfirm(true)} />

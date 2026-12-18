@@ -9,6 +9,7 @@ import { Phone, type PhotoIndexStatus } from "../../core/platform/phone";
 import { useUi } from "../../stores/ui";
 import { fmtBytes } from "../phone/format";
 import { useAccess } from "../phone/useAccess";
+import { exportIndexes, importIndexes } from "../phone/index-transfer";
 
 // Pengaturan → Alat → Indeks foto (docs/BLUEPRINT.md 15.O): teks dan label objek di foto, dibaca di HP
 // lewat Google Play Services saat HP diisi daya.
@@ -28,6 +29,31 @@ export function PhotoIndexScreen() {
   const [status, setStatus] = useState<PhotoIndexStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [transfer, setTransfer] = useState<"" | "export" | "import">("");
+
+  const doExport = async () => {
+    setTransfer("export");
+    try {
+      const r = await exportIndexes();
+      if (r.saved) showToast(`Diekspor: ${r.photos.toLocaleString("id-ID")} foto, ${r.files.toLocaleString("id-ID")} file`);
+    } catch (e) {
+      showToast(`Gagal mengekspor: ${String((e as Error)?.message ?? e)}`);
+    } finally {
+      setTransfer("");
+    }
+  };
+  const doImport = async () => {
+    setTransfer("import");
+    try {
+      const r = await importIndexes();
+      if (!r.cancelled) showToast(`Diimpor: ${r.photos.toLocaleString("id-ID")} foto, ${r.files.toLocaleString("id-ID")} file`);
+    } catch (e) {
+      showToast(`Gagal mengimpor: ${String((e as Error)?.message ?? e)}`);
+    } finally {
+      setTransfer("");
+      void load();
+    }
+  };
 
   const load = useCallback(async () => {
     if (!isNative) return;
@@ -116,6 +142,12 @@ export function PhotoIndexScreen() {
               {busy ? "Membaca…" : "Baca sekarang (30 detik)"}
             </Button>
           </div>
+        )}
+        {isNative && (
+          <Group label="Pindahkan ke Mei lain di HP ini" hint="Untuk pindah dari Mei Dev ke Mei rilis (atau sebaliknya) tanpa membaca ulang. Berisi indeks foto dan indeks isi file. Foto yang berubah setelah ekspor tetap dibaca ulang.">
+            <Row label="Ekspor indeks" sub="Simpan sebagai satu file" chevron onClick={transfer === "" ? () => void doExport() : undefined} value={transfer === "export" ? "Menyiapkan…" : undefined} />
+            <Row label="Impor indeks" sub="Pilih file ekspor dari Mei lain" chevron onClick={transfer === "" ? () => void doImport() : undefined} value={transfer === "import" ? "Mengimpor…" : undefined} />
+          </Group>
         )}
         {isNative && (
           <Group>
