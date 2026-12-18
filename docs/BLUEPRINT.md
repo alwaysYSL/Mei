@@ -1094,7 +1094,7 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 | v1.3 | Akses file, galeri, kalender, dan kontak (15.G); kelola file dengan persetujuan, Urungkan, dan Setujui semua (15.H); Bagikan ke Mei, Bersihkan penyimpanan, Selalu izinkan di chat ini (15.L) |
 | v1.4 | Mei yang ingat dan menulis: Ingatan Mei, tulis dan edit file, Pengingat, Input suara, ringkasan dan alasan tolak di kartu persetujuan, tawaran tindak lanjut dari lampiran (15.M) |
 | v1.5 | Kerja tuntas: kartu rencana, alat batch, format CSV/XLSX/PPTX/EPUB, simpan halaman web, cari berdasarkan isi teks (15.N) |
-| v1.6 | Mei yang memperhatikan: aksi terjadwal dan pemantauan, ringkasan pagi, pengaturan keterlibatan, OCR dan label foto di HP (15.O) |
+| v1.6 | Mei membaca foto: teks di foto (OCR) dan label objek di HP untuk pencarian galeri (15.O). Pemantauan, jadwal, dan ringkasan pagi dipindah ke Opsional (15.K) |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
 
 Roadmap v1.4–v1.6 disepakati 17 Desember 2026, dari daftar kebutuhan yang disusun Mei sendiri ("Kebutuhan Fitur Mei"). Yang tidak dikerjakan dari daftar itu ada di 15.P.
@@ -1268,12 +1268,14 @@ Ditempatkan di v1.2 karena mengedit butuh lampiran dokumen (v1.1) sudah ada.
 - `save_page`: halaman sebagai Markdown (judul, sumber, tanggal, isi) atau PDF apa adanya, ke `Documents/Mei/Web` tanpa persetujuan.
 - `search_content`: indeks di tabel `contentIndex` (schema 5), hanya di HP, tidak ikut cadangan, terhapus saat "Hapus semua data". Mengindeks maksimal ±75 detik per pencarian; sisanya dilanjutkan di pencarian berikutnya. Pengaturan → Alat → Indeks isi file.
 
-### O. v1.6: Mei yang memperhatikan (disepakati 17 Desember 2026)
+### O. v1.6: Mei membaca foto (disepakati 18 Desember 2026)
 
-- **Aksi terjadwal dan pemantauan:** Android tidak membiarkan AI berjalan lama di latar belakang, dan semua perubahan tetap butuh persetujuan, jadi polanya: pemeriksaan ringan native tanpa AI (WorkManager, minimal 15 menit, misalnya Download lebih dari 500 MB, screenshot menumpuk, acara besok tanpa lokasi, jadwal "setiap Senin 08.00") → notifikasi → pengguna mengetuk → Mei menyiapkan rencana → persetujuan. Semua jadwal bisa dibatalkan dan tercatat di riwayat aksi.
-- **Ringkasan pagi dan sensus berkala:** notifikasi berisi angka nyata (acara hari ini, penyimpanan terpakai, foto baru bulan ini); ringkasan tulisan AI dibuat saat dibuka.
-- **Pengaturan keterlibatan:** seberapa sering Mei menyapa (hanya yang penting, atau setiap ada yang menarik), mode fokus sementara, dan beberapa temuan digabung menjadi satu notifikasi.
-- **OCR dan label foto:** ML Kit di HP (teks di foto, label objek seperti "struk", "anjing") untuk `search_photos`, diindeks bertahap saat HP diisi daya. Pilihan model (lewat Google Play Services atau dibundel di APK) diputuskan saat v1.6 dibahas.
+Cakupan v1.6 dipersempit menjadi OCR dan label foto. Pemantauan, aksi terjadwal, ringkasan pagi, sensus berkala, dan pengaturan keterlibatan dipindah ke Opsional (15.K).
+
+- **Teks di foto (OCR) dan label objek** dengan ML Kit lewat Google Play Services (keputusan 18 Desember 2026): model diunduh sekali oleh Play Services, APK hanya bertambah sekitar 0,3 MB per fitur. Semua berjalan di HP; foto tidak dikirim ke mana pun.
+- Label objek berbahasa Inggris (misalnya "Dog", "Food", "Receipt"); Mei menerjemahkan kata pencarian saat mencari.
+- Hasil dipakai `search_photos` (cari berdasarkan tulisan di foto atau isi foto, misalnya "foto struk minggu ini", "foto yang ada tulisan KTP", "foto anjing").
+- Galeri diindeks bertahap di HP, disimpan lokal (tidak ikut cadangan), dan foto yang sudah diindeks tidak dibaca ulang.
 
 ### P. Dari daftar kebutuhan Mei, tidak dikerjakan
 
@@ -1296,6 +1298,10 @@ Ide dari rancangan sebelumnya. Dikerjakan hanya jika nanti dibutuhkan.
 - Kunci aplikasi dengan sidik jari atau PIN.
 - Python di HP lewat Pyodide.
 - Komputer virtual di server atau layanan sandbox berbayar.
+- **Mei yang memperhatikan** (dari roadmap v1.6 lama, dipindah 18 Desember 2026):
+  - Pemantauan dan aksi terjadwal: pemeriksaan ringan native tanpa AI (WorkManager, minimal 15 menit; misalnya Download lebih dari 500 MB, screenshot menumpuk, acara besok tanpa lokasi, jadwal "setiap Senin 08.00") → notifikasi → pengguna mengetuk → Mei menyiapkan kartu rencana → persetujuan. Tidak ada perubahan yang berjalan sendiri.
+  - Ringkasan pagi dan sensus berkala: notifikasi berisi angka nyata; ringkasan tulisan AI dibuat saat dibuka.
+  - Pengaturan keterlibatan: tingkat sapaan, mode fokus, beberapa temuan digabung menjadi satu notifikasi.
 
 ---
 
