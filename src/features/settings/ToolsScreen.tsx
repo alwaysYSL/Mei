@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { Calendar, Folder, History, Image, ShieldCheck, Trash2, User, type LucideIcon } from "lucide-react";
+import { Calendar, Database, Folder, History, Image, ShieldCheck, Trash2, User, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
@@ -50,8 +50,8 @@ const EXPLAIN: Record<PhoneGroup, { title: string; body: string[]; button: strin
     button: "Izinkan",
   },
   contacts: {
-    title: "Izinkan Mei mencari kontak",
-    body: ["Mei bisa mencari nomor dan email di kontak, lalu menampilkan tombol telepon, SMS, dan salin. Mei tidak bisa menelepon atau mengirim pesan sendiri."],
+    title: "Izinkan Mei membuka kontak",
+    body: ["Mei bisa mencari nomor dan email di kontak, lalu menampilkan tombol telepon, SMS, dan salin. Mei juga bisa menambah dan mengubah kontak lewat persetujuanmu, tetapi tidak pernah menghapusnya. Mei tidak bisa menelepon atau mengirim pesan sendiri."],
     button: "Izinkan",
   },
 };
@@ -67,6 +67,7 @@ export function ToolsScreen() {
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const trash = useTrash();
   const [weekStart] = useState(() => Date.now() - WEEK);
+  const indexCount = useLiveQuery(() => db.contentIndex.count(), []);
   const actions = useLiveQuery(() => db.actions.where("at").above(weekStart).count(), [weekStart]);
   const provider = settings?.searchProvider ?? "tavily";
 
@@ -177,6 +178,16 @@ export function ToolsScreen() {
             sub={<span className="ml-[28px] block truncate">{[...settings.excludedFolders, "folder tersembunyi"].join(", ")}</span>}
             chevron
             onClick={() => navigate("/settings/tools/excluded")}
+          />
+          <Row
+            label={
+              <span className="flex items-center gap-2.5">
+                <Database size={18} className="shrink-0" /> Indeks isi file
+              </span>
+            }
+            sub={<span className="ml-[28px] block">{indexCount ? `${indexCount.toLocaleString("id-ID")} file · ${settings.indexFolders.join(", ")}` : `Belum ada · ${settings.indexFolders.join(", ")}`}</span>}
+            chevron
+            onClick={() => navigate("/settings/tools/index")}
           />
           <Row
             label={

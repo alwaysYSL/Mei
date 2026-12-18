@@ -1,12 +1,15 @@
 import type { WireTool } from "../../core/api/request-builder";
 import type { Settings } from "../../core/db/repositories/settings";
-import type { Source, ToolStep } from "../../core/db/types";
+import type { Approval, Source, ToolStep } from "../../core/db/types";
 import { domainOf } from "./domain";
 import { fetchPage } from "./page";
 import { WRITE_TOOLS, runWriteTool } from "./file-write-tools";
 import { MEMORY_TOOLS, runMemoryTool } from "./memory-tools";
 import { REMINDER_TOOLS, runReminderTool } from "./reminder-tools";
-import { PHONE_TOOLS, runPhoneTool } from "./phone-tools";
+import { BATCH_TOOLS, runBatchTool } from "./batch-tools";
+import { PLAN_TOOLS, runPlanTool } from "./plan-tools";
+import { SEARCH_CONTENT_TOOLS, runSearchContent } from "./content-search";
+import { PHONE_TOOLS, runPhoneTool, type ExecResult } from "./phone-tools";
 import { SEARCH_PROVIDERS, webSearch } from "./search";
 
 // Daftar alat dan pelaksananya (docs/BLUEPRINT.md 15.D, 15.E).
@@ -42,6 +45,13 @@ export interface ToolContext {
   save?: () => Promise<unknown>;
   /** Model bisa melihat gambar. */
   vision?: boolean;
+  /** Kartu rencana: alat persetujuan menyerahkan isi kartu dan pelaksananya, tanpa menunggu. */
+  prepare?: (p: PreparedAction) => void;
+}
+
+export interface PreparedAction {
+  base: Omit<Approval, "status">;
+  exec: (ids: Set<string>, progress?: (done: number, total: number) => void) => Promise<ExecResult>;
 }
 
 export interface ToolOutcome {
@@ -155,6 +165,22 @@ export function stepTitle(step: Pick<ToolStep, "name" | "args">): { verb: string
       return { verb: "Membuka pengingat", object: "" };
     case "cancel_reminder":
       return { verb: "Membatalkan pengingat", object: "" };
+    case "save_page":
+      return { verb: "Menyimpan halaman", object: domainOf(arg(step, "url")) };
+    case "rename_files":
+      return { verb: "Mengganti nama", object: `${count(step, "paths")} file` };
+    case "delete_events":
+      return { verb: "Menghapus acara", object: `${count(step, "events")} acara` };
+    case "update_events":
+      return { verb: "Mengubah acara", object: `${count(step, "ids")} acara` };
+    case "add_contact":
+      return { verb: "Menambah kontak", object: arg(step, "name") };
+    case "update_contact":
+      return { verb: "Mengubah kontak", object: "" };
+    case "propose_plan":
+      return { verb: "Rencana", object: `${count(step, "steps")} langkah` };
+    case "search_content":
+      return { verb: "Mencari isi", object: `"${arg(step, "query")}"` };
   }
   return { verb: "Menjalankan", object: step.name };
 }
@@ -173,6 +199,9 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
   if (MEMORY_TOOLS.has(name)) return runMemoryTool(name, args, ctx);
   if (WRITE_TOOLS.has(name)) return runWriteTool(name, args, ctx);
   if (REMINDER_TOOLS.has(name)) return runReminderTool(name, args, ctx);
+  if (BATCH_TOOLS.has(name)) return runBatchTool(name, args, ctx);
+  if (PLAN_TOOLS.has(name)) return runPlanTool(name, args, ctx);
+  if (SEARCH_CONTENT_TOOLS.has(name)) return runSearchContent(name, args, ctx);
   try {
     if (name === "web_search") {
       const query = String(args.query ?? "").trim();

@@ -64,6 +64,7 @@ function StepRow({ step }: { step: ToolStep }) {
         <span className="shrink-0">{verb}</span>
         {object && <span className="min-w-0 truncate font-medium text-fg">{object}</span>}
         {step.status !== "running" && step.summary && <span className="shrink-0">· {step.summary}</span>}
+        {step.status === "running" && step.progress && <span className="min-w-0 truncate">· {step.progress}</span>}
         {hasResults && <ChevronDown size={14} className={`mr-0.5 ml-auto shrink-0 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />}
       </button>
       <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${open && step.results ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>

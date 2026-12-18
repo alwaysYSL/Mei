@@ -37,6 +37,10 @@ export interface PhoneEvent {
   calendarId?: number;
   color?: number;
   description?: string | null;
+  /** Bagian dari acara berulang (v1.5). */
+  recurring?: boolean;
+  rrule?: string | null;
+  duration?: string | null;
 }
 
 export interface PhoneCalendar {
@@ -52,6 +56,7 @@ export interface PhoneContact {
   name: string;
   phones: string[];
   emails: string[];
+  note?: string | null;
 }
 
 export interface StorageCategory {
@@ -86,7 +91,14 @@ interface Plugin {
   calendarEvents(o: { start: number; end: number; query?: string }): Promise<{ events: PhoneEvent[]; calendars: PhoneCalendar[] }>;
   calendarEvent(o: { id: number }): Promise<{ event?: PhoneEvent }>;
   calendarWrite(o: { op: "insert" | "update" | "delete"; id?: number; calendarId?: number; event?: Partial<PhoneEvent> }): Promise<{ id?: number }>;
-  searchContacts(o: { query: string; limit?: number }): Promise<{ contacts: PhoneContact[] }>;
+  cancelEventInstance(o: { id: number; begin: number }): Promise<{ id: number }>;
+  contactWrite(
+    o:
+      | { op: "insert"; name: string; phones: string[]; emails: string[]; note: string }
+      | { op: "update"; id: number; kind: "name" | "phone" | "email" | "note"; oldValue?: string | null; newValue: string }
+      | { op: "deleteRaw"; rawId: number },
+  ): Promise<{ rawId?: number }>;
+  searchContacts(o: { query: string; limit?: number; id?: number }): Promise<{ contacts: PhoneContact[] }>;
   openIntent(o: { action: "dial" | "sms" | "email"; value: string }): Promise<void>;
   takeShared(): Promise<{ items: SharedItem[] }>;
   addListener(event: "shareReceived", cb: () => void): Promise<PluginListenerHandle>;
@@ -139,6 +151,10 @@ const MIME: Record<string, string> = {
   zip: "application/zip",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xls: "application/vnd.ms-excel",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  epub: "application/epub+zip",
+  tsv: "text/tab-separated-values",
 };
 
 export function mimeOf(name: string): string {

@@ -1,6 +1,8 @@
 import type { WireTool } from "../../core/api/request-builder";
 import type { Approval, DiffHunk, UndoOp } from "../../core/db/types";
-import { blobToBase64, Phone, readPhoneFile } from "../../core/platform/phone";
+import { base64ToBlob, blobToBase64, Phone, readPhoneFile } from "../../core/platform/phone";
+import { httpDownload } from "./http";
+import { fetchPage, isPublicHttpUrl } from "./page";
 import { fmtBytes } from "../phone/format";
 import { baseName, blockedReason, dirName, toAbs, toRel } from "../phone/paths";
 import { copyToTrash } from "../phone/trash";
@@ -11,10 +13,10 @@ import type { ToolContext, ToolOutcome } from "./registry";
 // persetujuan; di tempat lain lewat kartu persetujuan. Tidak pernah menimpa tanpa cadangan: isi lama
 // disalin ke Sampah Mei dulu, sehingga setiap penulisan bisa diurungkan.
 
-export const WRITE_TOOLS = new Set(["write_file", "edit_file"]);
+export const WRITE_TOOLS = new Set(["write_file", "edit_file", "save_page"]);
 
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|html?|xml|ya?ml|ini|log|js|ts|css|py|sh|sql)$/i;
-const DOC_EXT = /\.(docx|pdf)$/i;
+const DOC_EXT = /\.(docx|pdf|xlsx)$/i;
 const MAX_EDIT_BYTES = 2 * 1024 * 1024;
 const MEI_DIR = "Documents/Mei";
 
@@ -25,7 +27,7 @@ export function writeToolDefinitions(state: PhoneState): WireTool[] {
       type: "function",
       function: {
         name: "write_file",
-        description: `Write a file on the phone. Text files (txt, md, csv, json, html, …) get the content as is; .docx and .pdf are built from Markdown content like a dokumen block. Files in ${MEI_DIR} are written right away; anywhere else needs the user's approval.`,
+        description: `Write a file on the phone. Text files (txt, md, csv, json, html, …) get the content as is; .docx and .pdf are built from Markdown content like a dokumen block; .xlsx from Markdown tables (one sheet per table, named by the ## heading above it) or CSV, with plain numbers like 1624000. Files in ${MEI_DIR} are written right away; anywhere else needs the user's approval.`,
         parameters: {
           type: "object",
           properties: {
@@ -58,15 +60,34 @@ export function writeToolDefinitions(state: PhoneState): WireTool[] {
         },
       },
     },
+    SAVE_PAGE_TOOL,
   ];
 }
 
+const SAVE_PAGE_TOOL: WireTool = {
+  type: "function",
+  function: {
+    name: "save_page",
+    description: `Save a web page (as a Markdown file with its main text) or a PDF link (downloaded as is) to the phone so it can be read later. Default folder ${MEI_DIR}/Web (no approval needed); other folders need approval.`,
+    parameters: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "Full http(s) URL." },
+        name: { type: "string", description: "File name without folder. Optional; default from the page title." },
+        folder: { type: "string", description: `Optional; default ${MEI_DIR}/Web.` },
+      },
+      required: ["url"],
+    },
+  },
+};
+
 export const WRITE_GUIDE = `- Writing files: save notes, reports, and lists with write_file.
   Prefer ${MEI_DIR} (no approval needed); write elsewhere only when the
-  user names the place. For .docx/.pdf give Markdown content. To change
+  user names the place. For .docx/.pdf give Markdown content; for .xlsx give Markdown tables. To change
   part of an existing text file use edit_file instead of rewriting it.
   For an expense log append rows to ${MEI_DIR}/Pengeluaran.csv with the
-  header tanggal,toko,kategori,jumlah,catatan (jumlah as a plain number).`;
+  header tanggal,toko,kategori,jumlah,catatan (jumlah as a plain number).
+  Use save_page when the user wants to keep an article or a PDF.`;
 
 class WriteError extends Error {}
 
@@ -95,6 +116,10 @@ async function uniquePath(abs: string): Promise<string> {
 }
 
 async function blobFor(name: string, content: string): Promise<Blob> {
+  if (/\.xlsx$/i.test(name)) {
+    const { writeXlsx } = await import("../documents/xlsx");
+    return writeXlsx(content);
+  }
   if (DOC_EXT.test(name)) {
     const { buildDocument } = await import("../documents/build");
     return (await buildDocument({ name, content })).blob;
@@ -145,6 +170,7 @@ async function writeBlob(abs: string, blob: Blob) {
 
 export async function runWriteTool(name: string, a: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
   try {
+    if (name === "save_page") return await savePage(a, ctx);
     const raw = String(a.path ?? "").trim();
     if (!raw) throw new WriteError("Path is empty.");
     const abs0 = toAbs(raw);
@@ -156,7 +182,7 @@ export async function runWriteTool(name: string, a: Record<string, unknown>, ctx
     if (name === "write_file") {
       const content = String(a.content ?? "");
       const mode = a.mode === "replace" || a.mode === "append" ? a.mode : "create";
-      if (!TEXT_EXT.test(fileName) && !DOC_EXT.test(fileName)) throw new WriteError("Only text files (txt, md, csv, json, html, …), .docx, and .pdf can be written.");
+      if (!TEXT_EXT.test(fileName) && !DOC_EXT.test(fileName)) throw new WriteError("Only text files (txt, md, csv, json, html, …), .docx, .pdf, and .xlsx can be written.");
       if (mode === "append" && DOC_EXT.test(fileName)) throw new WriteError("Append works only for text files.");
       const old = await exists(abs0);
       if (old?.dir) throw new WriteError(`${toRel(abs0)} is a folder.`);
@@ -244,4 +270,73 @@ export async function runWriteTool(name: string, a: Record<string, unknown>, ctx
     const msg = String((e as Error)?.message ?? e);
     return { content: `Error: ${msg}`, step: { status: "error", summary: "Gagal", error: msg } };
   }
+}
+
+const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+
+/** Simpan halaman web atau PDF (docs/BLUEPRINT.md 15.N; mockup v1.5 nomor 9). */
+async function savePage(a: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
+  const url = String(a.url ?? "").trim();
+  if (!isPublicHttpUrl(url)) throw new WriteError("This address cannot be saved.");
+  const folder = toAbs(typeof a.folder === "string" && a.folder.trim() ? a.folder : `${MEI_DIR}/Web`);
+  const why = blockedReason(folder, ctx.settings.excludedFolders);
+  if (why) throw new WriteError(`Not allowed: ${toRel(folder)} (${why}).`);
+  const mei = inMeiFolder(folder);
+  const host = new URL(url).hostname.replace(/^www\./, "");
+  let blob: Blob;
+  let fileName: string;
+  let title = host;
+  let detail: string;
+  let pdf = /\.pdf(?:$|[?#])/i.test(url);
+  let page: Awaited<ReturnType<typeof fetchPage>> | null = null;
+  if (!pdf) {
+    try {
+      page = await fetchPage(url, ctx.signal, 400_000);
+    } catch (e) {
+      if (!/Bukan halaman teks/.test(String((e as Error)?.message))) throw e;
+      pdf = true;
+    }
+  }
+  if (pdf || !page) {
+    const d = await httpDownload(url, ctx.signal);
+    if (!/pdf/i.test(d.contentType) && !/\.pdf(?:$|[?#])/i.test(url)) throw new WriteError(`Not a web page or PDF (${d.contentType || "unknown type"}).`);
+    blob = base64ToBlob(d.data, "application/pdf");
+    const fromUrl = decodeURIComponent(new URL(url).pathname.split("/").pop() || "dokumen.pdf");
+    fileName = safeName(String(a.name ?? "") || fromUrl);
+    if (!/\.pdf$/i.test(fileName)) fileName += ".pdf";
+    title = fileName;
+    detail = `${host} · ${fmtBytes(blob.size)}`;
+  } else {
+    title = page.title || host;
+    const today = new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+    const md = `# ${title}\n\nSumber: ${url}\nDisimpan: ${today}\n\n---\n\n${page.text}\n`;
+    blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    fileName = safeName(String(a.name ?? "") || title || host);
+    if (!/\.(md|txt)$/i.test(fileName)) fileName += ".md";
+    detail = `${host} · ${page.words.toLocaleString("id-ID")} kata`;
+  }
+  const target = await uniquePath(`${folder}/${fileName}`);
+  return withApproval(
+    ctx,
+    {
+      kind: "files",
+      op: "write",
+      title: "Simpan dari web",
+      subtitle: `${toRel(target)} · ${fmtBytes(blob.size)}`,
+      items: [{ id: "0", label: baseName(target), from: host, checked: true }],
+    },
+    async (): Promise<ExecResult> => {
+      await writeBlob(target, blob);
+      return {
+        result: mei ? "Tersimpan di folder Mei" : "Tersimpan",
+        detail,
+        failed: [],
+        undo: [{ op: "remove", path: target }],
+        details: [`${url} → ${toRel(target)}`],
+        text: `Done: saved ${url} as ${toRel(target)} (${fmtBytes(blob.size)}). It can be read later with read_file.`,
+        file: { path: target, name: baseName(target), size: blob.size, inMeiFolder: mei, sourceUrl: url, sourceTitle: detail },
+      };
+    },
+    { auto: mei },
+  );
 }

@@ -14,6 +14,9 @@ import { phoneGuide, phoneState, phoneToolDefinitions } from "../tools/phone-too
 import { WRITE_GUIDE, writeToolDefinitions } from "../tools/file-write-tools";
 import { memoryGuide, memoryToolDefinitions } from "../tools/memory-tools";
 import { REMINDER_GUIDE, reminderToolDefinitions } from "../tools/reminder-tools";
+import { batchToolDefinitions } from "../tools/batch-tools";
+import { contentSearchDefinitions } from "../tools/content-search";
+import { PLAN_GUIDE, planToolDefinitions } from "../tools/plan-tools";
 import { memoriesForPrompt, memoryBlock } from "../memory/memory";
 import { isNative } from "../../core/platform";
 import { phoneMemo } from "../phone/memo";
@@ -418,17 +421,19 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     // Akses HP (docs/BLUEPRINT.md 15.G): tidak butuh kunci pencarian, hanya pengaturan dan izin Android.
     const phone = await phoneState(settings);
     const withTools = toolCapable && !base;
-    const phoneTools = withTools ? [...phoneToolDefinitions(phone, vision), ...writeToolDefinitions(phone)] : [];
+    const phoneTools = withTools ? [...phoneToolDefinitions(phone, vision), ...writeToolDefinitions(phone), ...batchToolDefinitions(phone), ...contentSearchDefinitions(phone)] : [];
     // Ingatan dan pengingat (docs/BLUEPRINT.md 15.M) tidak butuh izin HP.
     const memoryTools = withTools ? memoryToolDefinitions() : [];
     const reminderTools = withTools ? reminderToolDefinitions() : [];
-    const allTools = [...webTools, ...phoneTools, ...memoryTools, ...reminderTools];
+    // Kartu rencana (15.N): tersedia jika ada alat persetujuan yang bisa menjadi langkahnya.
+    const planTools = withTools ? planToolDefinitions([...phoneTools, ...reminderTools].map((t) => t.function.name)) : [];
+    const allTools = [...webTools, ...phoneTools, ...memoryTools, ...reminderTools, ...planTools];
     const tools = allTools.length ? allTools : undefined;
     const guides = [
       webTools.length ? (forceWeb ? `${TOOL_GUIDE}\n\n${FORCE_WEB_NOTE}` : TOOL_GUIDE) : "",
       phoneTools.length ? `${phoneGuide(phone)}${phone.files === "on" ? `\n${WRITE_GUIDE}` : ""}` : "",
       memoryTools.length ? memoryGuide(settings.memoryAuto) : "",
-      reminderTools.length ? `More tools:\n${REMINDER_GUIDE}` : "",
+      reminderTools.length || planTools.length ? `More tools:\n${[reminderTools.length ? REMINDER_GUIDE : "", planTools.length ? PLAN_GUIDE : ""].filter(Boolean).join("\n")}` : "",
     ].filter(Boolean);
     const memory = memoryBlock(await memoriesForPrompt(userMsg?.role === "user" ? userMsg.content : ""));
     const ctx = buildContext({

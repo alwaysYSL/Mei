@@ -31,6 +31,16 @@ async function runUndo(op: UndoOp): Promise<void> {
     case "reminder-cancel":
       await deleteReminder(op.id);
       return;
+    case "event-exception-delete":
+      // Menghapus event pengecualian mengembalikan kejadian acara berulang itu.
+      await Phone.calendarWrite({ op: "delete", id: op.id });
+      return;
+    case "contact-delete-raw":
+      await Phone.contactWrite({ op: "deleteRaw", rawId: op.rawId });
+      return;
+    case "contact-update":
+      await Phone.contactWrite({ op: "update", id: op.id, kind: op.kind, oldValue: op.oldValue, newValue: op.newValue });
+      return;
     case "reminder-restore":
       await restoreReminder(op.reminder);
       return;

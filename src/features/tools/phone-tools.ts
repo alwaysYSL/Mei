@@ -5,7 +5,8 @@ import { isNative } from "../../core/platform";
 import { accessStatus, Phone, readPhoneFile, type PhoneCalendar, type PhoneEvent, type PhoneFile } from "../../core/platform/phone";
 import { kindOf, processFile } from "../attachments/process";
 import { approvalKey, awaitDecision, isAlwaysAllowed } from "../phone/approval";
-import { fmtBytes, fmtEventWhen, isoLocal } from "../phone/format";
+import { fmtBytes, fmtEventWhen, fmtTime, isoLocal } from "../phone/format";
+import { buildRepeat, describeRrule, type RepeatInput } from "./recurrence";
 import { baseName, blockedReason, dirName, loadRoot, safeFileName, toAbs, toRel } from "../phone/paths";
 import { db } from "../../core/db/db";
 import { daysLeft, logAction, moveToTrash, restoreFromTrash } from "../phone/trash";
@@ -64,16 +65,19 @@ export function phoneToolDefinitions(state: PhoneState, vision: boolean): WireTo
         },
       ),
       fn("list_folder", "List the contents of a folder on the phone.", { path: str('Folder path, e.g. "Download". Empty for the top level.') }),
-      fn("read_file", "Read a file on the phone: text, PDF, DOCX, or an image (images only if you can see images).", { path: str("File path.") }, ["path"]),
+      fn("read_file", "Read a file on the phone: text, CSV, PDF, DOCX, XLSX (each sheet as a table), PPTX (text per slide), EPUB, or an image (images only if you can see images).", { path: str("File path.") }, ["path"]),
       fn("analyze_storage", "Check phone storage and find what can be cleaned up: big videos, old downloads, APK files, duplicates, screenshots.", {}),
       fn(
         "move_files",
-        "Move files or folders to another folder. The user must approve; the app shows an approval card.",
-        { paths: paths("Paths to move."), destination: str("Destination folder; created if missing.") },
-        ["paths", "destination"],
+        "Move files or folders to a folder, or to several folders at once with moves. The user must approve; the app shows an approval card.",
+        {
+          paths: paths("Paths to move (with destination)."),
+          destination: str("Destination folder; created if missing."),
+          moves: { type: "array", items: { type: "object", properties: { paths: paths("Paths."), destination: str("Folder.") }, required: ["paths", "destination"] }, description: "Instead of paths+destination: several groups, each to its own folder (e.g. PDFs to Documents/PDF, images to Pictures)." },
+        },
       ),
       fn("rename_file", "Rename one file or folder. Needs user approval.", { path: str("Path."), new_name: str("New name only, with extension, no folders.") }, ["path", "new_name"]),
-      fn("copy_files", "Copy files to a folder. Needs user approval.", { paths: paths("Paths to copy."), destination: str("Destination folder.") }, ["paths", "destination"]),
+      fn("copy_files", "Copy files to a folder (or several folders with moves, like move_files). Needs user approval.", { paths: paths("Paths to copy."), destination: str("Destination folder."), moves: { type: "array", items: { type: "object", properties: { paths: paths("Paths."), destination: str("Folder.") }, required: ["paths", "destination"] } } }),
       fn("create_folder", "Create a folder. Needs user approval.", { path: str("New folder path.") }, ["path"]),
       fn(
         "delete_files",
@@ -127,6 +131,18 @@ export function phoneToolDefinitions(state: PhoneState, vision: boolean): WireTo
           location: str("Optional."),
           description: str("Optional."),
           calendar_id: { type: "integer", description: "Optional; default is the primary calendar." },
+          repeat: {
+            type: "object",
+            description: "Optional, for a repeating event.",
+            properties: {
+              freq: { type: "string", enum: ["daily", "weekly", "monthly", "yearly"] },
+              days: { type: "array", items: { type: "string", enum: ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] }, description: "Weekly only: which days." },
+              interval: { type: "integer", description: "Every N days/weeks/months/years. Default 1." },
+              until: { type: "string", description: "Last date (ISO). Optional." },
+              count: { type: "integer", description: "Number of times, if no until. Optional." },
+            },
+            required: ["freq"],
+          },
         },
         ["title", "start"],
       ),
@@ -136,7 +152,7 @@ export function phoneToolDefinitions(state: PhoneState, vision: boolean): WireTo
         { id: { type: "integer" }, title: str("Optional."), start: str("Optional."), end: str("Optional."), location: str("Optional."), description: str("Optional.") },
         ["id"],
       ),
-      fn("delete_event", "Delete a calendar event. Needs user approval.", { id: { type: "integer" } }, ["id"]),
+      fn("delete_event", "Delete a calendar event (for a repeating event: the whole series). Needs user approval. To delete several events or single occurrences, use delete_events.", { id: { type: "integer" } }, ["id"]),
     );
   }
   if (state.contacts === "on") {
@@ -249,7 +265,7 @@ function eventInfo(e: PhoneEvent): EventInfo {
 
 function eventLine(e: PhoneEvent): string {
   const when = e.allDay ? `${isoLocal(e.start, true)} (all day)` : `${isoLocal(e.start)}–${isoLocal(e.end).slice(11)}`;
-  return `- id ${e.id} · ${when} · ${e.title || "(untitled)"}${e.location ? ` · at ${e.location}` : ""}${e.calendar ? ` · calendar ${e.calendar}` : ""}`;
+  return `- id ${e.id} · ${when} · ${e.title || "(untitled)"}${e.location ? ` · at ${e.location}` : ""}${e.calendar ? ` · calendar ${e.calendar}` : ""}${e.recurring ? ` · ${describeRrule(e.rrule) || "repeating"} (start ${e.start} identifies this occurrence)` : ""}`;
 }
 
 async function calendars(): Promise<PhoneCalendar[]> {
@@ -282,9 +298,14 @@ export interface ExecResult {
 export async function withApproval(
   ctx: ToolContext,
   base: Omit<Approval, "status">,
-  exec: (ids: Set<string>) => Promise<ExecResult>,
+  exec: (ids: Set<string>, progress?: (done: number, total: number) => void) => Promise<ExecResult>,
   opts: { auto?: boolean } = {},
 ): Promise<ToolOutcome> {
+  // Kartu rencana (v1.5): langkah disiapkan dulu, lalu dijalankan setelah rencananya disetujui.
+  if (ctx.prepare) {
+    ctx.prepare({ base, exec });
+    return { content: "Prepared.", step: { status: "done", summary: "Disiapkan" } };
+  }
   const step = ctx.step!;
   const auto = opts.auto || isAlwaysAllowed(ctx.conversationId!);
   const approval: Approval = { ...base, status: auto ? "auto" : "pending" };
@@ -391,46 +412,72 @@ const badNote = (bad: string[]) => (bad.length ? `\nSkipped before asking the us
 
 async function transfer(name: "move_files" | "copy_files", a: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
   const { settings } = ctx;
-  const dest = checkPath(a.destination, settings);
-  const { ok, bad } = await targets(a.paths, settings);
-  const destStat = await statOf(dest);
-  if (destStat && !destStat.dir) throw new ToolError(`${toRel(dest)} is a file, not a folder.`);
-  const list = ok.filter((t) => dirName(t.abs) !== dest && !dest.startsWith(`${t.abs}/`));
-  if (!list.length) throw new ToolError(`Nothing to ${name === "move_files" ? "move" : "copy"}.${badNote(bad)}`);
   const move = name === "move_files";
-  const items: ApprovalItem[] = list.map((t, i) => ({ id: String(i), label: t.file.name, from: `${toRel(dirName(t.abs))}/`, checked: true }));
+  // Satu tujuan (paths + destination) atau beberapa (moves: [{paths, destination}]) (v1.5).
+  const groupsIn: { paths: unknown; destination: unknown }[] = Array.isArray(a.moves) && a.moves.length ? (a.moves as { paths: unknown; destination: unknown }[]) : [{ paths: a.paths, destination: a.destination }];
+  const list: (Target & { dest: string })[] = [];
+  const bad: string[] = [];
+  const dests: { abs: string; isNew: boolean }[] = [];
+  for (const g of groupsIn.slice(0, 20)) {
+    const dest = checkPath(g.destination, settings);
+    const destStat = await statOf(dest);
+    if (destStat && !destStat.dir) throw new ToolError(`${toRel(dest)} is a file, not a folder.`);
+    const r = await targets(g.paths, settings);
+    bad.push(...r.bad);
+    const ok = r.ok.filter((t) => dirName(t.abs) !== dest && !dest.startsWith(`${t.abs}/`) && !list.some((x) => x.abs === t.abs));
+    if (ok.length && !dests.some((d) => d.abs === dest)) dests.push({ abs: dest, isNew: !destStat });
+    list.push(...ok.map((t) => ({ ...t, dest })));
+  }
+  if (!list.length) throw new ToolError(`Nothing to ${move ? "move" : "copy"}.${badNote(bad)}`);
+  const multi = dests.length > 1;
+  const items: ApprovalItem[] = list.map((t, i) => ({ id: String(i), label: t.file.name, from: `${toRel(dirName(t.abs))}/`, to: multi ? `${toRel(t.dest)}/` : undefined, checked: true }));
+  const one = dests[0];
+  let summary = summarize(list, multi ? undefined : one);
+  if (multi) {
+    const dirs = [...new Set(list.map((t) => toRel(dirName(t.abs)) || "penyimpanan utama"))];
+    summary = [
+      { label: "Dari", value: dirs.length === 1 ? dirs[0] : `${dirs.length} folder` },
+      { label: "Ukuran", value: fmtBytes(list.reduce((n, t) => n + t.file.size, 0)) },
+      ...dests.map((d) => {
+        const inDest = list.filter((t) => t.dest === d.abs);
+        return { label: "Ke", value: `${toRel(d.abs) || "penyimpanan utama"}${d.isNew ? " (baru)" : ""} · ${inDest.length} file · ${fmtBytes(inDest.reduce((n, t) => n + t.file.size, 0))}` };
+      }),
+    ];
+  }
+  const label = multi ? `${list.length} file ke ${dests.length} folder` : `${list.length} ${list.length === 1 && list[0].file.dir ? "folder" : "file"}`;
   const out = await withApproval(
     ctx,
     {
       kind: "files",
       op: move ? "move" : "copy",
-      title: `${move ? "Pindahkan" : "Salin"} ${list.length} ${list.length === 1 && list[0].file.dir ? "folder" : "file"}`,
-      subtitle: `Ke ${toRel(dest) || "penyimpanan utama"}${destStat ? "" : " (folder baru)"}`,
-      summary: summarize(list, { abs: dest, isNew: !destStat }),
+      title: `${move ? "Pindahkan" : "Salin"} ${label}`,
+      subtitle: multi ? `Ke ${dests.length} folder` : `Ke ${toRel(one.abs) || "penyimpanan utama"}${one.isNew ? " (folder baru)" : ""}`,
+      summary,
       items,
     },
-    async (ids) => {
+    async (ids, progress) => {
       const failed: string[] = [];
       const undo: UndoOp[] = [];
       const done: string[] = [];
-      for (const [i, t] of list.entries()) {
-        if (!ids.has(String(i))) continue;
-        const to = `${dest}/${t.file.name}`;
+      const chosen = list.filter((_, i) => ids.has(String(i)));
+      for (const [k, t] of chosen.entries()) {
+        progress?.(k, chosen.length);
+        const to = `${t.dest}/${t.file.name}`;
         try {
           await Phone.fileOp({ op: move ? "move" : "copy", from: t.abs, to });
           undo.push(move ? { op: "move", from: to, to: t.abs } : { op: "remove", path: to });
-          done.push(`${toRel(t.abs)} ke ${toRel(dest) || "/"}`);
+          done.push(`${toRel(t.abs)} ke ${toRel(t.dest) || "/"}`);
         } catch (e) {
           failed.push(`${toRel(t.abs)}: ${(e as Error).message}`);
         }
       }
       const n = done.length;
       return {
-        result: `${n} file ${move ? "dipindah" : "disalin"} ke ${baseName(dest) || "penyimpanan utama"}`,
+        result: `${n} file ${move ? "dipindah" : "disalin"} ke ${multi ? `${dests.length} folder` : baseName(one.abs) || "penyimpanan utama"}`,
         failed,
         undo,
         details: done,
-        text: `Done: ${move ? "moved" : "copied"} ${n} item(s) to ${toRel(dest)}:\n${done.map((d) => `- ${d}`).join("\n")}`,
+        text: `Done: ${move ? "moved" : "copied"} ${n} item(s):\n${done.map((d) => `- ${d}`).join("\n")}`,
       };
     },
   );
@@ -483,7 +530,7 @@ export async function runPhoneTool(name: string, a: Record<string, unknown>, ctx
         const kind = kindOf(file);
         if (!kind) {
           return {
-            content: `${toRel(abs)} (${fmtBytes(f.size)}) cannot be read: only text, PDF, DOCX, and images are supported.`,
+            content: `${toRel(abs)} (${fmtBytes(f.size)}) cannot be read: only text, PDF, DOCX, XLSX, PPTX, EPUB, and images are supported.`,
             step: { status: "done", summary: "Jenis file tidak didukung", output },
           };
         }
@@ -598,25 +645,35 @@ export async function runPhoneTool(name: string, a: Record<string, unknown>, ctx
         const cals = (await calendars()).filter((c) => c.writable);
         const cal = cals.find((c) => c.id === Number(a.calendar_id)) ?? cals.find((c) => c.primary) ?? cals[0];
         if (!cal) throw new ToolError("There is no calendar on this phone that can be written to.");
-        const ev = { title, start, end, allDay, location: a.location ? String(a.location) : undefined, description: a.description ? String(a.description) : undefined };
+        const repeat = buildRepeat(a.repeat as RepeatInput, start, allDay);
+        if (repeat && repeat.start !== start) {
+          end += repeat.start - start;
+          start = repeat.start;
+        }
+        const ev = { title, start, end, allDay, location: a.location ? String(a.location) : undefined, description: a.description ? String(a.description) : undefined, ...(repeat ? { rrule: repeat.rrule } : {}) };
+        const timeText = allDay ? "sepanjang hari" : `${fmtTime(start)}–${fmtTime(end)}`;
         return withApproval(
           ctx,
           {
             kind: "calendar",
             op: "event-add",
-            title: "Tambah acara",
+            title: repeat ? "Tambah acara berulang" : "Tambah acara",
             subtitle: `Kalender: ${cal.name}`,
-            items: [{ id: "0", label: title, from: `${fmtEventWhen(ev)}${ev.location ? ` · ${ev.location}` : ""}`, checked: true }],
+            items: [
+              repeat
+                ? { id: "0", label: title, from: `${timeText} · ${repeat.label}`, to: `Mulai ${new Date(start).toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" })} · ${repeat.range}`, checked: true }
+                : { id: "0", label: title, from: `${fmtEventWhen(ev)}${ev.location ? ` · ${ev.location}` : ""}`, checked: true },
+            ],
           },
           async () => {
             const { id } = await Phone.calendarWrite({ op: "insert", calendarId: cal.id, event: ev });
             return {
               result: "Acara ditambahkan",
-              detail: `${title} · ${fmtEventWhen(ev)}`,
+              detail: `${title} · ${repeat ? `${repeat.label}, ${timeText}` : fmtEventWhen(ev)}`,
               failed: [],
               undo: id ? [{ op: "event-delete", id }] : [],
-              details: [`${title} · ${fmtEventWhen(ev)} · ${cal.name}`],
-              text: `Done: added "${title}" (event id ${id}) to calendar ${cal.name}.`,
+              details: [`${title} · ${repeat ? `${repeat.label}, ${timeText} · ${repeat.range}` : fmtEventWhen(ev)} · ${cal.name}`],
+              text: `Done: added "${title}" (event id ${id}) to calendar ${cal.name}${repeat ? `, repeating (${repeat.rrule}), first on ${isoLocal(start, allDay)}` : ""}.`,
             };
           },
         );
@@ -679,7 +736,7 @@ export async function runPhoneTool(name: string, a: Record<string, unknown>, ctx
                 {
                   op: "event-insert",
                   calendarId: ev.calendarId ?? 0,
-                  event: { title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, location: ev.location ?? "", description: ev.description ?? "" },
+                  event: { title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, location: ev.location ?? "", description: ev.description ?? "", ...(ev.rrule ? { rrule: ev.rrule } : {}) },
                 },
               ],
               details: [`${ev.title} · ${fmtEventWhen(ev)}`],
@@ -813,13 +870,14 @@ export async function runPhoneTool(name: string, a: Record<string, unknown>, ctx
             summary: summarize(ok),
             items: ok.map((t, i) => ({ id: String(i), label: t.file.name, from: `${toRel(dirName(t.abs))}/${t.file.dir ? "" : ` · ${fmtBytes(t.file.size)}`}`, checked: true })),
           },
-          async (ids) => {
+          async (ids, progress) => {
             const failed: string[] = [];
             const undo: UndoOp[] = [];
             const done: string[] = [];
             let bytes = 0;
             for (const [i, t] of ok.entries()) {
               if (!ids.has(String(i))) continue;
+              progress?.(done.length + failed.length, ids.size);
               try {
                 const e = await moveToTrash(t.abs, t.file.size);
                 undo.push({ op: "restore", trashId: e.id });

@@ -1260,6 +1260,14 @@ Ditempatkan di v1.2 karena mengedit butuh lampiran dokumen (v1.1) sudah ada.
 - **Simpan dari web:** unduh halaman (sebagai teks/Markdown) atau PDF ke folder agar bisa dibaca lagi.
 - **Cari berdasarkan isi:** `search_content` mencari kata di dalam TXT, MD, DOCX, PDF di folder dan rentang tanggal tertentu. Berjalan di HP; hasil ekstraksi disimpan sebagai indeks lokal agar pencarian berikutnya cepat.
 
+**Status v1.5: selesai di kode** (keputusan 17 Desember 2026: berhenti saat langkah gagal; variabel pola cukup; tambah/ubah kontak; buat XLSX; simpan web ke `Documents/Mei/Web`; indeks Documents dan Download). Catatan implementasi:
+- Kartu rencana: alat `propose_plan` (2–8 langkah dari semua alat persetujuan, termasuk kalender, pengingat, kontak, tulis file, simpan web). Langkah disiapkan untuk kartu, lalu setelah disetujui disiapkan ulang dan dijalankan berurutan, sehingga langkah boleh memakai hasil langkah sebelumnya (misalnya pindah ke folder yang baru dibuat; pindah membuat folder tujuan sendiri bila langkah "buat folder" tidak dicentang). Progres per langkah, berhenti di langkah gagal, satu Urungkan membalik semua, satu entri di Riwayat aksi.
+- `rename_files` dengan pola `{nama} {nomor} {tanggal} {jam} {folder} {ext}`; `{nomor}` dihitung per tanggal bila pola memakai `{tanggal}`; nama bentrok tidak bisa dicentang. `move_files`/`copy_files` menerima `moves` untuk beberapa tujuan.
+- Kalender: `add_event` dengan `repeat` (RRULE + DURATION), `delete_events` (kejadian tunggal acara berulang dibatalkan lewat event pengecualian, bisa diurungkan), `update_events` (geser waktu, lokasi). Kontak: `add_contact`, `update_contact` (izin `WRITE_CONTACTS`; pengguna lama perlu "Beri izin" sekali lagi), tidak pernah menghapus kontak kecuali mengurungkan kontak buatan Mei.
+- Format: baca XLSX/XLS/ODS (SheetJS 0.20.3 dari CDN resmi, dimuat saat dibutuhkan), PPTX, EPUB; tulis XLSX dari tabel Markdown atau CSV.
+- `save_page`: halaman sebagai Markdown (judul, sumber, tanggal, isi) atau PDF apa adanya, ke `Documents/Mei/Web` tanpa persetujuan.
+- `search_content`: indeks di tabel `contentIndex` (schema 5), hanya di HP, tidak ikut cadangan, terhapus saat "Hapus semua data". Mengindeks maksimal ±75 detik per pencarian; sisanya dilanjutkan di pencarian berikutnya. Pengaturan → Alat → Indeks isi file.
+
 ### O. v1.6: Mei yang memperhatikan (disepakati 17 Desember 2026)
 
 - **Aksi terjadwal dan pemantauan:** Android tidak membiarkan AI berjalan lama di latar belakang, dan semua perubahan tetap butuh persetujuan, jadi polanya: pemeriksaan ringan native tanpa AI (WorkManager, minimal 15 menit, misalnya Download lebih dari 500 MB, screenshot menumpuk, acara besok tanpa lokasi, jadwal "setiap Senin 08.00") → notifikasi → pengguna mengetuk → Mei menyiapkan rencana → persetujuan. Semua jadwal bisa dibatalkan dan tercatat di riwayat aksi.
