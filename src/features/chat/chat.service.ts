@@ -63,6 +63,8 @@ interface Job {
   controller: AbortController;
   queueTimer?: ReturnType<typeof setTimeout>;
   base?: ContinueBase;
+  /** Lanjutkan pekerjaan yang berhenti di batas putaran (v1.7): alat tetap aktif, hasil lama dipakai. */
+  resume?: boolean;
 }
 
 const jobs = new Map<string, Job>();
@@ -273,6 +275,33 @@ export async function continueMessage(conversationId: string, messageId: string)
   void runAssistant(job);
 }
 
+/**
+ * Lanjutkan pekerjaan yang berhenti di batas putaran atau tanpa jawaban akhir (v1.7, docs/BLUEPRINT.md
+ * 15.R). Langkah dan hasil alat sebelumnya dipakai lagi, anggaran putaran diisi ulang, dan jawaban
+ * baru disambung di pesan yang sama. Hanya untuk jawaban terakhir di cabangnya.
+ */
+export async function resumeWork(conversationId: string, messageId: string) {
+  const job = claim(conversationId, messageId);
+  try {
+    const msg = await db.messages.get(messageId);
+    const hasChildren = msg ? (childrenMap(await db.messages.where("conversationId").equals(conversationId).toArray()).get(msg.id)?.length ?? 0) > 0 : true;
+    if (!msg || msg.role !== "assistant" || hasChildren) return release(job);
+    const text = msg.content.trimEnd();
+    job.base = { text: text ? `${text}\n\n` : "", reasoning: msg.reasoning ?? "", reasoningMs: msg.reasoningMs ?? null, usage: msg.usage };
+    job.resume = true;
+    await db.messages.update(messageId, { status: "streaming", error: null, finishReason: null, workStop: null, updatedAt: Date.now() });
+  } catch (e) {
+    release(job);
+    throw e;
+  }
+  void runAssistant(job);
+}
+
+/** "Cukup": menutup pemberitahuan pekerjaan yang berhenti. */
+export async function dismissWorkStop(messageId: string) {
+  await db.messages.update(messageId, { workStop: null });
+}
+
 const AUTO_RETRY_WINDOW_MS = 30 * 60_000;
 const RECONNECT_DELAY_MS = 1500;
 
@@ -416,11 +445,12 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     const forceWeb = !!userMsg?.web;
     const vision = effectiveCapabilities(model).vision !== false;
     const toolCapable = effectiveCapabilities(model).tools !== false && !model.overrides.rejectedParams?.includes("tools");
-    const searchKey = toolCapable && !base && (forceWeb || settings.autoSearch) ? await readSecret(searchKeyName(settings.searchProvider)) : null;
+    const working = !base || !!job.resume;
+    const searchKey = toolCapable && working && (forceWeb || settings.autoSearch) ? await readSecret(searchKeyName(settings.searchProvider)) : null;
     const webTools = searchKey?.status === "ok" ? toolDefinitions(settings) : [];
     // Akses HP (docs/BLUEPRINT.md 15.G): tidak butuh kunci pencarian, hanya pengaturan dan izin Android.
     const phone = await phoneState(settings);
-    const withTools = toolCapable && !base;
+    const withTools = toolCapable && working;
     const phoneTools = withTools ? [...phoneToolDefinitions(phone, vision), ...writeToolDefinitions(phone), ...batchToolDefinitions(phone), ...contentSearchDefinitions(phone)] : [];
     // Ingatan dan pengingat (docs/BLUEPRINT.md 15.M) tidak butuh izin HP.
     const memoryTools = withTools ? memoryToolDefinitions() : [];
@@ -430,6 +460,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     const allTools = [...webTools, ...phoneTools, ...memoryTools, ...reminderTools, ...planTools];
     const tools = allTools.length ? allTools : undefined;
     const guides = [
+      allTools.length ? WORK_GUIDE : "",
       webTools.length ? (forceWeb ? `${TOOL_GUIDE}\n\n${FORCE_WEB_NOTE}` : TOOL_GUIDE) : "",
       phoneTools.length ? `${phoneGuide(phone)}${phone.files === "on" ? `\n${WRITE_GUIDE}` : ""}` : "",
       memoryTools.length ? memoryGuide(settings.memoryAuto) : "",
@@ -447,7 +478,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       toolMemo: phoneMemo,
       inlineImages: settings.inlineImages,
       path,
-      continuation: base?.text,
+      continuation: job.resume ? undefined : base?.text,
       persona: conv.persona,
       userName: settings.userName,
       address: settings.address,
@@ -468,7 +499,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         tools: withTools ? tools : undefined,
       });
     let body = bodyFor([], !!tools);
-    await update({ contextTrimmed: ctx.trimmed, toolSteps: [], sources: [] });
+    await update(job.resume ? { contextTrimmed: ctx.trimmed, workStop: null } : { contextTrimmed: ctx.trimmed, toolSteps: [], sources: [], workStop: null });
     if (await stoppedEarly()) return;
 
     if (settings.keepAwake) {
@@ -484,15 +515,34 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     }, SAVE_EVERY_MS);
 
     try {
-      // Putaran alat: model meminta alat, Mei menjalankannya, hasilnya dikirim balik, sampai model
-      // menjawab tanpa meminta alat lagi atau batas langkah tercapai.
+      // Putaran alat (docs/BLUEPRINT.md 15.D, 15.R): model meminta alat, Mei menjalankannya, hasilnya
+      // dikirim balik, sampai model menjawab tanpa meminta alat lagi. Batasnya per putaran (satu giliran
+      // model, berapa pun alat yang diminta sekaligus) ditambah batas keras jumlah panggilan.
+      // - Teks yang ditulis bersama permintaan alat adalah catatan kerja: disimpan di langkahnya
+      //   (tampil di blok Aktivitas), bukan di jawaban. Kecuali setelah persetujuan (laporan untuk
+      //   pengguna) atau jika alatnya hanya ingatan (jawabannya sudah lengkap; tidak ada giliran lagi).
+      // - Batas tercapai: alat dimatikan dan model diminta merangkum. Jawaban kosong setelah alat:
+      //   diminta sekali lagi. Keduanya ditandai `workStop` agar pengguna bisa Lanjutkan.
       const extra: WireMessage[] = [];
-      const steps: ToolStep[] = [];
-      const sources: Source[] = [];
+      const steps: ToolStep[] = job.resume ? [...(msg.toolSteps ?? [])] : [];
+      const sources: Source[] = job.resume ? [...(msg.sources ?? [])] : [];
       const earlierSteps = path.flatMap((m) => m.toolSteps ?? []);
+      const seen = new Set(steps.map(callKey));
+      let round = Math.max(0, ...steps.map((st) => st.round ?? 0));
+      let roundsUsed = 0;
+      let callsUsed = 0;
       let imagesSent = 0;
-      const maxSteps = Math.max(1, settings.maxToolSteps);
+      const maxRounds = Math.max(1, settings.maxToolSteps);
       let rateWaits = 0;
+      let toolsOn = !!tools;
+      let limitHit = false;
+      let nudged = false;
+      let prevApproval = false;
+      const answerStart = () => (steps.length ? Math.max(baseText.length, ...steps.map((st) => st.textOffset ?? 0)) : baseText.length);
+      if (job.resume) {
+        extra.push(...rebuildWork(steps, baseText), { role: "user", content: RESUME_NOTE });
+        body = bodyFor(extra, toolsOn);
+      }
       for (;;) {
         const turnStart = text;
         let calls: ToolCall[] = [];
@@ -531,27 +581,63 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
           }
           throw e;
         }
-        if (!calls.length || steps.length >= maxSteps) break;
+        // Permintaan alat saat alat sudah dimatikan diabaikan; teksnya dianggap jawaban.
+        if (!toolsOn) calls = [];
+        if (!calls.length) {
+          const answered = cleanModelText(text.slice(answerStart())).trim();
+          if (!answered && steps.length && !nudged && finishReason !== "length") {
+            nudged = true;
+            text = turnStart;
+            extra.push({ role: "user", content: FINAL_NOTE });
+            toolsOn = false;
+            body = bodyFor(extra, false);
+            continue;
+          }
+          break;
+        }
 
-        // Teks pengantar sebelum memanggil alat ("Saya carikan dulu…") tetap bagian jawaban; langkah
-        // alat tampil di bawahnya, lalu jawaban berlanjut sebagai paragraf baru.
-        const pre = cleanModelText(text.slice(turnStart.length));
-        text = pre.trim() ? `${turnStart}${pre.trimEnd()}\n\n` : turnStart;
+        round++;
+        roundsUsed++;
+        const pre = cleanModelText(text.slice(turnStart.length)).trim();
+        const silent = calls.every((c) => SILENT_TOOLS.has(c.name));
+        const keep = !!pre && (silent || prevApproval);
+        text = keep ? `${turnStart}${pre}\n\n` : turnStart;
         const textOffset = text.length;
         extra.push({
           role: "assistant",
-          content: pre.trim() || null,
-          tool_calls: calls.map((c, i) => ({ id: c.id || `call_${steps.length + i}`, type: "function", function: { name: c.name, arguments: c.arguments || "{}" } })),
+          content: pre || null,
+          tool_calls: calls.map((c, i) => ({ id: c.id || `call_${round}_${i}`, type: "function", function: { name: c.name, arguments: c.arguments || "{}" } })),
         });
         const images: WirePart[] = [];
+        let narration = keep ? "" : pre;
+        let approvalThisRound = false;
         for (const [i, c] of calls.entries()) {
-          const callId = c.id || `call_${steps.length}`;
-          if (steps.length >= maxSteps) {
-            extra.push({ role: "tool", tool_call_id: callId, content: "Skipped: step limit reached. Answer with what you have." });
+          const callId = c.id || `call_${round}_${i}`;
+          const args = parseArgs(c.arguments);
+          const k = callKey({ name: c.name, args });
+          if (callsUsed >= MAX_CALLS) {
+            extra.push({ role: "tool", tool_call_id: callId, content: "Skipped: the tool-call limit for this reply was reached. Answer with what you have." });
             continue;
           }
-          const args = parseArgs(c.arguments);
-          const step: ToolStep = { id: `${callId}-${i}`, name: c.name, args, status: "running", summary: "", startedAt: Date.now(), textOffset };
+          if (seen.has(k)) {
+            extra.push({ role: "tool", tool_call_id: callId, content: DUPLICATE_NOTE });
+            continue;
+          }
+          seen.add(k);
+          callsUsed++;
+          const step: ToolStep = {
+            id: `${callId}-${round}-${i}`,
+            name: c.name,
+            args,
+            status: "running",
+            summary: "",
+            startedAt: Date.now(),
+            textOffset,
+            round,
+            callId,
+            ...(narration ? { narration } : {}),
+          };
+          narration = "";
           steps.push(step);
           const save = () => update({ toolSteps: [...steps], sources: [...sources] });
           await save();
@@ -574,7 +660,8 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
             await save();
             throw e;
           }
-          Object.assign(step, out.step, { endedAt: Date.now() });
+          Object.assign(step, out.step, { endedAt: Date.now(), result: out.content.length > RESULT_KEEP ? `${out.content.slice(0, RESULT_KEEP)}\n[... cut ...]` : out.content });
+          if (step.approval) approvalThisRound = true;
           await save();
           extra.push({ role: "tool", tool_call_id: callId, content: out.content });
           for (const img of out.images ?? []) {
@@ -586,28 +673,40 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         // Gambar tidak bisa dikirim di pesan alat, jadi dikirim sebagai pesan user setelahnya.
         if (images.length) extra.push({ role: "user", content: [{ type: "text", text: "Images from the tool results above (sent by the app, not typed by the user):" }, ...images] });
         if (await stoppedEarly()) return;
-        body = bodyFor(extra, steps.length < maxSteps);
+        // Jawaban sudah lengkap dan alatnya hanya menyimpan ingatan: tidak perlu giliran lagi.
+        if (silent && keep) break;
+        prevApproval = approvalThisRound;
+        const out = roundsUsed >= maxRounds || callsUsed >= MAX_CALLS;
+        if (out && !limitHit) {
+          limitHit = true;
+          extra.push({ role: "user", content: LIMIT_NOTE });
+        }
+        toolsOn = !!tools && !out;
+        body = bodyFor(extra, toolsOn);
       }
       if (reasoningStart !== null && reasoningMs === null) reasoningMs = Date.now() - reasoningStart;
       cleanupLocal();
       usage = addUsage(base?.usage ?? null, usage);
-      // Hanya sumber yang disitasi yang tampil (nomornya tetap sama dengan di teks); jika model tidak
-      // menyitasi apa pun, semua sumber yang dibaca ditampilkan.
-      const cited = new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
-
       const exhausted = finishReason === "length" && !text.slice(baseText.length).trim();
+      // Tanpa teks apa pun untuk pengguna setelah alat berjalan: tandai agar bisa Lanjutkan.
+      const wrote = cleanModelText(text.slice(baseText.length)).trim();
+      const workStop = limitHit ? "limit" : steps.length && !wrote && !exhausted ? "no_answer" : null;
       const finalSources = (await db.messages.get(id))?.sources ?? [];
       // Sisa sintaks alat yang bocor ke teks dibersihkan sebelum disimpan, agar riwayat tidak
       // mengajari model menirunya. Bagian sebelum langkah alat sudah bersih, jadi posisinya tetap.
-      const lastOffset = Math.max(0, ...steps.map((s) => s.textOffset ?? 0));
-      text = text.slice(0, lastOffset) + cleanModelText(text.slice(lastOffset));
+      const lastOffset = answerStart();
+      text = (text.slice(0, lastOffset) + cleanModelText(text.slice(lastOffset))).trimEnd();
       await settle({
         content: text,
         reasoning: reasoning || null,
         reasoningMs,
         usage,
         finishReason,
-        sources: finalSources.some((x) => cited.has(x.n)) ? finalSources.filter((x) => cited.has(x.n)) : finalSources,
+        // Semua sumber disimpan; daftar sumber memisahkan yang dikutip dari yang hanya dibaca.
+        sources: finalSources,
+        workStop,
+        // Hasil alat hanya disimpan selama pekerjaan bisa dilanjutkan, agar database dan cadangan tetap kecil.
+        ...(workStop || !steps.length ? {} : { toolSteps: steps.map(({ result: _r, ...st }) => st) }),
         status: exhausted ? "error" : "complete",
         error: exhausted ? { code: "reasoning_exhausted", message: "" } : null,
       });
@@ -661,6 +760,64 @@ async function queue(job: Job, at: number, attempt: { rate: number; param: numbe
       await runAssistant(job, { ...attempt, rate: attempt.rate + 1 });
     })().catch(() => release(job));
   }, Math.max(0, at - Date.now()));
+}
+
+/** Alat yang tidak butuh giliran model sesudahnya jika jawabannya sudah ditulis (v1.7). */
+const SILENT_TOOLS = new Set(["remember", "forget"]);
+/** Batas keras panggilan alat per jawaban (v1.7), di samping batas putaran dari pengaturan. */
+const MAX_CALLS = 30;
+/** Panjang hasil alat yang disimpan di langkah untuk Lanjutkan. */
+const RESULT_KEEP = 6000;
+
+const WORK_GUIDE = `How replies with tools are shown: text you write in the same turn as
+a tool call appears only as a small work note above the answer, not as
+the answer. Keep that note to one short sentence about what you will
+check next, or write none. Write the complete answer after your last
+tool call, and never repeat an answer you already gave. Exceptions:
+right after the user approves or rejects an action card, open with a
+short report for the user; and when you only call remember or forget,
+you may write the whole answer in that same turn (nothing comes after).`;
+
+const LIMIT_NOTE = `(Sent by the app, not typed by the user.) The tool limit for this reply is reached, so tools are off now. Write your final answer from the results above: give what you found, and say plainly what is still unchecked. The user can tap "Lanjutkan" to let you continue.`;
+const FINAL_NOTE = `(Sent by the app, not typed by the user.) You have not written an answer yet. Write your final answer to the user now from the tool results above. Do not call tools.`;
+const DUPLICATE_NOTE = "Skipped: you already made this exact call earlier in this reply. Use that result, or change the arguments.";
+const RESUME_NOTE = `(Sent by the app, not typed by the user.) The user tapped "Lanjutkan". Continue the task from where you stopped; your earlier tool calls and results are above. Do not redo finished steps. When done, write the complete final answer.`;
+
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v as object).sort().map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(v);
+}
+
+/** Kunci panggilan alat untuk mengenali panggilan yang sama persis (v1.7). */
+function callKey(st: Pick<ToolStep, "name" | "args">): string {
+  return `${st.name}:${stable(st.args)}`;
+}
+
+/**
+ * Menyusun ulang percakapan alat dari langkah yang tersimpan, untuk Lanjutkan (v1.7): satu pesan
+ * assistant per putaran berisi panggilan alatnya, diikuti hasilnya, lalu jawaban yang sudah ada.
+ */
+function rebuildWork(steps: ToolStep[], answer: string): WireMessage[] {
+  const out: WireMessage[] = [];
+  const rounds = new Map<string, ToolStep[]>();
+  steps.forEach((st, i) => {
+    const k = st.round !== undefined ? `r${st.round}` : `s${i}`;
+    rounds.set(k, [...(rounds.get(k) ?? []), st]);
+  });
+  let n = 0;
+  for (const group of rounds.values()) {
+    const ids = group.map((st) => st.callId || `call_resume_${n++}`);
+    out.push({
+      role: "assistant",
+      content: group[0].narration || null,
+      tool_calls: group.map((st, i) => ({ id: ids[i], type: "function", function: { name: st.name, arguments: JSON.stringify(st.args ?? {}) } })),
+    });
+    group.forEach((st, i) => out.push({ role: "tool", tool_call_id: ids[i], content: st.result ?? (st.status === "error" ? `Error: ${st.error ?? st.summary}` : st.summary || "Done.") }));
+  }
+  const text = cleanModelText(answer).trim();
+  if (text) out.push({ role: "assistant", content: text });
+  return out;
 }
 
 function addUsage(a: TokenUsage | null, b: TokenUsage | null): TokenUsage | null {

@@ -29,7 +29,7 @@ Catatan: "Versi 2.x" di atas adalah versi dokumen ini, bukan versi aplikasi.
 12. [Library dan dependencies](#12-library-dan-dependencies)
 13. [Roadmap](#13-roadmap)
 14. [Kriteria keberhasilan v1](#14-kriteria-keberhasilan-v1)
-15. [Fitur setelah v1 (roadmap v1.1–v1.6)](#15-fitur-setelah-v1-roadmap-v11v16)
+15. [Fitur setelah v1 (roadmap v1.1–v1.7)](#15-fitur-setelah-v1-roadmap-v11v17)
 16. [Perubahan dari blueprint v1.0](#16-perubahan-dari-blueprint-v10)
 
 ---
@@ -1075,7 +1075,7 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ---
 
-## 15. Fitur setelah v1 (roadmap v1.1–v1.6)
+## 15. Fitur setelah v1 (roadmap v1.1–v1.7)
 
 Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan rancangan "Fitur v2" sebelumnya.
 
@@ -1095,6 +1095,7 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 | v1.4 | Mei yang ingat dan menulis: Ingatan Mei, tulis dan edit file, Pengingat, Input suara, ringkasan dan alasan tolak di kartu persetujuan, tawaran tindak lanjut dari lampiran (15.M) |
 | v1.5 | Kerja tuntas: kartu rencana, alat batch, format CSV/XLSX/PPTX/EPUB, simpan halaman web, cari berdasarkan isi teks (15.N) |
 | v1.6 | Mei membaca foto: teks di foto (OCR) dan label objek di HP untuk pencarian galeri (15.O). Pemantauan, jadwal, dan ringkasan pagi dipindah ke Opsional (15.K) |
+| v1.7 | Alur respon baru: blok Aktivitas, jawaban akhir terpisah, batas per putaran dan Lanjutkan, `find_files` dengan total, kartu visual, sumber sebagai ikon situs dan bottom sheet (15.R). Komputer Mei (VPS) ditunda |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
 
 Roadmap v1.4–v1.6 disepakati 17 Desember 2026, dari daftar kebutuhan yang disusun Mei sendiri ("Kebutuhan Fitur Mei"). Yang tidak dikerjakan dari daftar itu ada di 15.P.
@@ -1290,6 +1291,42 @@ Disepakati 17 Desember 2026.
 - **Membaca layar atau aplikasi yang sedang dipakai:** butuh izin Aksesibilitas atau statistik penggunaan; risiko privasi tidak sebanding.
 - **Verifikasi mandiri setiap 10 aksi:** alat sudah memeriksa setiap aksi (tidak menimpa, mencatat yang gagal).
 - **Membersihkan sampah lebih dari 30 hari:** sudah berjalan sejak v1.3.
+
+### R. v1.7: Alur respon baru (disepakati 18 Desember 2026)
+
+Latar belakang: dua masalah di v1.6. (1) "Ada berapa file musik dan berapa ukurannya?" berakhir tanpa jawaban: `find_files` hanya mengembalikan maksimal 50 file tanpa total, batas 8 dihitung per panggilan alat (pencarian 6 format sekaligus menghabiskan 6), dan saat batas tercapai jawaban bisa tertutup kosong tanpa pemberitahuan. (2) Jawaban terulang: teks sebelum alat menjadi bagian jawaban, lalu setelah `remember` model menjawab sekali lagi. Mockup: `mockups-alur` (13 layar), disetujui pengguna. Rujukan: [Anthropic, Writing effective tools for agents](https://www.anthropic.com/research/writing-tools-for-agents) (alat mengembalikan ringkasan bermakna, pemotongan selalu disebut), dan pola "jawaban akhir terpisah dari catatan kerja" ([Dify PR #38999](https://github.com/langgenius/dify/pull/38999)).
+
+**Tampilan**
+- **Blok Aktivitas** per jawaban: berpikir, catatan kerja Mei, dan langkah alat dalam satu garis waktu. Terbuka selama alat bekerja, terlipat sendiri begitu jawaban muncul menjadi satu baris ("Bekerja 5 dtk · 1 langkah", "Membaca 3 sumber · 14 dtk"). Tiap langkah bisa diketuk untuk melihat hasilnya (hasil pencarian, daftar file ringkas). Langkah gagal berwarna kuning dengan alasannya. Baris akhir "Selesai" (dengan jumlah putaran jika lebih dari satu).
+- **Jawaban akhir** di luar blok Aktivitas, hanya berisi jawaban.
+- **Blok Aktivitas kedua** hanya muncul setelah persetujuan di tengah pekerjaan: teks Mei sesudah pengguna menyetujui/menolak adalah laporan untuk pengguna dan tetap di jawaban; langkah berikutnya punya blok sendiri.
+- **Kartu hasil** (file, foto, agenda, kontak, penyimpanan) hanya di bawah jawaban akhir, hasil terakhir per jenis. Kartu persetujuan tetap di tempatnya, tidak ikut terlipat.
+- **Kartu ringkasan file**: `find_files` dengan lebih dari 10 hasil tampil sebagai kartu angka (total file dan ukuran, rincian per format, folder terbesar) dengan **Lihat semua file** (bottom sheet, maks. 300 file; ketuk = buka, + = lampirkan).
+- **Sumber**: ikon situs bulat yang menumpuk + "Sumber" di baris aksi. Diketuk membuka bottom sheet: "Dikutip" (dengan nomor kutipan) lalu "Juga dibaca". Ketuk = buka situs, tekan lama = salin link. Semua sumber yang dibaca disimpan (sebelumnya hanya yang dikutip).
+- **Ikon situs** (keputusan pengguna: opsi a) diunduh langsung dari situsnya lewat HTTP native: ikon dari `<link rel="icon">` halaman yang dibuka Mei, lalu `/apple-touch-icon.png`, lalu `/favicon.ico`. Maks. 150 KB, 3 unduhan sekaligus. Disimpan di tabel `favicons` (schema 6; 30 hari, gagal dicoba lagi setelah 7 hari), tidak ikut cadangan, terhapus saat "Hapus semua data". Selama belum ada atau gagal: dua huruf domain dengan warna tetap. Tidak memakai layanan ikon pihak ketiga, jadi daftar situs yang dibaca tidak terkirim ke Google atau DuckDuckGo; situs dari hasil pencarian yang tidak dibuka menerima satu permintaan kecil.
+- **Pemberitahuan berhenti**: "Mei berhenti di batas putaran" atau "Mei berhenti sebelum menjawab", dengan **Lanjutkan** dan **Cukup**.
+
+**Alur di mesin chat** (`chat.service.ts`)
+- Teks yang ditulis bersama permintaan alat disimpan sebagai `ToolStep.narration` (catatan kerja), bukan di `content`. Pengecualian: setelah persetujuan, atau jika alatnya hanya `remember`/`forget`.
+- Jika model sudah menulis jawaban dan hanya memanggil `remember`/`forget`, tidak ada giliran model lagi.
+- Batas per **putaran** (satu giliran model, berapa pun alat sekaligus), pengaturan 4/8/12 (bawaan 8), ditambah batas keras 30 panggilan per jawaban. Saat batas tercapai: alat dimatikan, model diminta merangkum yang sudah dan belum diperiksa, pesan ditandai `workStop: "limit"`.
+- Jawaban kosong setelah alat: model diminta sekali lagi menulis jawaban akhir tanpa alat. Jika tetap kosong: `workStop: "no_answer"`.
+- **Lanjutkan** (`resumeWork`): langkah dan hasil alat disusun ulang menjadi percakapan alat (`ToolStep.callId`, `round`, `result` maks. 6.000 karakter), anggaran putaran diisi ulang, jawaban baru disambung di pesan yang sama. `result` dibuang dari database setelah jawaban selesai tanpa `workStop`.
+- Panggilan alat yang sama persis (nama + argumen, urutan kunci diabaikan) tidak dijalankan ulang; model diberi tahu hasilnya sudah ada.
+- Hasil alat yang gagal berisi petunjuk langkah berikutnya ("jangan ulangi panggilan yang sama", untuk halaman: "buka hasil lain"). Halaman yang menolak (401/403/429) tampil "ditolak situs".
+- Prompt: `WORK_GUIDE` (catatan kerja satu kalimat, jawaban lengkap setelah alat terakhir, tidak mengulang jawaban).
+
+**Alat**
+- `find_files`: parameter `kind` (audio, video, image, document, archive, apk; lewat jenis MediaStore dan ekstensi). Selalu mengembalikan jumlah dan ukuran **semua** file yang cocok, rincian per ekstensi (8 teratas) dan per folder (6 teratas), lalu daftar contoh dengan keterangan "Showing the 20 newest of 1,284". Native: `PhoneFiles.search` menghitung seluruh kursor MediaStore; hanya file yang ditampilkan yang dicek ada di disk.
+- `list_folder`: total folder, file, dan ukuran; maksimal 150 item dikirim ke model, dengan saran memakai `find_files` untuk folder besar.
+
+**Kartu visual dari Mei** (blok ` ```kartu `)
+- Seperti `pilihan` dan `dokumen`: teks Markdown biasa yang digambar aplikasi, jadi berfungsi di semua model. Satu bagian per baris `kunci: nilai`, sel dipisah `|`.
+- Bagian: `judul`, `angka` (nilai | keterangan; naik hijau, turun merah), `garis` (label nilai | …, 3–24 titik), `batang` (label | angka | teks, maks. 8 baris), `kolom` + `baris` (perbandingan 2–4 kolom, `*` menandai pilihan dan nilai terbaik), `waktu` (tanggal | kejadian), `daftar` (label | nilai), `bagian` (judul bagian), `sumber` (nomor sumber).
+- Aturan di prompt (`CARD_GUIDE`): hanya jika visual lebih jelas, maksimal 2 per jawaban, angka dari internet wajib `sumber`, tidak untuk jumlah file HP (kartu itu dibuat aplikasi dari hasil alat).
+- Selama mengalir tampil kerangka; format yang tidak terbaca tampil sebagai teks biasa. Salin dan Bagikan mengubah kartu menjadi teks. Digambar dengan CSS dan SVG kecil, tanpa library grafik.
+
+**Status v1.7: selesai di kode.** Diuji di browser dengan gateway tiruan: ucapan terima kasih + ingatan (satu permintaan model, satu jawaban), riset web dengan catatan kerja, halaman ditolak, kartu, dan sumber; batas putaran lalu Lanjutkan; jawaban kosong lalu diminta ulang; panggilan sama persis dilewati. Kartu ringkasan file diuji dengan data tiruan; penghitungan native diuji di HP.
 
 ### K. Opsional (tidak dijadwalkan)
 

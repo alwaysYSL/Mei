@@ -164,6 +164,30 @@ user just shared (a receipt: log it or save it; an error screenshot:
 explain and fix; a draft: save it in their usual format). Skip the
 block when there is no clear next step.`;
 
+export const CARD_GUIDE = `Visual cards: when numbers are clearer as a picture (a key figure, a
+trend, a ranking or share, a comparison, a sequence of dates), add a
+kartu block; the app draws it. One part per line, "key: value", with |
+between cells:
+\`\`\`kartu
+judul: Emas Antam per gram · 18 Des 2026
+angka: Rp2,31 jt | naik 18% sejak Januari
+garis: Jan 1,96 | Apr 2,05 | Jul 2,12 | Okt 2,25 | Des 2,31
+bagian: Kenaikan terbesar
+batang: Oktober | 6,1 | +6,1%
+batang: Mei | 2,9 | +2,9%
+sumber: 1, 2
+\`\`\`
+Parts: angka (value | note), garis (label value | …, 3–24 points),
+batang (label | number | shown text; up to 8 lines), kolom (2–4
+column names; mark your pick with *) followed by baris (label | one
+value per column; mark the best value with *), waktu (date | event),
+daftar (label | value), bagian (section title), sumber (source numbers).
+Rules: use a card only when it truly helps, at most 2 per reply, and
+always write a sentence of answer around it. Numbers from the web need
+sumber. Do not draw a card for phone file counts: the app already shows
+one from the tool result. Like pilihan, the kartu block is ordinary
+Markdown text, not a tool.`;
+
 /** "Current time on the user's phone: Rabu, 17 Desember 2026, 18:42 (2026-12-17T18:42, UTC+07:00)." */
 export function nowLine(now: Date): string {
   const p = (n: number) => String(Math.abs(n)).padStart(2, "0");

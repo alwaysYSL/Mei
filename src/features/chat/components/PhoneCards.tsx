@@ -1,6 +1,10 @@
-import { ChevronDown, Copy, ExternalLink, HardDrive, MessageSquare, Phone as PhoneIcon, Play, Plus, Share2 } from "lucide-react";
+import { ChevronDown, Copy, ExternalLink, Folder, HardDrive, List, MessageSquare, Phone as PhoneIcon, Play, Plus, Share2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import type { EventInfo, FileInfo, MediaInfo, StepOutput, ToolStep } from "../../../core/db/types";
+import type { EventInfo, FileInfo, FileStats, MediaInfo, StepOutput, ToolStep } from "../../../core/db/types";
+import { getSettings } from "../../../core/db/repositories/settings";
+import { findFilesQuery } from "../../tools/phone-tools";
+import type { CardSpec } from "../../response/cards";
+import { VisualCard } from "../../response/VisualCard";
 import { copyText, haptic } from "../../../core/platform/native";
 import { mimeOf, Phone, readPhoneFile } from "../../../core/platform/phone";
 import { openFile } from "../../../core/platform/mei-system";
@@ -9,9 +13,10 @@ import { attachFiles } from "../../attachments/attach";
 import { fileBadge, fmtBytes, fmtDate, fmtDay, fmtTime } from "../../phone/format";
 import { toRel } from "../../phone/paths";
 
-// Kartu hasil alat HP di bawah baris alat (mockup v1.3 nomor 3, 4, 5, 8, 11): file, foto, agenda,
-// kontak, dan penyimpanan. Untuk tiap jenis hanya hasil terakhir yang tampil, agar jawaban yang
-// memakai beberapa langkah tidak penuh kartu.
+// Kartu hasil alat HP di bawah jawaban akhir (mockup v1.3 nomor 3, 4, 5, 8, 11; v1.7 mockup alur
+// nomor 2): file, foto, agenda, kontak, dan penyimpanan. Untuk tiap jenis hanya hasil terakhir yang
+// tampil, agar jawaban yang memakai beberapa langkah tidak penuh kartu. Hasil langkah sebelumnya bisa
+// dibuka di blok Aktivitas.
 
 const pill = "ripple flex items-center gap-1.5 rounded-pill border border-line px-2.5 py-1.5 text-[12px]";
 
@@ -341,13 +346,66 @@ function latestOutputs(steps: ToolStep[]): { step: ToolStep; out: StepOutput }[]
   return [...byType.values()].sort((a, b) => steps.indexOf(a.step) - steps.indexOf(b.step));
 }
 
+/** Hasil find_files lebih dari ini tampil sebagai kartu ringkasan, bukan kartu per file (v1.7). */
+const STATS_FROM = 10;
+
+type FilesOut = Extract<StepOutput, { type: "files" }>;
+
+/**
+ * Kartu ringkasan file (v1.7, mockup alur nomor 2): jumlah dan ukuran semua file yang cocok,
+ * rincian per format dan folder terbesar, dan "Lihat semua file" yang membuka daftar lengkap.
+ */
+function FileStatsCard({ step, out, stats, draftKey }: { step: ToolStep; out: FilesOut; stats: FileStats; draftKey: string }) {
+  const openSheet = useUi((s) => s.openListSheet);
+  const label = out.label ? `File ${out.label}` : "File yang cocok";
+  const top = stats.byExt.slice(0, 4);
+  const restCount = stats.count - top.reduce((n, x) => n + x.count, 0);
+  const restBytes = stats.bytes - top.reduce((n, x) => n + x.bytes, 0);
+  const rows = [...top.map((x) => ({ label: x.key.toUpperCase(), count: x.count, bytes: x.bytes })), ...(restCount > 0 ? [{ label: "Lainnya", count: restCount, bytes: restBytes }] : [])];
+  const n = (x: number) => x.toLocaleString("id-ID");
+  const spec: CardSpec = {
+    parts: [
+      { t: "angka", value: `${n(stats.count)} file · ${fmtBytes(stats.bytes)}` },
+      { t: "batang", rows: rows.map((r) => ({ label: r.label, value: r.bytes, display: `${n(r.count)} · ${fmtBytes(r.bytes)}` })) },
+      ...(stats.byFolder.length > 1
+        ? [{ t: "bagian" as const, title: "Folder terbesar" }, { t: "daftar" as const, items: stats.byFolder.slice(0, 3).map((f) => ({ label: f.key, value: `${n(f.count)} · ${fmtBytes(f.bytes)}` })) }]
+        : []),
+    ],
+    sources: [],
+  };
+  return (
+    <VisualCard
+      spec={spec}
+      caption={
+        <>
+          <Folder size={13} /> {label} di HP
+        </>
+      }
+      footer={
+        <button
+          type="button"
+          className={`${pill} mt-3`}
+          onClick={() => {
+            haptic.tap();
+            void getSettings().then((settings) =>
+              openSheet({ kind: "files", query: findFilesQuery(step.args, settings, 300), title: `${label} · ${n(stats.count)}`, total: stats.count, draftKey }),
+            );
+          }}
+        >
+          <List size={13} /> Lihat semua file
+        </button>
+      }
+    />
+  );
+}
+
 export function PhoneOutputs({ steps, draftKey }: { steps: ToolStep[]; draftKey: string }) {
   const list = latestOutputs(steps);
   if (!list.length) return null;
-  const render = (out: StepOutput): ReactNode => {
+  const render = (step: ToolStep, out: StepOutput): ReactNode => {
     switch (out.type) {
       case "files":
-        return <Files files={out.files} draftKey={draftKey} />;
+        return out.stats && out.total > STATS_FROM ? <FileStatsCard step={step} out={out} stats={out.stats} draftKey={draftKey} /> : <Files files={out.files} draftKey={draftKey} />;
       case "photos":
         return <Photos items={out.items} viewed={out.viewed} />;
       case "events":
@@ -361,7 +419,7 @@ export function PhoneOutputs({ steps, draftKey }: { steps: ToolStep[]; draftKey:
   return (
     <div className="mb-2">
       {list.map(({ step, out }) => (
-        <div key={step.id}>{render(out)}</div>
+        <div key={step.id}>{render(step, out)}</div>
       ))}
     </div>
   );

@@ -1,6 +1,7 @@
 import type { WireTool } from "../../core/api/request-builder";
 import type { Settings } from "../../core/db/repositories/settings";
 import type { Approval, ApprovalItem, EventInfo, FileInfo, MediaInfo, ToolStep, UndoOp } from "../../core/db/types";
+import { RETRY_HINT } from "./hints";
 import { isNative } from "../../core/platform";
 import { accessStatus, Phone, readPhoneFile, type PhoneCalendar, type PhoneEvent, type PhoneFile } from "../../core/platform/phone";
 import { kindOf, processFile } from "../attachments/process";
@@ -52,9 +53,10 @@ export function phoneToolDefinitions(state: PhoneState, vision: boolean): WireTo
     t.push(
       fn(
         "find_files",
-        "Search files on the phone by name, type, folder, date, or size. Returns paths relative to internal storage.",
+        "Search files on the phone by name, kind, type, folder, date, or size. Always returns the total count and total size of ALL matching files, with a breakdown by extension and by folder, plus a short list of matches. Use the totals to answer \"how many\" or \"how big\" questions in one call; never page through results to count. Paths are relative to internal storage.",
         {
           query: str("Words that must appear in the file name. Optional."),
+          kind: { type: "string", enum: ["audio", "video", "image", "document", "archive", "apk"], description: "File kind. audio = music, recordings, voice notes. Optional; prefer it over listing extensions." },
           extensions: { type: "array", items: { type: "string" }, description: 'File extensions without dot, e.g. ["pdf","docx"]. Optional.' },
           folder: str('Only inside this folder, e.g. "Download". Optional.'),
           modified_after: str("ISO date or datetime. Optional."),
@@ -238,6 +240,26 @@ function parseTime(v: unknown): number | undefined {
 const isDateOnly = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim());
 const utcDay = (s: string) => Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
 const DAY = 24 * 3600 * 1000;
+
+/** Label jenis file untuk kartu dan baris langkah (v1.7). */
+export const KIND_LABEL: Record<string, string> = { audio: "musik", video: "video", image: "foto", document: "dokumen", archive: "arsip", apk: "APK" };
+
+/** Argumen pencarian file native dari argumen find_files (juga dipakai daftar lengkap di kartu). */
+export function findFilesQuery(a: Record<string, unknown>, settings: Settings, limit: number): Record<string, unknown> {
+  const folder = typeof a.folder === "string" && a.folder.trim() ? toRel(toAbs(a.folder)) : "";
+  return {
+    query: args(a.query, ""),
+    extensions: Array.isArray(a.extensions) ? a.extensions.map((x) => String(x).replace(/^\./, "").toLowerCase()) : [],
+    kind: typeof a.kind === "string" && a.kind in KIND_LABEL ? a.kind : "",
+    folder,
+    after: parseTime(a.modified_after) ?? 0,
+    before: parseTime(a.modified_before) ?? 0,
+    minSize: Math.round(Number(a.min_size_mb ?? 0) * 1024 * 1024) || 0,
+    sort: args(a.sort, "date"),
+    limit,
+    excluded: settings.excludedFolders,
+  };
+}
 
 function fileInfo(f: PhoneFile): FileInfo {
   return { path: f.path, name: f.name, size: f.size, modified: f.modified, dir: f.dir };
@@ -533,31 +555,40 @@ export async function runPhoneTool(name: string, a: Record<string, unknown>, ctx
   try {
     switch (name) {
       case "find_files": {
-        const folder = typeof a.folder === "string" && a.folder.trim() ? toRel(toAbs(a.folder)) : "";
-        const r = await Phone.searchFiles({
-          query: args(a.query, ""),
-          extensions: Array.isArray(a.extensions) ? a.extensions.map((x) => String(x).replace(/^\./, "").toLowerCase()) : [],
-          folder,
-          after: parseTime(a.modified_after) ?? 0,
-          before: parseTime(a.modified_before) ?? 0,
-          minSize: Math.round(Number(a.min_size_mb ?? 0) * 1024 * 1024) || 0,
-          sort: args(a.sort, "date"),
-          limit: Math.min(50, Math.max(1, Number(a.limit) || 20)),
-          excluded: settings.excludedFolders,
-        });
+        const r = await Phone.searchFiles(findFilesQuery(a, settings, Math.min(50, Math.max(1, Number(a.limit) || 20))));
         const files = r.files.map(fileInfo);
-        if (!files.length) return { content: "No files found. Try fewer words, another folder, or no extension filter.", step: { status: "done", summary: "Tidak ada hasil" } };
+        const stats = r.stats;
+        const total = stats?.count ?? files.length;
+        if (!files.length) return { content: "No files found. Try fewer words, another kind or folder, or no extension filter.", step: { status: "done", summary: "Tidak ada hasil" } };
+        const label = KIND_LABEL[String(a.kind)] ?? "";
+        const order = a.sort === "size" ? "largest" : a.sort === "name" ? "first by name" : "newest";
+        const tally = (x: { key: string; count: number; bytes: number }) => `${x.key} ${x.count.toLocaleString("en-US")} (${fmtBytes(x.bytes)})`;
+        const head = stats
+          ? `All matches: ${total.toLocaleString("en-US")} file(s), ${fmtBytes(stats.bytes)} in total.\nBy extension: ${stats.byExt.map(tally).join(", ")}.\nBy folder (largest first): ${stats.byFolder.map(tally).join(", ")}.\n`
+          : "";
+        const list = total > files.length ? `Showing the ${files.length} ${order} of ${total.toLocaleString("en-US")} (the totals above already cover all of them):` : `Files (paths relative to internal storage):`;
         return {
-          content: `Found ${files.length} file(s) (paths relative to internal storage):\n${files.map(fileLine).join("\n")}`,
-          step: { status: "done", summary: `${files.length} hasil`, output: { type: "files", files, total: files.length } },
+          content: `${head}${list}\n${files.map(fileLine).join("\n")}`,
+          step: {
+            status: "done",
+            summary: stats ? `${total.toLocaleString("id-ID")} file · ${fmtBytes(stats.bytes)}` : `${files.length} hasil`,
+            output: { type: "files", files, total, stats, label },
+          },
         };
       }
       case "list_folder": {
         const abs = typeof a.path === "string" && a.path.trim() ? checkPath(a.path, settings) : toAbs("");
         const r = await Phone.listFolder({ path: abs, excluded: settings.excludedFolders });
         const files = r.files.map(fileInfo);
+        // Folder besar: model mendapat total dan 150 item pertama, bukan ribuan baris (v1.7).
+        const SHOWN = 150;
+        const dirs = files.filter((f) => f.dir).length;
+        const bytes = files.reduce((n, f) => n + (f.dir ? 0 : f.size), 0);
+        const head = `${toRel(abs) || "Internal storage"} contains ${files.length} item(s): ${dirs} folder(s) and ${files.length - dirs} file(s), ${fmtBytes(bytes)} in files directly inside (subfolders not counted).`;
         return {
-          content: files.length ? `${toRel(abs) || "Internal storage"} contains ${files.length} item(s):\n${files.map(fileLine).join("\n")}` : "The folder is empty.",
+          content: files.length
+            ? `${head}${files.length > SHOWN ? `\nShowing the first ${SHOWN} (folders first, then by name). Use find_files with folder="${toRel(abs)}" to filter or count.` : ""}\n${files.slice(0, SHOWN).map(fileLine).join("\n")}`
+            : "The folder is empty.",
           step: { status: "done", summary: `${files.length} item`, output: { type: "files", files, total: files.length } },
         };
       }
@@ -949,6 +980,6 @@ export async function runPhoneTool(name: string, a: Record<string, unknown>, ctx
   } catch (e) {
     if ((e as Error)?.name === "AbortError") throw e;
     const msg = e instanceof ToolError ? e.message : String((e as Error)?.message ?? e);
-    return { content: `Error: ${msg}`, step: { status: "error", summary: "Gagal", error: msg } };
+    return { content: `Error: ${msg}\n${RETRY_HINT}`, step: { status: "error", summary: "Gagal", error: msg } };
   }
 }

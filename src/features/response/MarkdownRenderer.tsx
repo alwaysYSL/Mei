@@ -9,6 +9,8 @@ import { InlineImage } from "../images/InlineImage";
 import { HtmlCodeBlock } from "../preview/HtmlCodeBlock";
 import { DocumentCard } from "../documents/DocumentCard";
 import { QuickReplies } from "./QuickReplies";
+import { CardBlock } from "./VisualCard";
+import { CardSourcesContext } from "./card-sources";
 import { cleanModelText } from "./clean";
 import { parseImageSrc } from "../images/markers";
 import { mayHaveMath, useMathPlugin } from "./math-loader";
@@ -29,6 +31,8 @@ const renderers = [
   { language: ["dokumen", "document"], component: DocumentCard },
   // Pilihan jawaban cepat (15.M).
   { language: ["pilihan", "choices"], component: QuickReplies },
+  // Kartu visual (15.R).
+  { language: ["kartu", "card"], component: CardBlock },
 ];
 const basePlugins = { code: codePlugin, renderers };
 const CITE_TITLE = "mei-cite";
@@ -151,6 +155,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ text, streaming
   const math = useMathPlugin(mayHaveMath(text));
   const plugins = useMemo(() => (math ? { ...basePlugins, math } : basePlugins), [math]);
   return (
+    <CardSourcesContext.Provider value={sources}>
     <Streamdown
       className={`mei-md ${streaming ? "mei-md-streaming" : ""}`}
       mode={streaming ? "streaming" : "static"}
@@ -169,5 +174,6 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ text, streaming
     >
       {source}
     </Streamdown>
+    </CardSourcesContext.Provider>
   );
 });

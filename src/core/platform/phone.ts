@@ -1,6 +1,7 @@
 import type { PluginListenerHandle } from "@capacitor/core";
 import { isNative } from ".";
 import { MeiSystem } from "./mei-system";
+import type { FileStats } from "../db/types";
 
 // Akses HP v1.3 (docs/BLUEPRINT.md 15.G, 15.H, 15.L) lewat plugin native MeiSystem.
 // Di browser (pengembangan) semua fungsi ini tidak tersedia.
@@ -94,7 +95,7 @@ interface Plugin {
   accessStatus(): Promise<AccessStatus>;
   requestAllFiles(): Promise<AccessStatus | void>;
   requestAccess(o: { kind: "gallery" | "calendar" | "contacts" }): Promise<AccessStatus>;
-  searchFiles(o: Record<string, unknown>): Promise<{ files: PhoneFile[]; root: string }>;
+  searchFiles(o: Record<string, unknown>): Promise<{ files: PhoneFile[]; root: string; stats?: FileStats }>;
   listFolder(o: { path: string; excluded: string[] }): Promise<{ files: PhoneFile[]; root: string }>;
   readFile(o: { path: string }): Promise<{ data: string }>;
   writeFile(o: { path: string; data: string }): Promise<void>;
