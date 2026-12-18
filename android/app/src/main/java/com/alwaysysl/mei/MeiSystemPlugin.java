@@ -536,6 +536,26 @@ public class MeiSystemPlugin extends Plugin {
         return any;
     }
 
+    // ---- HTTP native untuk provider AI (bebas CORS, mendukung streaming) ----
+
+    @PluginMethod
+    public void httpStart(PluginCall call) {
+        String id = call.getString("id", "");
+        String url = call.getString("url", "");
+        String method = call.getString("method", "GET");
+        JSObject headers = call.getObject("headers", new JSObject());
+        String body = call.getString("body");
+        int connect = count(call, "connectTimeoutMs", 30000);
+        NativeHttp.start(id, url, method, headers, body, connect, (ev) -> notifyListeners("http", ev));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void httpCancel(PluginCall call) {
+        NativeHttp.cancel(call.getString("id", ""));
+        call.resolve();
+    }
+
     // ---- Input suara (docs/BLUEPRINT.md 15.M) ----
     // Pengenal suara bawaan Android. Hasil sementara, hasil akhir, level suara, dan error dikirim lewat
     // event "speech". Satu sesi berakhir saat pengguna diam; JS memulai sesi baru jika mic masih

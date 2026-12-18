@@ -18,7 +18,7 @@ import { isFree } from "../models/mappers";
 import { sortModels } from "../models/model-utils";
 import { syncModels } from "../models/sync";
 import { INITIAL_PROGRESS, testConnection, type StepState, type TestProgress } from "./connection-test";
-import { PRESETS } from "./presets";
+import { nameFromUrl, PRESET_LIST, presetOf } from "./presets";
 
 // Tambah atau ubah provider (docs/BLUEPRINT.md 4.D).
 
@@ -35,9 +35,13 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
   const navigate = useNavigate();
   const showToast = useUi((s) => s.showToast);
   const models = useModels() ?? [];
-  const [preset, setPreset] = useState<ProviderPreset>(provider?.preset ?? "kenari");
-  const [name, setName] = useState(provider?.name ?? PRESETS.kenari.name);
-  const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? PRESETS.kenari.baseUrl);
+  const [preset, setPreset] = useState<ProviderPreset>(provider?.preset ?? PRESET_LIST[0].id);
+  const [name, setName] = useState(provider?.name ?? PRESET_LIST[0].name);
+  // Nama diisi otomatis dari alamat sampai pengguna mengetiknya sendiri.
+  const [nameTouched, setNameTouched] = useState(!!provider);
+  const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? PRESET_LIST[0].baseUrl);
+  const [lastCheck, setLastCheck] = useState<Provider["lastCheck"]>(null);
+  const info = presetOf(preset);
   const [apiKey, setApiKey] = useState("");
   const [storedKey, setStoredKey] = useState<string | null>(null);
   const [keyProblem, setKeyProblem] = useState(false);
@@ -54,9 +58,15 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
   }, [provider]);
 
   const switchPreset = (p: ProviderPreset) => {
+    const next = presetOf(p);
     setPreset(p);
-    setName(PRESETS[p].name);
-    setBaseUrl(PRESETS[p].baseUrl);
+    setName(next.name);
+    setNameTouched(!!next.name);
+    setBaseUrl(next.baseUrl);
+  };
+  const changeUrl = (v: string) => {
+    setBaseUrl(v);
+    if (!nameTouched) setName(nameFromUrl(v));
   };
 
   const effectiveKey = apiKey.trim() || storedKey || "";
@@ -73,7 +83,8 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
     setBaseUrl(url.url);
     setBusy("test");
     try {
-      const check = await testConnection({ baseUrl: url.url, apiKey: effectiveKey, preset, options: provider?.options ?? PRESETS[preset].options }, setProgress);
+      const check = await testConnection({ baseUrl: url.url, apiKey: effectiveKey, preset, options: provider?.options ?? info.options, name: name.trim() || nameFromUrl(url.url) }, setProgress);
+      setLastCheck(check);
       if (provider) await updateProvider(provider.id, { lastCheck: check });
     } catch (e) {
       showToast(`Uji gagal: ${String((e as Error)?.message ?? e)}`);
@@ -85,16 +96,18 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
   const save = async () => {
     const url = normalizeBaseUrl(baseUrl);
     if (!url.ok) return showToast(url.error);
-    if (!name.trim()) return showToast("Nama provider wajib diisi.");
+    const finalName = name.trim() || nameFromUrl(url.url);
+    if (!finalName) return showToast("Nama provider wajib diisi.");
     if (!provider && !apiKey.trim()) return showToast("API key wajib diisi.");
     setBusy("save");
     try {
       let saved: Provider;
       if (provider) {
-        await updateProvider(provider.id, { name: name.trim(), baseUrl: url.url });
-        saved = { ...provider, name: name.trim(), baseUrl: url.url };
+        await updateProvider(provider.id, { name: finalName, baseUrl: url.url });
+        saved = { ...provider, name: finalName, baseUrl: url.url };
       } else {
-        saved = await createProvider({ name: name.trim(), preset, baseUrl: url.url, options: PRESETS[preset].options });
+        saved = await createProvider({ name: finalName, preset, baseUrl: url.url, options: info.options });
+        if (lastCheck) await updateProvider(saved.id, { lastCheck });
       }
       if (apiKey.trim()) await saveApiKey(saved.id, apiKey.trim());
       try {
@@ -144,17 +157,26 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
               label="Jenis provider"
               value={preset}
               onChange={switchPreset}
-              options={[{ value: "kenari", label: "Kenari" }, { value: "custom", label: "Gateway lain" }]}
+              options={PRESET_LIST.map((p) => ({ value: p.id, label: p.label }))}
             />
           </div>
         )}
 
         <div className="mx-4 mb-4 space-y-3">
           <Field label="Nama">
-            <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
+            <input
+              className={inputClass}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setNameTouched(true);
+              }}
+              maxLength={40}
+              placeholder="Misalnya TokenKoding"
+            />
           </Field>
           <Field label="Base URL" hint="Alamat API yang kompatibel dengan OpenAI, biasanya diakhiri /v1.">
-            <input className={inputClass} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://…/v1" />
+            <input className={inputClass} value={baseUrl} onChange={(e) => changeUrl(e.target.value)} inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://…/v1" />
           </Field>
           <Field
             label="API key"
@@ -163,7 +185,7 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
                 ? `Tersimpan: ${maskKey(storedKey)}. Isi untuk mengganti.`
                 : keyProblem
                   ? "API key tersimpan tidak bisa dibaca. Masukkan ulang."
-                  : `${PRESETS[preset].keyHint} Disimpan di penyimpanan aman Android.`
+                  : `${info.keyHint} Disimpan di penyimpanan aman Android.`
             }
           >
             <input
@@ -181,7 +203,7 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
         </div>
 
         <Group label="Uji koneksi" hint="Memakai 1 request kecil ke model gratis jika ada.">
-          <Step label="Daftar model dan CORS" s={progress.models} />
+          <Step label="Daftar model" s={progress.models} />
           <Step label="API key diterima" s={progress.auth} />
           <Step label="Streaming berjalan" s={progress.stream} />
         </Group>

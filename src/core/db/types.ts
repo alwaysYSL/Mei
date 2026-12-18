@@ -1,6 +1,7 @@
 // Tipe data lokal. Sumber: docs/BLUEPRINT.md bagian 7.
 
-export type ProviderPreset = "kenari" | "custom";
+/** Id preset di features/providers/presets.ts ("kenari", "custom", …). */
+export type ProviderPreset = string;
 
 export interface ProviderOptions {
   maxTokensField: "max_tokens" | "max_completion_tokens";

@@ -12,6 +12,6 @@ export async function syncModels(provider: Provider) {
   // Format tak dikenal atau daftar kosong tidak boleh membuat semua model ditandai "tidak tersedia".
   if (!Array.isArray(list)) throw new ApiError({ code: "server", message: "Format daftar model tidak dikenali." });
   const models = mapModels(provider.preset, raw, provider.id);
-  if (models.length === 0) throw new ApiError({ code: "server", message: "Gateway mengembalikan daftar model kosong." });
+  if (models.length === 0) throw new ApiError({ code: "server", message: `${provider.name} mengembalikan daftar model kosong.` });
   return saveSyncedModels(provider.id, models);
 }

@@ -2,9 +2,11 @@ import type { TokenUsage } from "../db/types";
 import { mapException, mapHttpError, type ChatError } from "./errors";
 import { readSse } from "./sse";
 import { joinUrl } from "./url";
+import { providerFetch } from "./provider-fetch";
 import { checkOnline } from "../platform/online";
 
-// Klien OpenAI-compatible (docs/BLUEPRINT.md 8). Semua gateway memakai jalur ini.
+// Klien OpenAI-compatible (docs/BLUEPRINT.md 8). Semua provider memakai jalur ini. Di aplikasi Android
+// request lewat HTTP native (provider-fetch.ts), jadi provider tanpa header CORS tetap bisa dipakai.
 
 export class ApiError extends Error {
   readonly error: ChatError;
@@ -71,7 +73,7 @@ export async function listModels(baseUrl: string, apiKey?: string, signal?: Abor
   let res: Response;
   let text: string;
   try {
-    res = await fetch(joinUrl(baseUrl, "/models"), { headers: authHeaders(apiKey), signal: combined });
+    res = await providerFetch(joinUrl(baseUrl, "/models"), { headers: { ...authHeaders(apiKey), Accept: "application/json" }, signal: combined });
     text = await res.text();
   } catch (e) {
     if (signal?.aborted) throw e;
@@ -137,7 +139,7 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
   try {
     let res: Response;
     try {
-      res = await fetch(joinUrl(req.baseUrl, "/chat/completions"), {
+      res = await providerFetch(joinUrl(req.baseUrl, "/chat/completions"), {
         method: "POST",
         headers: { ...authHeaders(req.apiKey), "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify(req.body),
@@ -189,7 +191,7 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
       try {
         json = JSON.parse(raw);
       } catch {
-        throw new ApiError({ code: "server", message: "Respons gateway tidak bisa dibaca." });
+        throw new ApiError({ code: "server", message: "Respons provider tidak bisa dibaca." });
       }
       const choice = json.choices?.[0];
       const msg = choice?.message ?? {};
