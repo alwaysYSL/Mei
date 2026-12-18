@@ -1,22 +1,19 @@
-import { Bell, Brain, Calendar, ChevronDown, FilePen, Eye, FileText, Folder, FolderCog, Globe, HardDrive, History, Image, LoaderCircle, Search, Trash2, TriangleAlert, User, type LucideIcon } from "lucide-react";
-import { createElement, useState } from "react";
-import type { ToolStep } from "../../../core/db/types";
+import { Bell, Brain, Calendar, Check, ChevronDown, FilePen, Eye, FileText, Folder, FolderCog, Globe, HardDrive, History, Image, LoaderCircle, Search, Trash2, TriangleAlert, User, type LucideIcon } from "lucide-react";
+import { createElement, useState, type ReactNode } from "react";
+import type { Message, ToolStep } from "../../../core/db/types";
+import { MeiMark } from "../../../components/ui/MeiMark";
 import { domainOf } from "../../tools/domain";
 import { stepTitle } from "../../tools/registry";
+import { KIND_LABEL } from "../../tools/phone-tools";
+import { fmtBytes } from "../../phone/format";
+import { SiteIcon } from "../../sources/SiteIcon";
+import { markStateFor } from "../mark-state";
+import { WaitingLine } from "./WaitingLine";
 
-// Langkah alat (docs/BLUEPRINT.md 15.D, mockup v1.2 nomor 16 dan 18). Perilakunya sama dengan baris
-// Berpikir: satu baris utama yang tetap di tempat, diketuk untuk membuka atau menutup daftar langkah
-// dengan animasi halus. Alat HP (v1.3) memakai baris yang sama dengan ikon dan label sesuai alatnya.
-
-/** Dua huruf dari domain, sebagai pengganti favicon (tanpa memuat apa pun dari situs itu). */
-export function Initials({ url, className = "" }: { url: string; className?: string }) {
-  const d = domainOf(url).split(".")[0] ?? "";
-  return (
-    <span className={`inline-grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-surface-2 text-[8.5px] font-bold text-muted uppercase ${className}`}>
-      {d.slice(0, 2)}
-    </span>
-  );
-}
+// Blok Aktivitas (v1.7, docs/BLUEPRINT.md 15.R; mockup alur nomor 1, 3, 6, 7, 9). Berpikir, catatan
+// kerja Mei, dan langkah alat dalam satu garis waktu. Terbuka selama Mei bekerja dan terlipat sendiri
+// begitu jawaban mulai muncul, menjadi satu baris ("Bekerja 5 dtk · 1 langkah"). Jawaban akhir dan
+// kartu persetujuan ada di luar blok ini.
 
 const isWeb = (name: string) => name === "web_search" || name === "fetch_page";
 
@@ -28,13 +25,13 @@ function iconFor(name: string): LucideIcon {
   if (name === "analyze_storage") return HardDrive;
   if (name === "search_photos") return Image;
   if (name === "view_photos") return Eye;
-  if (name.endsWith("_event") || name === "list_events") return Calendar;
+  if (name.endsWith("_event") || name.endsWith("_events") || name === "list_events") return Calendar;
   if (name === "list_trash" || name === "restore_from_trash") return Trash2;
   if (name === "list_actions") return History;
   if (name === "remember" || name === "forget" || name === "recall") return Brain;
   if (name === "write_file" || name === "edit_file") return FilePen;
   if (name.endsWith("_reminder") || name === "list_reminders") return Bell;
-  if (name === "search_contacts") return User;
+  if (name === "search_contacts" || name.endsWith("_contact")) return User;
   return FolderCog;
 }
 
@@ -42,112 +39,231 @@ function StepIcon({ name, size, className }: { name: string; size: number; class
   return createElement(iconFor(name), { size, className });
 }
 
+/** Judul langkah untuk garis waktu: kata kerja dan objeknya. */
+function titleOf(step: ToolStep): { verb: string; object: string } {
+  if (step.name === "fetch_page") return { verb: "Membaca", object: domainOf(String(step.args.url ?? "")) };
+  if (step.name === "find_files" && typeof step.args.kind === "string" && KIND_LABEL[step.args.kind]) {
+    const q = String(step.args.query ?? "").trim();
+    return { verb: "Mencari", object: `file ${KIND_LABEL[step.args.kind]}${q ? ` "${q}"` : ""}` };
+  }
+  return stepTitle(step);
+}
+
+function Detail({ step }: { step: ToolStep }) {
+  if (step.name === "web_search" && step.results?.length) {
+    return (
+      <div className="mt-0.5 mb-1.5 ml-[22px] flex flex-col gap-2 rounded-[12px] border border-line bg-surface px-2.5 py-2">
+        {step.results.map((r) => (
+          <div key={r.url} className="text-[12.5px] leading-snug">
+            <span className="line-clamp-2">{r.title}</span>
+            <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
+              <SiteIcon url={r.url} size={14} />
+              {domainOf(r.url)}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  const out = step.output;
+  if (out?.type === "files" && out.files.length) {
+    const shown = out.files.slice(0, 5);
+    return (
+      <div className="mt-0.5 mb-1.5 ml-[22px] rounded-[12px] border border-line bg-surface px-2.5 py-1.5 text-[12px]">
+        {shown.map((f) => (
+          <div key={f.path} className="flex justify-between gap-2 border-t border-line py-[3px] first:border-t-0">
+            <span className="min-w-0 truncate">{f.dir ? `${f.name}/` : f.name}</span>
+            {!f.dir && <span className="shrink-0 text-muted">{fmtBytes(f.size)}</span>}
+          </div>
+        ))}
+        <div className="pt-1 text-[11px] text-muted">
+          {out.total > out.files.length
+            ? `${out.files.length} contoh dikirim ke Mei · total dihitung dari ${out.total.toLocaleString("id-ID")} file`
+            : out.files.length > shown.length
+              ? `+${out.files.length - shown.length} lainnya`
+              : `${out.files.length} item`}
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
+const hasDetail = (s: ToolStep) => (s.name === "web_search" && !!s.results?.length) || (s.output?.type === "files" && s.output.files.length > 0);
+
 function StepRow({ step }: { step: ToolStep }) {
   const [open, setOpen] = useState(false);
-  const { verb, object } = stepTitle(step);
-  const hasResults = step.name === "web_search" && !!step.results?.length;
+  const { verb, object } = titleOf(step);
+  const can = step.status !== "running" && hasDetail(step);
+  const err = step.status === "error";
+  const pending = step.approval?.status === "pending";
   return (
     <div>
       <button
         type="button"
-        disabled={!hasResults}
+        disabled={!can}
         onClick={() => setOpen(!open)}
-        className={`flex h-[28px] w-full items-center gap-2 text-left text-[13px] ${step.status === "running" ? "text-fg" : "text-muted"}`}
+        aria-expanded={can ? open : undefined}
+        className={`flex min-h-[28px] w-full items-center gap-2 text-left text-[13px] ${err ? "text-warn" : step.status === "running" ? "text-fg" : "text-muted"}`}
       >
-        {step.status === "running" ? (
+        {step.status === "running" && !pending ? (
           <LoaderCircle size={14} className="shrink-0 animate-spin" />
-        ) : step.status === "error" ? (
-          <TriangleAlert size={14} className="shrink-0 text-warn" />
+        ) : err ? (
+          <TriangleAlert size={14} className="shrink-0" />
+        ) : step.name === "fetch_page" ? (
+          <SiteIcon url={String(step.args.url ?? "")} size={14} />
         ) : (
           <StepIcon name={step.name} size={14} className="shrink-0" />
         )}
         <span className="shrink-0">{verb}</span>
-        {object && <span className="min-w-0 truncate font-medium text-fg">{object}</span>}
-        {step.status !== "running" && step.summary && <span className="shrink-0">· {step.summary}</span>}
-        {step.status === "running" && step.progress && <span className="min-w-0 truncate">· {step.progress}</span>}
-        {hasResults && <ChevronDown size={14} className={`mr-0.5 ml-auto shrink-0 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />}
+        {object && <span className={`min-w-0 truncate font-medium ${err ? "" : "text-fg"}`}>{object}</span>}
+        {pending ? (
+          <span className="shrink-0">· menunggu</span>
+        ) : step.status === "running" ? (
+          step.progress && <span className="min-w-0 truncate">· {step.progress}</span>
+        ) : (
+          step.summary && <span className="shrink-0 truncate">· {step.summary}</span>
+        )}
+        {can && <ChevronDown size={14} className={`mr-0.5 ml-auto shrink-0 text-muted transition-transform duration-300 ${open ? "rotate-180" : ""}`} />}
       </button>
-      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${open && step.results ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-        <div className="overflow-hidden">
-          <div className="my-1 ml-[7px] flex flex-col gap-2 border-l-2 border-line pl-3">
-            {step.results?.map((r) => (
-              <div key={r.url} className="text-[13px] leading-snug">
-                <span className="line-clamp-2">{r.title}</span>
-                <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted">
-                  <Initials url={r.url} className="size-[14px] text-[7px]" />
-                  {domainOf(r.url)}
-                </span>
-              </div>
-            ))}
+      {can && (
+        <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+          <div className="overflow-hidden">
+            <Detail step={step} />
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReasoningRow({ reasoning, secs, model }: { reasoning: string; secs: number | null; model: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-[28px] w-full items-center gap-2 text-left text-[13px] text-muted">
+        <Brain size={14} className="shrink-0" />
+        <span>{secs ? `Berpikir ${secs} dtk` : "Berpikir"}</span>
+        <ChevronDown size={14} className={`mr-0.5 ml-auto shrink-0 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
+      </button>
+      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+        <div className="overflow-hidden">
+          <ReasoningText reasoning={reasoning} model={model} className="mb-1.5 ml-[22px]" />
         </div>
       </div>
     </div>
   );
 }
 
-/** Label baris utama untuk langkah yang bukan (hanya) internet. */
-function mixedLabel(steps: ToolStep[], live: boolean): string {
-  const running = steps.find((s) => s.status === "running");
-  if (live && running) {
-    const { verb, object } = stepTitle(running);
-    return running.approval?.status === "pending" ? "Menunggu persetujuanmu…" : `${verb}${object ? ` ${object}` : ""}…`;
-  }
-  const verbs = [...new Set(steps.map((s) => (isWeb(s.name) ? "Mencari di web" : stepTitle(s).verb)))];
-  if (steps.length === 1) return `${verbs[0]}${steps[0].summary ? ` · ${steps[0].summary}` : ""}`;
-  const head = verbs.length > 2 ? `${verbs[0]}, ${verbs[1].toLowerCase()}, …` : verbs.map((v, i) => (i ? v.toLowerCase() : v)).join(", ");
-  return `${head} · ${steps.length} langkah`;
+function ReasoningText({ reasoning, model, className = "" }: { reasoning: string; model: string; className?: string }) {
+  return (
+    <div className={className}>
+      <div className="mb-1 text-[11.5px] text-muted">
+        Model <span className="font-medium text-fg">{model}</span>
+      </div>
+      <p className="text-[13px] leading-[1.55] whitespace-pre-wrap text-muted">{reasoning}</p>
+    </div>
+  );
 }
 
-export function ToolSteps({ steps, answering }: { steps: ToolStep[]; answering: boolean }) {
-  const [open, setOpen] = useState<boolean | null>(null);
-  if (!steps.length) return null;
-  const running = steps.some((s) => s.status === "running");
-  // Tertutup sampai diketuk: selama riset, kalimat di baris Mei sudah menyebut langkah yang berjalan.
-  const expanded = open ?? false;
-  const web = steps.every((s) => isWeb(s.name));
-  const pages = steps.filter((s) => s.name === "fetch_page" && s.status === "done");
-  const searches = steps.filter((s) => s.name === "web_search");
-  const urls = web ? [...new Set([...pages.map((s) => String(s.args.url ?? "")), ...searches.flatMap((s) => (s.results ?? []).map((r) => r.url))])].filter(Boolean) : [];
-  const results = searches.reduce((n, s) => n + (s.results?.length ?? 0), 0);
-  const label = !web
-    ? mixedLabel(steps, running && !answering)
-    : running && !answering
-      ? "Mencari di web…"
-      : pages.length
-        ? `Mencari dan membaca ${pages.length} sumber`
-        : `Mencari di web · ${results} hasil`;
+/** Lama satu blok kerja dalam detik. Blok pertama dihitung dari pesan dibuat. */
+function durationOf(steps: ToolStep[], from: number | null, until: number | null, now: number): number {
+  const start = from ?? Math.min(...steps.map((s) => s.startedAt));
+  const end = until ?? Math.max(...steps.map((s) => s.endedAt ?? now));
+  return Math.max(1, Math.round((end - start) / 1000));
+}
+
+function doneLabel(steps: ToolStep[], secs: number | null, dur: number, limit: boolean): string {
+  if (!steps.length) return secs ? `Berpikir ${secs} dtk` : "Mei";
+  if (steps.every((s) => isWeb(s.name))) {
+    const pages = steps.filter((s) => s.name === "fetch_page" && s.status === "done").length;
+    const results = steps.filter((s) => s.name === "web_search").reduce((n, s) => n + (s.results?.length ?? 0), 0);
+    return pages ? `Membaca ${pages} sumber · ${dur} dtk` : `Mencari di web · ${results} hasil · ${dur} dtk`;
+  }
+  const rounds = new Set(steps.map((s, i) => s.round ?? `s${i}`)).size;
+  return limit ? `Bekerja ${dur} dtk · ${rounds} putaran` : `Bekerja ${dur} dtk · ${steps.length} langkah`;
+}
+
+export interface ActivityProps {
+  message: Message;
+  steps: ToolStep[];
+  /** Blok pertama: membawa tanda Mei dan isi berpikir. */
+  first: boolean;
+  reasoning: string;
+  /** Lama berpikir dalam detik (null = belum diketahui). */
+  secs: number | null;
+  model: string;
+  /** Mei sedang bekerja di blok ini (belum ada jawaban sesudahnya). */
+  live: boolean;
+  /** Blok terakhir yang sudah selesai: lamanya dihitung sampai jawaban selesai ditulis. */
+  last: boolean;
+  /** Blok terakhir dari pekerjaan yang berhenti di batas (v1.7). */
+  stopped: "limit" | "no_answer" | null;
+  address: string;
+  now: number;
+  hasText: boolean;
+}
+
+export function Activity({ message: m, steps, first, last, reasoning, secs, model, live, stopped, address, now, hasText }: ActivityProps) {
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const canOpen = steps.length > 0 || (first && !!reasoning);
+  // Terbuka otomatis selama alat bekerja; terlipat sendiri begitu jawaban muncul.
+  const open = canOpen && (userOpen ?? (live && steps.length > 0));
+  const dur = steps.length ? durationOf(steps, first ? m.createdAt : null, last && m.status !== "streaming" ? m.updatedAt : null, now) : 0;
+  const running = live && steps.some((s) => s.status === "running");
+  const icon: ReactNode = first ? <MeiMark size={18} state={markStateFor(m, hasText)} /> : <StepIcon name={steps[0]?.name ?? ""} size={15} />;
+  const rounds = new Set(steps.map((s, i) => s.round ?? `s${i}`)).size;
 
   return (
-    <div className="mb-1">
+    <div className={first ? "" : "mt-1"}>
       <button
         type="button"
-        onClick={() => setOpen(!expanded)}
-        aria-expanded={expanded}
-        className={`flex h-[30px] w-full items-center gap-2 text-left text-[13px] ${expanded ? "text-fg" : "text-muted"}`}
+        disabled={!canOpen}
+        onClick={() => setUserOpen(!open)}
+        aria-expanded={canOpen ? open : undefined}
+        className={`flex h-[30px] w-full items-center gap-2 text-left text-[13px] ${open || live ? "text-fg" : "text-muted"}`}
       >
-        <span className="grid w-[18px] shrink-0 place-items-center">
-          {web ? <Globe size={15} /> : <StepIcon name={steps[0].name} size={15} />}
-        </span>
-        <span className="min-w-0 truncate">{label}</span>
-        {!expanded && (
-          <span className="flex shrink-0">
-            {urls.slice(0, 3).map((u, i) => (
-              <Initials key={u} url={u} className={i ? "-ml-1.5 ring-2 ring-bg" : "ring-2 ring-bg"} />
-            ))}
-          </span>
+        <span className="grid w-[18px] shrink-0 place-items-center">{icon}</span>
+        {live ? (
+          <WaitingLine seed={m.id} startedAt={first ? m.createdAt : (steps[0]?.startedAt ?? m.createdAt)} steps={steps} address={address} reasoning={!!reasoning && !running} />
+        ) : (
+          <span className="min-w-0 truncate">{doneLabel(steps, secs, dur, stopped === "limit")}</span>
         )}
-        <ChevronDown size={14} className={`mr-0.5 ml-auto shrink-0 transition-transform duration-300 ${expanded ? "rotate-180" : ""}`} />
+        {canOpen && <ChevronDown size={14} className={`mr-0.5 ml-auto shrink-0 text-muted transition-transform duration-300 ${open ? "rotate-180" : ""}`} />}
       </button>
-      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-        <div className="overflow-hidden">
-          <div className="mt-0.5 mb-1.5 ml-[7px] border-l-2 border-line pl-[17px]">
-            {steps.map((s) => (
-              <StepRow key={s.id} step={s} />
-            ))}
+      {canOpen && (
+        <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+          <div className="overflow-hidden">
+            <div className="mt-0.5 mb-2 ml-[7px] border-l-2 border-line pl-[15px]">
+              {!steps.length ? (
+                <ReasoningText reasoning={reasoning} model={model} className="py-0.5" />
+              ) : (
+                <>
+                  {first && reasoning && <ReasoningRow reasoning={reasoning} secs={secs} model={model} />}
+                  {steps.map((s) => (
+                    <div key={s.id}>
+                      {s.narration && <p className="py-1 text-[13.5px] leading-[1.5] text-fg/80">{s.narration}</p>}
+                      <StepRow step={s} />
+                    </div>
+                  ))}
+                  {!live &&
+                    (stopped ? (
+                      <div className="flex min-h-[28px] items-center gap-2 text-[13px] text-warn">
+                        <TriangleAlert size={14} className="shrink-0" />
+                        {stopped === "limit" ? `Berhenti di batas · ${rounds} putaran` : "Berhenti sebelum menjawab"}
+                      </div>
+                    ) : (
+                      <div className="flex min-h-[28px] items-center gap-2 text-[13px] text-muted">
+                        <Check size={14} className="shrink-0 text-ok" />
+                        {rounds > 1 ? `Selesai · ${rounds} putaran` : "Selesai"}
+                      </div>
+                    ))}
+                </>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

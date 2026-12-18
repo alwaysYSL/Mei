@@ -219,9 +219,9 @@ export function ToolsScreen() {
             chevron
             onClick={() => navigate("/settings/tools/trash")}
           />
-          <Row label="Batas langkah per jawaban" sub="Berlaku untuk semua alat">
+          <Row label="Batas putaran per jawaban" sub="Satu putaran = satu giliran Mei, berapa pun alat yang dipakai sekaligus. Maksimal 30 langkah.">
             <Segmented<number>
-              label="Batas langkah"
+              label="Batas putaran"
               value={settings.maxToolSteps}
               onChange={(v) => void setSetting("maxToolSteps", v)}
               options={[

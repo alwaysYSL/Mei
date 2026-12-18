@@ -1,7 +1,7 @@
 import type { WireMessage, WirePart } from "../api/request-builder";
 import type { Message, Persona } from "../db/types";
 import { cleanModelText } from "../../features/response/clean";
-import { appGuide, type AppGuideVars, CHOICES_GUIDE, CONTINUE_PROMPT, nowLine, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
+import { appGuide, type AppGuideVars, CARD_GUIDE, CHOICES_GUIDE, CONTINUE_PROMPT, nowLine, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
 
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
 
@@ -92,7 +92,7 @@ export function buildSystemPrompt(input: ContextInput): string {
   parts.push(
     appGuide({ web: input.web ?? !!input.toolGuide, inlineImages: !!input.inlineImages, imageCount, appVersion: input.appVersion ?? "1", phone: input.phone, voice: !!input.voice }),
   );
-  parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE, CHOICES_GUIDE);
+  parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE, CHOICES_GUIDE, CARD_GUIDE);
   if (input.inlineImages) parts.push(IMAGE_GUIDE);
   if (input.toolGuide) parts.push(input.toolGuide);
   // Hasil alat dari jawaban sebelumnya (docs/BLUEPRINT.md 15.H), agar "hapus yang kedua" merujuk ke

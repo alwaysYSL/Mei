@@ -62,7 +62,52 @@ final class PhoneFiles {
     }
 
     /** Pencarian lewat MediaStore.Files. Semua filter opsional. */
-    static JSArray search(Context ctx, String query, List<String> extensions, String folder, long after, long before, long minSize, String sort, int limit, List<String> excludedPrefixes) {
+    /** Ekstensi per jenis file (v1.7). Musik, video, dan foto juga dicocokkan lewat jenis MediaStore. */
+    static final Map<String, String[]> KIND_EXT = new HashMap<>();
+    static {
+        KIND_EXT.put("audio", new String[] { "mp3", "m4a", "aac", "ogg", "opus", "flac", "wav", "wma", "amr", "mid", "midi" });
+        KIND_EXT.put("video", new String[] { "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "ts" });
+        KIND_EXT.put("image", new String[] { "jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "dng" });
+        KIND_EXT.put("document", new String[] { "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "txt", "md", "csv", "rtf", "epub" });
+        KIND_EXT.put("archive", new String[] { "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz" });
+        KIND_EXT.put("apk", new String[] { "apk", "apks", "xapk" });
+    }
+
+    static final class Tally {
+        int count;
+        long bytes;
+    }
+
+    private static JSArray top(Map<String, Tally> m, int n) {
+        List<Map.Entry<String, Tally>> list = new ArrayList<>(m.entrySet());
+        list.sort((a, b) -> Long.compare(b.getValue().bytes, a.getValue().bytes));
+        JSArray out = new JSArray();
+        for (int i = 0; i < list.size() && i < n; i++) {
+            JSObject o = new JSObject();
+            o.put("key", list.get(i).getKey());
+            o.put("count", list.get(i).getValue().count);
+            o.put("bytes", list.get(i).getValue().bytes);
+            out.put(o);
+        }
+        return out;
+    }
+
+    private static void add(Map<String, Tally> m, String key, long size) {
+        Tally t = m.get(key);
+        if (t == null) {
+            t = new Tally();
+            m.put(key, t);
+        }
+        t.count++;
+        t.bytes += size;
+    }
+
+    /**
+     * Mencari file lewat MediaStore. Selain daftar (maks. `limit`), selalu menghitung jumlah dan ukuran
+     * semua file yang cocok beserta rincian per ekstensi dan per folder (v1.7), agar model tidak perlu
+     * membuka halaman demi halaman hanya untuk menghitung.
+     */
+    static JSObject search(Context ctx, String query, List<String> extensions, String kind, String folder, long after, long before, long minSize, String sort, int limit, List<String> excludedPrefixes) {
         ContentResolver cr = ctx.getContentResolver();
         Uri uri = MediaStore.Files.getContentUri("external");
         String[] proj = { MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.SIZE, MediaStore.Files.FileColumns.DATE_MODIFIED, MediaStore.Files.FileColumns.MIME_TYPE };
@@ -80,6 +125,22 @@ final class PhoneFiles {
                 if (i > 0) sel.append(" OR ");
                 sel.append(MediaStore.Files.FileColumns.DISPLAY_NAME).append(" LIKE ?");
                 args.add("%." + extensions.get(i));
+            }
+            sel.append(")");
+        }
+        String[] kindExt = kind == null ? null : KIND_EXT.get(kind);
+        if (kindExt != null) {
+            sel.append(" AND (");
+            int mediaType = "audio".equals(kind) ? MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
+                : "video".equals(kind) ? MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                : "image".equals(kind) ? MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE : -1;
+            if (mediaType >= 0) {
+                sel.append(MediaStore.Files.FileColumns.MEDIA_TYPE).append(" = ").append(mediaType).append(" OR ");
+            }
+            for (int i = 0; i < kindExt.length; i++) {
+                if (i > 0) sel.append(" OR ");
+                sel.append(MediaStore.Files.FileColumns.DISPLAY_NAME).append(" LIKE ?");
+                args.add("%." + kindExt[i]);
             }
             sel.append(")");
         }
@@ -105,19 +166,46 @@ final class PhoneFiles {
                 ? MediaStore.Files.FileColumns.DISPLAY_NAME + " COLLATE NOCASE ASC"
                 : MediaStore.Files.FileColumns.DATE_MODIFIED + " DESC";
         JSArray out = new JSArray();
+        String root = root();
+        int count = 0;
+        long bytes = 0;
+        Map<String, Tally> byExt = new HashMap<>();
+        Map<String, Tally> byFolder = new HashMap<>();
         try (Cursor c = cr.query(uri, proj, sel.toString(), args.toArray(new String[0]), order)) {
-            if (c == null) return out;
-            while (c.moveToNext() && out.length() < limit) {
-                String path = c.getString(0);
-                if (path == null || excluded(path, excludedPrefixes)) continue;
-                File f = new File(path);
-                if (!f.isFile()) continue;
-                JSObject o = fileJson(f);
-                o.put("mime", c.getString(3));
-                out.put(o);
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String path = c.getString(0);
+                    if (path == null || excluded(path, excludedPrefixes)) continue;
+                    long size = c.getLong(1);
+                    if (out.length() < limit) {
+                        File f = new File(path);
+                        // Entri MediaStore yang filenya sudah tidak ada tidak dihitung.
+                        if (!f.isFile()) continue;
+                        JSObject o = fileJson(f);
+                        o.put("mime", c.getString(3));
+                        out.put(o);
+                    }
+                    count++;
+                    bytes += size;
+                    int slash = path.lastIndexOf('/');
+                    String name = slash >= 0 ? path.substring(slash + 1) : path;
+                    int dot = name.lastIndexOf('.');
+                    add(byExt, dot > 0 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "(tanpa ekstensi)", size);
+                    String dir = slash > 0 ? path.substring(0, slash) : "";
+                    if (dir.startsWith(root)) dir = dir.substring(root.length()).replaceAll("^/+", "");
+                    add(byFolder, dir.isEmpty() ? "(penyimpanan utama)" : dir, size);
+                }
             }
         }
-        return out;
+        JSObject stats = new JSObject();
+        stats.put("count", count);
+        stats.put("bytes", bytes);
+        stats.put("byExt", top(byExt, 8));
+        stats.put("byFolder", top(byFolder, 6));
+        JSObject r = new JSObject();
+        r.put("files", out);
+        r.put("stats", stats);
+        return r;
     }
 
     static JSArray list(String path, List<String> excludedPrefixes) throws IOException {

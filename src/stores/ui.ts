@@ -1,5 +1,11 @@
 import { create } from "zustand";
 import type { PendingAttachment } from "../features/attachments/process";
+import type { Source } from "../core/db/types";
+
+/** Bottom sheet daftar (v1.7): sumber jawaban, atau semua file hasil find_files. Data tetap ada saat menutup agar animasinya mulus. */
+export type ListSheet =
+  | { kind: "sources"; sources: Source[]; text: string }
+  | { kind: "files"; query: Record<string, unknown>; title: string; total: number; draftKey: string };
 
 // State UI sementara (tidak disimpan). Data permanen ada di Dexie.
 
@@ -9,6 +15,10 @@ interface UiState {
   chatSettingsOpen: boolean;
   /** Pesan yang info-nya sedang ditampilkan. */
   infoMessageId: string | null;
+  listSheet: ListSheet | null;
+  listSheetOpen: boolean;
+  openListSheet: (sheet: ListSheet) => void;
+  closeListSheet: () => void;
   toast: { id: number; text: string; leaving: boolean } | null;
   /** Draf composer per percakapan ("home" untuk layar utama), agar tidak hilang saat berpindah layar. */
   drafts: Record<string, string>;
@@ -54,6 +64,10 @@ export const useUi = create<UiState>((set) => ({
   modelSheetOpen: false,
   chatSettingsOpen: false,
   infoMessageId: null,
+  listSheet: null,
+  listSheetOpen: false,
+  openListSheet: (sheet) => set({ listSheet: sheet, listSheetOpen: true }),
+  closeListSheet: () => set({ listSheetOpen: false }),
   toast: null,
   drafts: {},
   pending: {},

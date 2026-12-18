@@ -1,8 +1,7 @@
-import { ChevronDown, Clock, Copy, Info, ListEnd, RefreshCw, Share2, TriangleAlert } from "lucide-react";
+import { ChevronRight, Clock, Copy, Info, ListEnd, RefreshCw, Share2, TriangleAlert } from "lucide-react";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, IconButton } from "../../../components/ui/controls";
-import { MeiMark } from "../../../components/ui/MeiMark";
 import { db } from "../../../core/db/db";
 import type { Conversation, Message, Model, Provider } from "../../../core/db/types";
 import { copyText, haptic, shareText } from "../../../core/platform/native";
@@ -12,23 +11,24 @@ import { alternativeFree } from "../../models/model-utils";
 import { COPY } from "../../persona/microcopy";
 import { MarkdownRenderer } from "../../response/MarkdownRenderer";
 import { stripImageMarkers } from "../../images/markers";
-import { markStateFor } from "../mark-state";
-import { BusyError, continueMessage, NoModelError, regenerateMessage, retryMessage, stopConversation } from "../chat.service";
+import { BusyError, continueMessage, dismissWorkStop, NoModelError, regenerateMessage, resumeWork, retryMessage, stopConversation } from "../chat.service";
 import { useLongPress } from "../../../components/ui/useLongPress";
 import { BranchNav, type Branch } from "./BranchNav";
-import { Sources } from "./Sources";
 import { DocContext } from "../../documents/DocContext";
-import { ToolSteps } from "./ToolSteps";
+import { Activity } from "./ToolSteps";
+import { SourcesPill } from "../../sources/SourcesSheet";
 import { ApprovalCards } from "./ApprovalCard";
 import { PhoneOutputs } from "./PhoneCards";
 import { MemoryChips } from "./MemoryChips";
 import { splitAnswer } from "../split-answer";
 import { MEMORY_TOOLS } from "../../tools/memory-tools";
 import { stripChoices } from "../../response/choices";
-import { WaitingLine } from "./WaitingLine";
 import { ACTION_LABEL, errorCopy, type ErrorAction } from "../error-copy";
 
-// Pesan Mei (docs/DESIGN.md 5): blok "Berpikir", jawaban Markdown, aksi, dan pemberitahuan.
+// Pesan Mei (docs/DESIGN.md 5; alur v1.7 di docs/BLUEPRINT.md 15.R): blok Aktivitas (berpikir,
+// catatan kerja, langkah alat), jawaban Markdown, kartu hasil di bawah jawaban, aksi, dan pemberitahuan.
+// Blok Aktivitas kedua dan seterusnya hanya muncul setelah teks untuk pengguna di tengah pekerjaan
+// (misalnya laporan setelah persetujuan).
 
 interface Props {
   message: Message;
@@ -64,16 +64,18 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
   const reasoning = streaming && live ? live.reasoning : (m.reasoning ?? "");
   const reasoningMs = streaming && live ? live.reasoningMs : (m.reasoningMs ?? null);
   const thinking = streaming && !text && (!!reasoning || !live);
-  // Belum ada teks jawaban, atau alat sedang berjalan setelah teks pembuka: baris Mei menampilkan
-  // kalimat "sedang bekerja" (berpikir, alat, atau menunggu persetujuan).
-  const waiting = streaming && (!text || !!m.toolSteps?.some((s) => s.status === "running"));
-  const now = useNow(thinking || queued);
-  const [open, setOpen] = useState(false);
+  const now = useNow(thinking || queued || streaming);
   const canReply = isLast && !busy && !streaming && !queued;
   const docCtx = useMemo(() => ({ conversationId: conversation.id, canReply }), [conversation.id, canReply]);
-  // Langkah ingatan tampil sebagai chip "Diingat", bukan di baris alat.
+  // Langkah ingatan tampil sebagai chip "Diingat", bukan di blok Aktivitas.
   const toolSteps = useMemo(() => (m.toolSteps ?? []).filter((s) => !MEMORY_TOOLS.has(s.name) || s.status === "error"), [m.toolSteps]);
-  const segments = useMemo(() => splitAnswer(text, toolSteps), [text, toolSteps]);
+  const segments = useMemo(() => {
+    const segs = splitAnswer(text, toolSteps);
+    // Blok pertama selalu ada: membawa tanda Mei, status, dan isi berpikir.
+    return segs[0]?.kind === "steps" && segs[0].at === 0 ? segs : [{ kind: "steps" as const, at: 0, steps: [], answered: !!text.trim() }, ...segs];
+  }, [text, toolSteps]);
+  const lastSteps = segments.reduce((n, seg, i) => (seg.kind === "steps" ? i : n), 0);
+  const answering = streaming && segments.length - 1 > lastSteps;
 
   const model = models.find((x) => x.providerId === m.providerId && x.modelId === m.modelId);
   const provider = providers.find((p) => p.id === m.providerId);
@@ -83,59 +85,38 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
 
   return (
     <div className="text-[15px] leading-[1.6]">
-      {/* Baris utama (mockup v1.2 nomor 16–17): tanda Mei dan status. Nama model ada di dalam panel
-          berpikir dan di Info, agar baris ini tetap ringkas. Panahnya sejajar dengan baris alat. */}
-      <button
-        type="button"
-        disabled={!reasoning}
-        onClick={() => setOpen(!open)}
-        aria-expanded={reasoning ? open : undefined}
-        className={`flex h-[30px] w-full items-center gap-2 text-left text-[13px] ${open ? "text-fg" : "text-muted"}`}
-      >
-        <span className="grid w-[18px] shrink-0 place-items-center">
-          <MeiMark size={18} state={markStateFor(m, !!text)} />
-        </span>
-        {waiting ? (
-          <WaitingLine seed={m.id} startedAt={m.createdAt} steps={m.toolSteps} address={address} reasoning={!!reasoning && !m.toolSteps?.some((x) => x.status === "running")} />
-        ) : reasoning ? (
-          <span>{`Berpikir ${secs ?? 1} dtk`}</span>
-        ) : (
-          <span>Mei</span>
-        )}
-        {reasoning && <ChevronDown size={14} className={`mr-0.5 ml-auto shrink-0 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />}
-      </button>
-
-      {reasoning && (
-        <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-standard)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-          <div className="overflow-hidden">
-            <div className="mt-0.5 mb-2.5 ml-[7px] border-l-2 border-line pl-[17px]">
-              <div className="mb-1 text-[11.5px] text-muted">
-                Model <span className="font-medium text-fg">{model?.modelId ?? m.modelId ?? modelName}</span>
-              </div>
-              <p className="text-[13.5px] leading-[1.55] whitespace-pre-wrap text-muted">{reasoning}</p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Alur jawaban: teks pembuka, langkah alat di titik alat dipanggil, lalu jawaban berlanjut. */}
+      {/* Alur jawaban: blok Aktivitas, jawaban, dan blok Aktivitas berikutnya jika ada laporan di tengah. */}
       <DocContext.Provider value={docCtx}>
         {segments.map((seg, i) =>
           seg.kind === "text" ? (
             <MarkdownRenderer key={`t${seg.at}`} text={seg.text} streaming={streaming && i === segments.length - 1} sources={m.sources} />
           ) : (
-            <div key={`s${seg.at}`} className={seg.at > 0 ? "mt-2" : ""}>
-              <ToolSteps steps={seg.steps} answering={seg.answered} />
-              <PhoneOutputs steps={seg.steps} draftKey={conversation.id} />
+            <div key={`s${seg.at}`}>
+              <Activity
+                message={m}
+                steps={seg.steps}
+                first={i === 0}
+                last={i === lastSteps}
+                reasoning={i === 0 ? reasoning : ""}
+                secs={secs}
+                model={model?.modelId ?? m.modelId ?? modelName}
+                live={streaming && i === lastSteps && !seg.answered}
+                stopped={!streaming && i === lastSteps && seg.steps.length ? (m.workStop ?? null) : null}
+                address={address}
+                now={now}
+                hasText={!!text}
+              />
               <ApprovalCards steps={seg.steps} messageId={m.id} conversationId={conversation.id} streaming={streaming} />
             </div>
           ),
         )}
       </DocContext.Provider>
-      {!streaming && !queued && text && m.sources && m.sources.length > 0 && <Sources sources={m.sources} />}
+      {/* Kartu hasil hanya di bawah jawaban akhir (hasil terakhir per jenis). */}
+      {(!streaming || answering) && <PhoneOutputs steps={toolSteps} draftKey={conversation.id} />}
       {!streaming && m.toolSteps?.some((s) => s.output?.type === "memory") && <MemoryChips steps={m.toolSteps} />}
 
       {m.status === "stopped" && <p className="mt-1 text-[12.5px] text-muted">{COPY.stopped}</p>}
+      {!streaming && !queued && m.workStop && isLast && <WorkStopNotice message={m} conversationId={conversation.id} busy={busy} />}
 
       {!streaming && !queued && text && <Actions message={m} conversation={conversation} branch={branch} isLast={isLast} busy={busy} />}
       {!streaming && !queued && !text && branch.siblings.length > 1 && (
@@ -162,6 +143,39 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
     </div>
   );
 });
+
+/** Pekerjaan berhenti di batas putaran atau tanpa jawaban akhir (v1.7, mockup alur nomor 8). */
+function WorkStopNotice({ message: m, conversationId, busy }: { message: Message; conversationId: string; busy: boolean }) {
+  const showToast = useUi((s) => s.showToast);
+  const limit = m.workStop === "limit";
+  return (
+    <div className="anim-fade mt-2.5 rounded-[16px] border border-warn-line bg-warn-bg px-3.5 py-3">
+      <div className="flex items-center gap-2 text-[14px] font-semibold">
+        <TriangleAlert size={16} className="text-warn" />
+        {limit ? "Mei berhenti di batas putaran" : "Mei berhenti sebelum menjawab"}
+      </div>
+      <p className="mt-1 mb-2.5 text-[13px] leading-[1.5]">
+        {limit ? "Pekerjaannya mungkin belum selesai. Lanjutkan untuk memberi Mei putaran tambahan." : "Langkahnya sudah jalan, tetapi jawaban akhirnya belum ditulis. Lanjutkan agar Mei menyelesaikannya."}
+      </p>
+      <div className="flex gap-2">
+        <Button
+          variant="primary"
+          className="flex items-center gap-1 py-2 pr-3.5 pl-2.5 text-[13px]"
+          disabled={busy}
+          onClick={() => {
+            haptic.tap();
+            resumeWork(conversationId, m.id).catch((e) => showToast(e instanceof BusyError ? e.message : String((e as Error)?.message ?? e)));
+          }}
+        >
+          <ChevronRight size={15} /> Lanjutkan
+        </Button>
+        <Button variant="secondary" className="px-3.5 py-2 text-[13px]" onClick={() => void dismissWorkStop(m.id)}>
+          Cukup
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function Notice({
   message: m,
@@ -323,8 +337,9 @@ function Actions({ message: m, conversation, branch, isLast, busy }: { message: 
           <ListEnd size={15} /> Lanjutkan
         </button>
       )}
-      <div className="ml-auto">
+      <div className="ml-auto flex min-w-0 items-center">
         <BranchNav conversationId={conversation.id} branch={branch} disabled={busy} />
+        {!!m.sources?.length && <SourcesPill sources={m.sources} text={m.content} />}
       </div>
     </div>
   );

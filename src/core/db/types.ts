@@ -137,6 +137,21 @@ export interface ToolStep {
   progress?: string;
   /** Posisi di teks jawaban saat alat dipanggil; langkah tampil di titik ini. Tidak ada = di atas. */
   textOffset?: number;
+  /** Putaran model (v1.7): langkah dengan nomor sama diminta dalam satu giliran model. */
+  round?: number;
+  /** Catatan kerja Mei sebelum langkah ini (v1.7), hanya di langkah pertama putarannya. */
+  narration?: string;
+  /** Id panggilan alat dan hasil untuk model (dipotong), agar pekerjaan bisa dilanjutkan (v1.7). */
+  callId?: string;
+  result?: string;
+}
+
+/** Ringkasan semua file yang cocok di find_files (v1.7), bukan hanya yang ditampilkan. */
+export interface FileStats {
+  count: number;
+  bytes: number;
+  byExt: { key: string; count: number; bytes: number }[];
+  byFolder: { key: string; count: number; bytes: number }[];
 }
 
 export interface FileInfo {
@@ -178,7 +193,7 @@ export interface EventInfo {
 }
 
 export type StepOutput =
-  | { type: "files"; files: FileInfo[]; total: number }
+  | { type: "files"; files: FileInfo[]; total: number; stats?: FileStats; label?: string }
   | { type: "photos"; items: MediaInfo[]; viewed?: number[] }
   | { type: "events"; events: EventInfo[]; start: number; end: number }
   | { type: "contacts"; contacts: { id: number; name: string; phones: string[]; emails: string[] }[] }
@@ -342,6 +357,13 @@ export interface Reminder {
 }
 
 /** Teks file untuk pencarian isi (docs/BLUEPRINT.md 15.N). */
+/** Ikon situs yang sudah diunduh (v1.7). `data` null = gagal, dicoba lagi setelah 7 hari. */
+export interface FaviconEntry {
+  domain: string;
+  data: string | null;
+  fetchedAt: number;
+}
+
 export interface ContentIndexEntry {
   /** Path absolut. */
   path: string;
@@ -358,6 +380,8 @@ export interface Source {
   n: number;
   title: string;
   url: string;
+  /** Cuplikan dari hasil pencarian (v1.7, untuk daftar sumber). */
+  snippet?: string;
 }
 
 export interface Message {
@@ -384,6 +408,11 @@ export interface Message {
   sources?: Source[];
   /** True jika sebagian pesan lama tidak dikirim agar muat di konteks model. */
   contextTrimmed?: boolean;
+  /**
+   * Pekerjaan berhenti sebelum tuntas (v1.7): batas putaran tercapai, atau model tidak menulis jawaban
+   * akhir. Menampilkan pemberitahuan dengan tombol Lanjutkan.
+   */
+  workStop?: "limit" | "no_answer" | null;
   createdAt: number;
   updatedAt: number;
 }

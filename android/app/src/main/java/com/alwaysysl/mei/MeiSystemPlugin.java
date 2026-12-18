@@ -248,11 +248,11 @@ public class MeiSystemPlugin extends Plugin {
     @PluginMethod
     public void searchFiles(PluginCall call) {
         background(call, () -> {
-            JSObject r = new JSObject();
-            r.put("files", PhoneFiles.search(
+            JSObject r = PhoneFiles.search(
                 getContext(),
                 call.getString("query", ""),
                 strings(call.getArray("extensions", new JSArray())),
+                call.getString("kind", ""),
                 call.getString("folder", ""),
                 num(call, "after", 0L),
                 num(call, "before", 0L),
@@ -260,7 +260,7 @@ public class MeiSystemPlugin extends Plugin {
                 call.getString("sort", "date"),
                 count(call, "limit", 30),
                 strings(call.getArray("excluded", new JSArray()))
-            ));
+            );
             r.put("root", PhoneFiles.root());
             call.resolve(r);
         });
