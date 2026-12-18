@@ -16,6 +16,8 @@ export const SEARCH_CONTENT_TOOLS = new Set(["search_content"]);
 
 export const INDEX_EXT = ["txt", "md", "markdown", "csv", "tsv", "json", "html", "htm", "log", "docx", "pdf", "xlsx", "xls", "ods", "pptx", "epub"];
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
+/** File cadangan Mei berisi seluruh riwayat chat; tidak ikut indeks agar tidak muncul di hasil. */
+const SKIP = /(^|\/)mei-backup-[^/]*\.json$/i;
 const MAX_TEXT = 200_000;
 /** Batas waktu mengindeks dalam satu pencarian; sisanya dilanjutkan di pencarian berikutnya. */
 const TIME_BUDGET_MS = 75_000;
@@ -88,7 +90,7 @@ export async function runSearchContent(_name: string, a: Record<string, unknown>
     const files: PhoneFile[] = [];
     for (const folder of folders) {
       const r = await Phone.searchFiles({ query: "", extensions: INDEX_EXT, folder, after, before, minSize: 0, sort: "date", limit: 5000, excluded: ctx.settings.excludedFolders });
-      for (const f of r.files) if (f.size <= MAX_FILE_BYTES && !files.some((x) => x.path === f.path)) files.push(f);
+      for (const f of r.files) if (f.size <= MAX_FILE_BYTES && !SKIP.test(f.path) && !files.some((x) => x.path === f.path)) files.push(f);
     }
 
     // Perbarui indeks untuk file baru atau berubah.

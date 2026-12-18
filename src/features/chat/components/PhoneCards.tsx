@@ -85,7 +85,7 @@ function Snippet({ text, terms }: { text: string; terms: string[] }) {
   const esc = terms.filter(Boolean).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const parts = esc.length ? text.split(new RegExp(`(${esc.join("|")})`, "gi")) : [text];
   return (
-    <div className="mt-1.5 rounded-[10px] bg-surface-2 px-2.5 py-[7px] text-[12px] leading-[1.5] text-muted select-text">
+    <div className="mt-1.5 line-clamp-4 rounded-[10px] bg-surface-2 px-2.5 py-[7px] text-[12px] leading-[1.5] break-words text-muted select-text [overflow-wrap:anywhere]">
       {parts.map((p, i) =>
         i % 2 === 1 ? (
           <b key={i} className="rounded-[3px] bg-warn/20 px-0.5 font-semibold text-fg">

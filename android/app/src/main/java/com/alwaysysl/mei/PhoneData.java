@@ -315,24 +315,53 @@ final class PhoneData {
         ctx.getContentResolver().delete(uri, null, null);
     }
 
-    private static long firstRawId(Context ctx, long contactId) throws Exception {
-        try (Cursor c = ctx.getContentResolver().query(ContactsContract.RawContacts.CONTENT_URI, new String[] { ContactsContract.RawContacts._ID }, ContactsContract.RawContacts.CONTACT_ID + " = ?", new String[] { String.valueOf(contactId) }, null)) {
-            if (c != null && c.moveToFirst()) return c.getLong(0);
+    /** Raw contact milik kontak ini yang boleh ditulis (bukan dari akun hanya-baca). */
+    private static List<Long> writableRawIds(Context ctx, long contactId) throws Exception {
+        List<Long> all = new ArrayList<>();
+        List<Long> writable = new ArrayList<>();
+        String[] proj = { ContactsContract.RawContacts._ID, ContactsContract.RawContacts.RAW_CONTACT_IS_READ_ONLY, ContactsContract.RawContacts.DELETED };
+        try (Cursor c = ctx.getContentResolver().query(ContactsContract.RawContacts.CONTENT_URI, proj, ContactsContract.RawContacts.CONTACT_ID + " = ?", new String[] { String.valueOf(contactId) }, null)) {
+            if (c != null) while (c.moveToNext()) {
+                if (c.getInt(2) == 1) continue;
+                all.add(c.getLong(0));
+                if (c.getInt(1) == 0) writable.add(c.getLong(0));
+            }
         }
-        throw new Exception("Kontak tidak ditemukan.");
+        if (all.isEmpty()) throw new Exception("Kontak dengan id " + contactId + " tidak ditemukan. Cari ulang kontaknya.");
+        if (writable.isEmpty()) throw new Exception("Kontak ini berasal dari akun yang hanya bisa dibaca (misalnya SIM atau aplikasi lain), jadi tidak bisa diubah dari Mei. Ubah lewat aplikasi Kontak.");
+        return writable;
     }
 
-    private static int updateData(Context ctx, long contactId, String mime, String column, String oldValue, String newValue) {
-        ContentValues v = new ContentValues();
-        v.put(column, newValue);
-        String sel = ContactsContract.Data.CONTACT_ID + " = ? AND " + ContactsContract.Data.MIMETYPE + " = ?" + (oldValue != null ? " AND " + column + " = ?" : "");
-        String[] args = oldValue != null ? new String[] { String.valueOf(contactId), mime, oldValue } : new String[] { String.valueOf(contactId), mime };
-        return ctx.getContentResolver().update(ContactsContract.Data.CONTENT_URI, v, sel, args);
+    private static String inList(List<Long> ids) {
+        StringBuilder sb = new StringBuilder();
+        for (Long id : ids) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(id);
+        }
+        return sb.toString();
+    }
+
+    /** Id baris data dengan jenis ini di raw contact yang bisa ditulis (opsional: hanya nilai tertentu). */
+    private static List<Long> dataIds(Context ctx, List<Long> raw, String mime, String column, String value) {
+        List<Long> out = new ArrayList<>();
+        String sel = ContactsContract.Data.RAW_CONTACT_ID + " IN (" + inList(raw) + ") AND " + ContactsContract.Data.MIMETYPE + " = ?";
+        try (Cursor c = ctx.getContentResolver().query(ContactsContract.Data.CONTENT_URI, new String[] { ContactsContract.Data._ID, column }, sel, new String[] { mime }, null)) {
+            if (c != null) while (c.moveToNext()) {
+                String v = c.getString(1);
+                if (value == null || value.equals(v) || (v != null && digits(v).length() > 0 && digits(v).equals(digits(value)))) out.add(c.getLong(0));
+            }
+        }
+        return out;
+    }
+
+    private static String digits(String s) {
+        return s.replaceAll("[^0-9+]", "");
     }
 
     /**
      * Mengubah satu bidang kontak. kind: name | phone | email | note. oldValue null = tambah baru
      * (untuk phone/email) atau ganti/isi (untuk name/note). newValue kosong = hapus nilai itu.
+     * Hanya raw contact yang bisa ditulis yang diubah; kontak yang seluruhnya hanya-baca ditolak.
      */
     static void updateContact(Context ctx, long contactId, String kind, String oldValue, String newValue) throws Exception {
         String mime;
@@ -345,20 +374,40 @@ final class PhoneData {
             default: throw new Exception("Bidang kontak tidak dikenal.");
         }
         ContentResolver cr = ctx.getContentResolver();
+        List<Long> raw = writableRawIds(ctx, contactId);
         boolean multi = "phone".equals(kind) || "email".equals(kind);
         if (newValue == null || newValue.isEmpty()) {
             if (oldValue == null) return;
-            cr.delete(ContactsContract.Data.CONTENT_URI, ContactsContract.Data.CONTACT_ID + " = ? AND " + ContactsContract.Data.MIMETYPE + " = ? AND " + column + " = ?", new String[] { String.valueOf(contactId), mime, oldValue });
+            for (Long id : dataIds(ctx, raw, mime, column, oldValue)) cr.delete(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, id), null, null);
             return;
         }
-        if (!(multi && oldValue == null) && updateData(ctx, contactId, mime, column, multi ? oldValue : null, newValue) > 0) return;
-        if (multi && oldValue != null) throw new Exception("Nilai lama tidak ditemukan di kontak.");
+        List<Long> targets = multi && oldValue == null ? new ArrayList<>() : dataIds(ctx, raw, mime, column, multi ? oldValue : null);
+        if (multi && oldValue != null && targets.isEmpty()) throw new Exception("Nilai lama tidak ditemukan di kontak yang bisa diubah.");
+        if (!targets.isEmpty()) {
+            ContentValues v = new ContentValues();
+            v.put(column, newValue);
+            if ("name".equals(kind)) {
+                // Bagian nama lama dikosongkan agar Android menyusun ulang dari nama baru, bukan
+                // mengembalikan nama lama dari nama depan/belakang yang tersimpan.
+                v.putNull(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME);
+                v.putNull(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME);
+                v.putNull(ContactsContract.CommonDataKinds.StructuredName.MIDDLE_NAME);
+                v.putNull(ContactsContract.CommonDataKinds.StructuredName.PREFIX);
+                v.putNull(ContactsContract.CommonDataKinds.StructuredName.SUFFIX);
+                v.putNull(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_GIVEN_NAME);
+                v.putNull(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_FAMILY_NAME);
+            }
+            int n = 0;
+            for (Long id : targets) n += cr.update(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, id), v, null, null);
+            if (n == 0) throw new Exception("Android menolak perubahan kontak ini.");
+            return;
+        }
         ContentValues v = new ContentValues();
-        v.put(ContactsContract.Data.RAW_CONTACT_ID, firstRawId(ctx, contactId));
+        v.put(ContactsContract.Data.RAW_CONTACT_ID, raw.get(0));
         v.put(ContactsContract.Data.MIMETYPE, mime);
         v.put(column, newValue);
         if ("phone".equals(kind)) v.put(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE);
-        if (cr.insert(ContactsContract.Data.CONTENT_URI, v) == null) throw new Exception("Kontak tidak bisa diubah.");
+        if (cr.insert(ContactsContract.Data.CONTENT_URI, v) == null) throw new Exception("Android menolak perubahan kontak ini.");
     }
 
     static boolean exists(String path) {

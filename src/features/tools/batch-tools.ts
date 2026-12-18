@@ -354,7 +354,7 @@ async function addContact(a: Record<string, unknown>, ctx: ToolContext): Promise
 async function updateContact(a: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
   const id = Number(a.id);
   const c = await contactById(id);
-  if (!c) throw new BatchError("Contact not found. Use search_contacts first.");
+  if (!c) throw new BatchError(`No contact with id ${a.id}. Use the id from the latest search_contacts result.`);
   const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const changes: { kind: "name" | "phone" | "email" | "note"; oldValue: string | null; newValue: string; label: string }[] = [];
   if (s(a.name) && s(a.name) !== c.name) changes.push({ kind: "name", oldValue: c.name, newValue: s(a.name), label: "Nama" });
