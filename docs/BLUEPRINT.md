@@ -76,7 +76,7 @@ Mei punya kepribadian sendiri (lihat bagian 2), sehingga terasa seperti satu asi
 
 ### Batasan yang diterima sejak awal
 
-- **Gateway harus mengizinkan CORS untuk streaming.** Aplikasi berjalan di WebView dengan origin `https://localhost`, jadi `fetch()` tetap tunduk pada aturan CORS. Plugin `CapacitorHttp` bisa melewati CORS, tetapi hanya mengembalikan respons lengkap (`Promise<HttpResponse>`) dan tidak mendukung streaming. Mei memakai `fetch()` biasa untuk chat, dan `CapacitorHttp` hanya sebagai cadangan untuk request non-streaming (misalnya `GET /models`) ke gateway yang memblokir CORS. Mei tidak memakai proxy publik karena API key bisa bocor.
+- **Request ke provider lewat HTTP native (sejak v1.5.1).** WebView (origin `https://localhost`) tunduk pada CORS, dan `CapacitorHttp` tidak mendukung streaming. Karena itu semua request ke provider (daftar model, chat streaming, judul otomatis, uji koneksi) lewat `NativeHttp.java` di plugin `MeiSystem`: `HttpURLConnection` di thread terpisah, respons dikirim ke JS sebagai event (head, chunk base64, end, error) dan dibungkus menjadi `Response` dengan body stream (`src/core/api/provider-fetch.ts`). Gateway tanpa header CORS tetap bisa dipakai. Di browser (pengembangan) tetap `fetch()` biasa. Mei tidak memakai proxy publik karena API key bisa bocor.
 - **Update harus lewat APK baru.** Tidak ada update otomatis seperti di web. Mei mengecek rilis terbaru di GitHub dan memberi tahu jika ada versi baru (lihat 4.H).
 - **Uninstall menghapus semua data.** Riwayat hanya bisa dipulihkan dari file export.
 - **Offline hanya berlaku untuk membuka aplikasi dan membaca riwayat.** Mengirim pesan tetap butuh internet.
@@ -196,11 +196,11 @@ Model tanpa akses web hampir selalu mengarang URL gambar. Karena itu prompt Mei 
   - Custom: base URL bebas, metadata dibaca dengan mapper generik.
 - Edit, hapus (dengan konfirmasi), aktifkan atau nonaktifkan provider.
 - **Uji koneksi** menjalankan tiga langkah dan menampilkan hasil per langkah:
-  1. `GET /models`, untuk mengecek URL dan CORS.
+  1. `GET /models`, untuk mengecek Base URL.
   2. Validasi API key (request kecil ke endpoint yang butuh autentikasi).
-  3. Streaming request singkat ke satu model, untuk memastikan SSE dan CORS berjalan di WebView.
+  3. Streaming request singkat ke satu model, untuk memastikan SSE berjalan.
 
-  Jika langkah 1 gagal karena CORS tetapi berhasil lewat `CapacitorHttp`, aplikasi menjelaskan bahwa daftar model bisa diambil, tetapi chat streaming dengan gateway ini tidak akan berjalan.
+  Sejak v1.5.1 CORS tidak berpengaruh di aplikasi Android. Preset provider ada di satu daftar (`src/features/providers/presets.ts`: nama, base URL, parameter, format daftar model, petunjuk key); menambah gateway cukup menambah satu entri. Provider lain tanpa nama diberi nama dari alamatnya, dan pesan error memakai nama provider.
 - API key ditampilkan tersamar (`sk-…a1b2`) dan bisa diganti.
 - Base URL dinormalisasi (lihat 8.B).
 

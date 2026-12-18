@@ -38,7 +38,7 @@ export function errorCopy(code: string, v: CopyVars): ErrorCopy {
     case "reasoning_exhausted":
       return { title: "Kehabisan token saat berpikir", body: "Model memakai seluruh batas token untuk berpikir sebelum sempat menjawab.", actions: ["retry_no_limit", "lower_reasoning"] };
     case "network":
-      return { title: "Tidak bisa terhubung", body: `Saya tidak bisa menghubungi ${v.provider}. Gateway mungkin sedang bermasalah atau memblokir akses dari aplikasi.`, actions: ["retry", "test_connection"] };
+      return { title: `Tidak bisa terhubung ke ${v.provider}`, body: `Saya tidak bisa menghubungi ${v.provider}. Periksa Base URL-nya, atau ${v.provider} mungkin sedang bermasalah.`, actions: ["retry", "test_connection"] };
     case "offline":
       return { title: "Tidak ada internet", body: "Saya kirim ulang otomatis begitu koneksi kembali.", actions: ["retry"] };
     case "interrupted":
@@ -46,7 +46,7 @@ export function errorCopy(code: string, v: CopyVars): ErrorCopy {
     case "timeout":
       return { title: "Tidak ada respons", body: `${v.model} belum merespons setelah 60 detik.`, actions: ["retry", "pick_model"] };
     case "server":
-      return { title: "Gateway bermasalah", body: v.gatewayMessage || `${v.provider} sedang mengalami gangguan.`, actions: ["retry", "pick_model"] };
+      return { title: `${v.provider} bermasalah`, body: v.gatewayMessage || `${v.provider} sedang mengalami gangguan.`, actions: ["retry", "pick_model"] };
     case "missing_key":
       return { title: "API key perlu dimasukkan ulang", body: `Saya tidak bisa membaca API key ${v.provider} dari penyimpanan aman. Riwayat chat tetap utuh.`, actions: ["open_provider"] };
     case "no_model":

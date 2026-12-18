@@ -1,4 +1,5 @@
 import type { Model, ModelPricing, ProviderPreset } from "../../core/db/types";
+import { presetOf } from "../providers/presets";
 
 // Pemetaan respons /models ke tabel models (docs/BLUEPRINT.md 4.E, 8.A).
 // Semua metadata opsional: `null` berarti tidak diketahui.
@@ -65,7 +66,7 @@ export function mapKenari(raw: unknown, providerId: string, now = Date.now()): M
   });
 }
 
-/** Gateway lain: field standar OpenAI, ditambah field OpenRouter jika ada. */
+/** Provider lain: field standar OpenAI, ditambah field OpenRouter jika ada. */
 export function mapGeneric(raw: unknown, providerId: string, now = Date.now()): Model[] {
   return list(raw).flatMap((m) => {
     const id = str(m.id);
@@ -99,7 +100,7 @@ export function mapGeneric(raw: unknown, providerId: string, now = Date.now()): 
 }
 
 export function mapModels(preset: ProviderPreset, raw: unknown, providerId: string): Model[] {
-  return preset === "kenari" ? mapKenari(raw, providerId) : mapGeneric(raw, providerId);
+  return presetOf(preset).mapper === "kenari" ? mapKenari(raw, providerId) : mapGeneric(raw, providerId);
 }
 
 /** Kemampuan efektif: override pengguna lebih dulu, lalu metadata. */

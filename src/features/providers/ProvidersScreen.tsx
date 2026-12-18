@@ -25,7 +25,7 @@ export function ProvidersScreen() {
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
         {providers && providers.length === 0 && (
           <div className="mx-6 mt-10 text-center">
-            <p className="mb-5 text-[14.5px] text-muted">Belum ada provider. Tambahkan Kenari atau gateway lain yang kompatibel dengan OpenAI API.</p>
+            <p className="mb-5 text-[14.5px] text-muted">Belum ada provider. Tambahkan Kenari atau provider lain yang kompatibel dengan OpenAI API.</p>
             <Button variant="primary" onClick={() => navigate("/settings/providers/new")}>Tambah provider</Button>
           </div>
         )}

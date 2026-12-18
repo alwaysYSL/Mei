@@ -1,12 +1,12 @@
-import { CapacitorHttp } from "@capacitor/core";
 import { ApiError, listModels, streamChat } from "../../core/api/client";
-import { joinUrl, lacksVersionSegment } from "../../core/api/url";
+import { providerHttpIsNative } from "../../core/api/provider-fetch";
+import { lacksVersionSegment } from "../../core/api/url";
 import type { ConnectionCheck, ProviderOptions, ProviderPreset } from "../../core/db/types";
-import { isNative } from "../../core/platform";
 import { mapModels } from "../models/mappers";
 
 // Uji koneksi tiga langkah (docs/BLUEPRINT.md 4.D):
-// 1. GET /models untuk URL dan CORS. Jika fetch gagal tetapi CapacitorHttp berhasil, penyebabnya CORS.
+// 1. GET /models untuk Base URL. Di aplikasi Android semua request lewat HTTP native, jadi CORS tidak
+//    berpengaruh; di browser (pengembangan) kegagalan jaringan bisa berarti CORS.
 // 2. API key diterima.
 // 3. Streaming berjalan di WebView. Langkah 2 dan 3 memakai satu request kecil (1 kuota).
 
@@ -25,7 +25,7 @@ export const INITIAL_PROGRESS: TestProgress = {
 };
 
 export async function testConnection(
-  input: { baseUrl: string; apiKey: string; preset: ProviderPreset; options: ProviderOptions },
+  input: { baseUrl: string; apiKey: string; preset: ProviderPreset; options: ProviderOptions; name?: string },
   onProgress: (p: TestProgress) => void,
 ): Promise<ConnectionCheck> {
   const p: TestProgress = structuredClone(INITIAL_PROGRESS);
@@ -45,21 +45,16 @@ export async function testConnection(
     check.models = "ok";
   } catch (e) {
     const err = e instanceof ApiError ? e.error : null;
+    const who = input.name?.trim() || "Provider";
     let detail = err?.message || "Gagal terhubung";
-    if (err?.status === 404 && lacksVersionSegment(input.baseUrl)) detail = "Tidak ditemukan. Coba tambahkan /v1 di akhir URL.";
+    if (err?.status === 404) detail = lacksVersionSegment(input.baseUrl) ? "Tidak ditemukan. Coba tambahkan /v1 di akhir URL." : `${who} tidak punya alamat /models di URL ini. Periksa Base URL.`;
     else if (err?.code === "auth") detail = "API key ditolak saat mengambil daftar model.";
-    else if (err?.code === "network" && isNative) {
-      // Bandingkan dengan CapacitorHttp yang tidak terikat CORS.
-      try {
-        const res = await CapacitorHttp.get({ url: joinUrl(input.baseUrl, "/models"), headers: input.apiKey ? { Authorization: `Bearer ${input.apiKey}` } : {} });
-        if (res.status < 400) {
-          detail = "Gateway memblokir akses dari aplikasi (CORS). Chat streaming tidak akan berjalan.";
-          check.models = "cors";
-        }
-      } catch {
-        // Tetap "gagal terhubung".
-      }
-    }
+    else if (err?.code === "offline") detail = "Tidak ada internet.";
+    else if (err?.code === "network") {
+      detail = providerHttpIsNative
+        ? `Tidak bisa terhubung ke ${who}: ${err.message || "alamat tidak bisa dijangkau"}. Periksa Base URL.`
+        : `Tidak bisa terhubung. Di browser, ${who} mungkin menolak akses (CORS); di aplikasi Android hal ini tidak terjadi.`;
+    } else if (err?.code === "server" && /bukan JSON/.test(err.message)) detail = "Alamat ini bukan API. Base URL biasanya diakhiri /v1.";
     p.models = { state: "error", detail };
     check.message = detail;
     emit();

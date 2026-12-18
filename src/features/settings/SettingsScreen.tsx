@@ -79,7 +79,7 @@ export function SettingsScreen() {
         <Group label="AI">
           <Row
             label="Provider"
-            sub={providers?.length ? `${providers.filter((p) => p.enabled).length} aktif` : "Kenari dan gateway lain"}
+            sub={providers?.length ? `${providers.filter((p) => p.enabled).length} aktif` : "Kenari atau provider lain"}
             value={providers?.length ? providers.map((p) => p.name).join(", ") : "Tambah"}
             chevron
             onClick={() => navigate(providers?.length ? "/settings/providers" : "/settings/providers/new")}
