@@ -59,6 +59,8 @@ export interface ContextInput {
   memory?: string | null;
   /** Input suara tersedia (aplikasi Android). */
   voice?: boolean;
+  /** Alat GitHub dikirim untuk jawaban ini (docs/BLUEPRINT.md 15.S). */
+  github?: boolean;
   /** Catatan hasil alat yang disambung ke jawaban lama (docs/BLUEPRINT.md 15.H). */
   toolMemo?: (m: Message) => string | null;
   /** messageId → lampiran pesan itu. */
@@ -90,7 +92,7 @@ export function buildSystemPrompt(input: ContextInput): string {
   if (input.memory) parts.push(input.memory);
   const imageCount = [...(input.attachments?.values() ?? [])].flat().filter((a) => a.kind === "image").length;
   parts.push(
-    appGuide({ web: input.web ?? !!input.toolGuide, inlineImages: !!input.inlineImages, imageCount, appVersion: input.appVersion ?? "1", phone: input.phone, voice: !!input.voice }),
+    appGuide({ web: input.web ?? !!input.toolGuide, inlineImages: !!input.inlineImages, imageCount, appVersion: input.appVersion ?? "1", phone: input.phone, voice: !!input.voice, github: !!input.github }),
   );
   parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE, CHOICES_GUIDE, CARD_GUIDE);
   if (input.inlineImages) parts.push(IMAGE_GUIDE);

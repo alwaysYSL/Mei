@@ -5,6 +5,7 @@ import { getSettings } from "../../../core/db/repositories/settings";
 import { findFilesQuery } from "../../tools/phone-tools";
 import type { CardSpec } from "../../response/cards";
 import { VisualCard } from "../../response/VisualCard";
+import { ConflictCard, IssuesCard, PrCard, WorkspaceCard } from "../../github/GitHubCards";
 import { copyText, haptic } from "../../../core/platform/native";
 import { mimeOf, Phone, readPhoneFile } from "../../../core/platform/phone";
 import { openFile } from "../../../core/platform/mei-system";
@@ -343,6 +344,10 @@ function latestOutputs(steps: ToolStep[]): { step: ToolStep; out: StepOutput }[]
     if (s.output.type === "photos" && prev?.out.type === "photos" && prev.out.viewed && !s.output.viewed) continue;
     byType.set(s.output.type, { step: s, out: s.output });
   }
+  // Workspace yang sudah di-commit di jawaban yang sama diwakili kartu PR saja.
+  const ws = byType.get("gh-workspace");
+  const pr = byType.get("gh-pr");
+  if (ws && pr && steps.indexOf(pr.step) > steps.indexOf(ws.step)) byType.delete("gh-workspace");
   return [...byType.values()].sort((a, b) => steps.indexOf(a.step) - steps.indexOf(b.step));
 }
 
@@ -414,6 +419,16 @@ export function PhoneOutputs({ steps, draftKey }: { steps: ToolStep[]; draftKey:
         return <Contacts contacts={out.contacts} />;
       case "storage":
         return <Storage out={out} />;
+      case "gh-workspace":
+        return <WorkspaceCard out={out} />;
+      case "gh-pr":
+        return <PrCard out={out} />;
+      case "gh-conflict":
+        return <ConflictCard out={out} />;
+      case "gh-issues":
+        return <IssuesCard out={out} />;
+      default:
+        return null;
     }
   };
   return (

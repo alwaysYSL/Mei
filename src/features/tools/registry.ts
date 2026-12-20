@@ -2,6 +2,7 @@ import type { WireTool } from "../../core/api/request-builder";
 import type { Settings } from "../../core/db/repositories/settings";
 import type { Approval, Source, ToolStep } from "../../core/db/types";
 import { PAGE_HINT, pageFailSummary, RETRY_HINT } from "./hints";
+import { GITHUB_TOOLS, githubStepTitle, runGitHubTool } from "../github/tools";
 import { domainOf } from "./domain";
 import { fetchPage } from "./page";
 import { WRITE_TOOLS, runWriteTool } from "./file-write-tools";
@@ -107,6 +108,7 @@ const arg = (step: Pick<ToolStep, "args">, k: string) => String(step.args[k] ?? 
 const count = (step: Pick<ToolStep, "args">, k: string) => (Array.isArray(step.args[k]) ? (step.args[k] as unknown[]).length : 0);
 
 export function stepTitle(step: Pick<ToolStep, "name" | "args">): { verb: string; object: string } {
+  if (GITHUB_TOOLS.has(step.name)) return githubStepTitle(step.name, step.args);
   switch (step.name) {
     case "web_search":
       return { verb: "Mencari", object: arg(step, "query") };
@@ -205,6 +207,7 @@ export function parseArgs(raw: string): Record<string, unknown> {
 }
 
 export async function runTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
+  if (GITHUB_TOOLS.has(name)) return runGitHubTool(name, args, ctx);
   if (PHONE_TOOLS.has(name)) return runPhoneTool(name, args, ctx);
   if (MEMORY_TOOLS.has(name)) return runMemoryTool(name, args, ctx);
   if (WRITE_TOOLS.has(name)) return runWriteTool(name, args, ctx);

@@ -56,6 +56,8 @@ export interface AppGuideVars {
   voice?: boolean;
   /** Akses HP (docs/BLUEPRINT.md 15.G): aktif, dimatikan, atau menunggu izin sistem. */
   phone?: Record<"files" | "gallery" | "calendar" | "contacts", "on" | "off" | "no-permission">;
+  /** GitHub (docs/BLUEPRINT.md 15.S): alat GitHub dikirim untuk jawaban ini. */
+  github?: boolean;
 }
 
 const PHONE_NAMES = { files: "files", gallery: "gallery", calendar: "calendar", contacts: "contacts" } as const;
@@ -118,6 +120,9 @@ export function appGuide(v: AppGuideVars): string {
   "Lanjutkan" for cut-off answers, and backup in Pengaturan → Data dan
   cadangan. Mention them only when relevant.`,
     phoneLine(v.phone),
+    v.github
+      ? `- GitHub: connected; you can read and change code in the user's allowed repositories (see GitHub tools).`
+      : `- GitHub: not connected now. The user can connect it in Pengaturan → Alat → GitHub; then you can read code, edit files, commit to a new branch, open pull requests, and read CI results in the repositories they allow.`,
     `- Memory across chats: the user sees and edits it in Pengaturan →
   Ingatan Mei, and can switch automatic saving off there. Reminders
   appear in Pengaturan → Pengingat.`,

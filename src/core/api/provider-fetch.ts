@@ -14,7 +14,7 @@ type HttpEvent =
   | { id: string; type: "error"; message: string; timeout?: boolean };
 
 interface Plugin {
-  httpStart(o: { id: string; url: string; method: string; headers: Record<string, string>; body?: string; connectTimeoutMs?: number }): Promise<void>;
+  httpStart(o: { id: string; url: string; method: string; headers: Record<string, string>; body?: string; connectTimeoutMs?: number; followRedirects?: boolean }): Promise<void>;
   httpCancel(o: { id: string }): Promise<void>;
   addListener(e: "http", cb: (ev: HttpEvent) => void): Promise<PluginListenerHandle>;
 }
@@ -138,6 +138,7 @@ async function nativeFetch(url: string, init?: RequestInit): Promise<Response> {
       method: (init?.method ?? "GET").toUpperCase(),
       headers: headersOf(init),
       body: typeof init?.body === "string" ? init.body : undefined,
+      followRedirects: init?.redirect !== "manual",
     }).catch((e) => {
       cleanup();
       reject(new TypeError(String((e as Error)?.message ?? e)));
@@ -147,6 +148,14 @@ async function nativeFetch(url: string, init?: RequestInit): Promise<Response> {
 
 /** Dipakai untuk semua request ke provider AI (daftar model, chat, judul otomatis, uji koneksi). */
 export function providerFetch(url: string, init?: RequestInit): Promise<Response> {
+  return isNative ? nativeFetch(url, init) : fetch(url, init);
+}
+
+/**
+ * fetch umum lewat HTTP native di aplikasi (bebas CORS). `redirect: "manual"` mengembalikan respons
+ * 3xx apa adanya (dengan header `location`) agar pemanggil bisa mengikutinya tanpa Authorization.
+ */
+export function appFetch(url: string, init?: RequestInit): Promise<Response> {
   return isNative ? nativeFetch(url, init) : fetch(url, init);
 }
 

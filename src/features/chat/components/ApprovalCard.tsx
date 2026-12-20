@@ -14,6 +14,10 @@ import {
   FilePlus,
   FolderInput,
   FolderPlus,
+  GitCommitHorizontal,
+  GitMerge,
+  CircleDot,
+  MessageSquare,
   Globe,
   ListChecks,
   LoaderCircle,
@@ -37,6 +41,7 @@ import { approvalKey, decide, setAlwaysAllowed, useApprovals } from "../../phone
 import { fileBadge, fmtBytes } from "../../phone/format";
 import { toRel } from "../../phone/paths";
 import { undoStep } from "../../phone/undo";
+import { GhDone, GhPending } from "../../github/GhApproval";
 
 // Kartu persetujuan (docs/BLUEPRINT.md 15.H, 15.M; mockup v1.3 nomor 5–7, v1.4 nomor 9, 12, 13).
 // Kuning selama menunggu: ringkasan (untuk aksi lebih dari 3 item) atau tiga item pertama dengan
@@ -61,6 +66,10 @@ const ICON: Record<ApprovalOp, LucideIcon> = {
   "contact-add": UserPlus,
   "contact-update": UserPen,
   plan: ListChecks,
+  "gh-commit": GitCommitHorizontal,
+  "gh-merge": GitMerge,
+  "gh-issue": CircleDot,
+  "gh-comment": MessageSquare,
 };
 
 const REASONS = ["Terlalu banyak file", "Bukan itu maksud saya", "Waktunya salah", "Sudah saya kerjakan"];
@@ -595,10 +604,12 @@ export function ApprovalCards({ steps, messageId, conversationId, streaming }: {
         if (a.status === "pending") {
           // Menunggu tanpa penunggu: jawaban dihentikan atau aplikasi ditutup sebelum diputuskan.
           if (!waiting[k]) return <Rejected key={s.id} approval={a} label="Tidak dijalankan" />;
+          if (a.kind === "github") return <GhPending key={s.id} approval={a} k={k} />;
           return a.op === "plan" ? <PlanPending key={s.id} approval={a} k={k} conversationId={conversationId} /> : <Pending key={s.id} approval={a} k={k} conversationId={conversationId} />;
         }
         if (a.op === "plan" && a.status !== "rejected") return <PlanDone key={s.id} approval={a} messageId={messageId} stepId={s.id} canUndo={!streaming} />;
         if (a.status === "rejected") return <Rejected key={s.id} approval={a} label={a.result === "Dihentikan" ? "Dihentikan" : "Ditolak"} />;
+        if (a.kind === "github") return <GhDone key={s.id} approval={a} />;
         if (a.file && a.result !== "Gagal") return <WrittenFile key={s.id} approval={a} messageId={messageId} stepId={s.id} canUndo={!streaming} />;
         return <Done key={s.id} approval={a} messageId={messageId} stepId={s.id} canUndo={!streaming} />;
       })}

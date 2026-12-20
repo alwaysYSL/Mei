@@ -11,6 +11,8 @@ export interface Decision {
   ids: string[];
   /** Alasan singkat saat menolak (docs/BLUEPRINT.md 15.M). */
   reason?: string;
+  /** Bidang yang diubah pengguna di kartu GitHub (v1.8), per kunci. */
+  edits?: Record<string, string>;
 }
 
 interface ApprovalState {

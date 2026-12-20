@@ -18,6 +18,8 @@ import { useTrash } from "../phone/trash";
 import { useAccess } from "../phone/useAccess";
 import type { PhoneGroup } from "../tools/phone-tools";
 import { SEARCH_PROVIDERS, searchKeyName } from "../tools/search";
+import { GithubIcon } from "../github/GithubIcon";
+import { initGitHub, useGitHub } from "../github/auth";
 
 // Pengaturan → Alat (docs/BLUEPRINT.md 15.D, 15.G, 15.H; mockup v1.3 nomor 1 dan 2).
 
@@ -65,6 +67,10 @@ export function ToolsScreen() {
   const { access, refresh } = useAccess();
   const [asking, setAsking] = useState<PhoneGroup | null>(null);
   const [hasKey, setHasKey] = useState<boolean | null>(null);
+  const gh = useGitHub();
+  useEffect(() => {
+    if (gh.status === "loading") void initGitHub();
+  }, [gh.status]);
   const trash = useTrash();
   const [weekStart] = useState(() => Date.now() - WEEK);
   const indexCount = useLiveQuery(() => db.contentIndex.count(), []);
@@ -111,6 +117,19 @@ export function ToolsScreen() {
             sub={`${SEARCH_PROVIDERS[provider].name} · ${hasKey === null ? "…" : hasKey ? "kunci tersimpan" : "belum ada kunci"}`}
             chevron
             onClick={() => navigate("/settings/tools/web")}
+          />
+        </Group>
+
+        <Group label="Kode">
+          <Row
+            label={
+              <span className="flex items-center gap-2.5">
+                <GithubIcon size={18} /> GitHub
+              </span>
+            }
+            sub={<span className="ml-[28px] block">{gh.status === "in" ? `@${gh.login}${settings.githubTools ? "" : " · dimatikan"}` : gh.status === "expired" ? "Perlu masuk lagi" : "Belum terhubung"}</span>}
+            chevron
+            onClick={() => navigate("/settings/tools/github")}
           />
         </Group>
 

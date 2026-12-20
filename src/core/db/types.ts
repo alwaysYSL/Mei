@@ -198,8 +198,24 @@ export type StepOutput =
   | { type: "events"; events: EventInfo[]; start: number; end: number }
   | { type: "contacts"; contacts: { id: number; name: string; phones: string[]; emails: string[] }[] }
   | { type: "storage"; total: number; free: number; scanned: number; categories: { key: string; count: number; bytes: number }[] }
+  /** GitHub (v1.8): perubahan tertunda di workspace (cuplikan saat langkah selesai). */
+  | { type: "gh-workspace"; repo: string; branch: string | null; prNumber: number | null; rev: number; files: GhFileDiff[] }
+  /** GitHub: PR yang dibuat atau diperbarui, dengan commit terakhirnya (untuk status CI). */
+  | { type: "gh-pr"; repo: string; number: number; title: string; url: string; head: string; base: string; sha: string; add: number; del: number }
+  /** GitHub: branch asal berubah di file yang sama sejak dibaca. */
+  | { type: "gh-conflict"; repo: string; base: string; paths: string[] }
+  /** GitHub: daftar issue atau PR. */
+  | { type: "gh-issues"; repo: string; items: { number: number; title: string; url: string; labels: string[]; updatedAt: number; pr: boolean; state: string }[] }
   /** Ingatan yang disimpan, diubah, atau dihapus di jawaban ini (chip "Diingat"). */
   | { type: "memory"; op: "saved" | "updated" | "forgotten"; id: string; text: string; before?: Pick<Memory, "text" | "category" | "expiresAt"> | null };
+
+export interface GhFileDiff {
+  path: string;
+  status: "modified" | "added" | "deleted";
+  add: number;
+  del: number;
+  hunks: DiffHunk[];
+}
 
 export type UndoOp =
   | { op: "move"; from: string; to: string }
@@ -223,6 +239,23 @@ export interface ApprovalItem {
   checked: boolean;
   /** Nama tujuan bentrok (ganti nama massal): tidak bisa dicentang. */
   clash?: boolean;
+}
+
+/** Isi kartu persetujuan GitHub (v1.8). */
+export interface GhApprovalInfo {
+  repo: string;
+  /** Teks di bawah judul, misalnya "dari main (a1b2c3d)". */
+  context?: string;
+  /** Bidang yang bisa diubah pengguna sebelum menyetujui (nama branch, pesan commit, judul PR). */
+  fields?: { key: string; label: string; value: string; mono?: boolean; multiline?: boolean }[];
+  files?: { path: string; status: "modified" | "added" | "deleted"; add: number; del: number }[];
+  /** Peringatan, misalnya pola secret di diff. */
+  warnings?: string[];
+  /** Baris ringkasan tambahan (label/nilai). */
+  rows?: { label: string; value: string }[];
+  /** Hasil: PR atau issue yang dibuat. */
+  url?: string;
+  number?: number;
 }
 
 /** Satu langkah di kartu rencana. */
@@ -258,6 +291,10 @@ export type ApprovalOp =
   | "reminder-cancel"
   | "contact-add"
   | "contact-update"
+  | "gh-commit"
+  | "gh-merge"
+  | "gh-issue"
+  | "gh-comment"
   /** Kartu rencana: beberapa langkah dalam satu persetujuan (docs/BLUEPRINT.md 15.N). */
   | "plan";
 
@@ -267,10 +304,12 @@ export interface DiffHunk {
   del: string[];
   add: string[];
   after: string[];
+  /** Nomor baris (1-based) baris pertama hunk di file lama (v1.8, diff GitHub). */
+  at?: number;
 }
 
 export interface Approval {
-  kind: "files" | "calendar" | "contacts" | "plan";
+  kind: "files" | "calendar" | "contacts" | "plan" | "github";
   op: ApprovalOp;
   title: string;
   subtitle?: string;
@@ -293,6 +332,8 @@ export interface Approval {
   reason?: string;
   /** Pola ganti nama massal. */
   pattern?: string;
+  /** Aksi GitHub (v1.8, docs/BLUEPRINT.md 15.S): isi kartu, bidang yang bisa diubah, dan hasil. */
+  gh?: GhApprovalInfo;
   /** Bidang kontak (tambah/ubah): nilai baru dan, jika diubah, nilai lama. */
   fields?: { label: string; value: string; old?: string }[];
   /** Langkah-langkah kartu rencana. */
@@ -357,6 +398,52 @@ export interface Reminder {
 }
 
 /** Teks file untuk pencarian isi (docs/BLUEPRINT.md 15.N). */
+/** Perubahan satu file di workspace GitHub (v1.8). */
+export interface GhChange {
+  status: "modified" | "added" | "deleted";
+  /** Isi baru (teks); null untuk hapus. */
+  content: string | null;
+  /** Isi biner baru dalam base64 (unggahan file biner). */
+  base64?: string;
+  /** SHA blob di commit asal; null untuk file baru. */
+  baseSha: string | null;
+  /** Mode file Git, misalnya "100644" atau "100755". */
+  mode: string;
+}
+
+/**
+ * Workspace GitHub per chat (v1.8, docs/BLUEPRINT.md 15.S.5). Perubahan yang belum di-commit; ikut
+ * cadangan. `baseSha` adalah commit tempat semua file dibaca; commit baru memakai commit ini sebagai induk.
+ */
+export interface GhWorkspace {
+  conversationId: string;
+  repo: string;
+  /** Branch asal (branch utama, atau branch PR setelah commit pertama). */
+  base: string;
+  baseSha: string;
+  /** Branch utama repo saat workspace dibuat (tujuan PR). */
+  defaultBranch: string;
+  /** Branch PR milik Mei, setelah commit pertama. */
+  branch: string | null;
+  prNumber: number | null;
+  files: Record<string, GhChange>;
+  /** Path yang sudah dibaca di commit asal (syarat sebelum mengedit). */
+  read: string[];
+  /** Naik setiap kali isi workspace berubah. */
+  rev: number;
+  /** Perubahan yang dibuang terakhir, untuk Urungkan. */
+  discarded?: { files: Record<string, GhChange>; rev: number } | null;
+  updatedAt: number;
+}
+
+/** Cache isi blob GitHub per SHA (v1.8). Tidak ikut cadangan. */
+export interface GhBlobEntry {
+  sha: string;
+  data: ArrayBuffer;
+  size: number;
+  usedAt: number;
+}
+
 /** Ikon situs yang sudah diunduh (v1.7). `data` null = gagal, dicoba lagi setelah 7 hari. */
 export interface FaviconEntry {
   domain: string;

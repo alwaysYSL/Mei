@@ -110,9 +110,9 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
             </div>
           ),
         )}
+        {/* Kartu hasil hanya di bawah jawaban akhir (hasil terakhir per jenis). */}
+        {(!streaming || answering) && <PhoneOutputs steps={toolSteps} draftKey={conversation.id} />}
       </DocContext.Provider>
-      {/* Kartu hasil hanya di bawah jawaban akhir (hasil terakhir per jenis). */}
-      {(!streaming || answering) && <PhoneOutputs steps={toolSteps} draftKey={conversation.id} />}
       {!streaming && m.toolSteps?.some((s) => s.output?.type === "memory") && <MemoryChips steps={m.toolSteps} />}
 
       {m.status === "stopped" && <p className="mt-1 text-[12.5px] text-muted">{COPY.stopped}</p>}

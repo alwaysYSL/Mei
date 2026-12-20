@@ -40,6 +40,8 @@ export interface Settings {
   phoneContacts: boolean;
   /** Folder (relatif ke penyimpanan utama) yang tidak dicari atau diubah Mei. */
   excludedFolders: string[];
+  /** Alat GitHub aktif saat akun terhubung (docs/BLUEPRINT.md 15.S). */
+  githubTools: boolean;
   /** Mei menyimpan ingatan sendiri dari chat (docs/BLUEPRINT.md 15.M). Jika mati, hanya saat diminta. */
   memoryAuto: boolean;
   /** Folder yang diindeks untuk pencarian isi (relatif ke penyimpanan utama). */
@@ -95,6 +97,7 @@ export const DEFAULT_SETTINGS: Settings = {
   phoneContacts: false,
   excludedFolders: ["Android/data", "Android/obb"],
   memoryAuto: true,
+  githubTools: true,
   indexFolders: ["Documents", "Download"],
   photoIndex: true,
 };

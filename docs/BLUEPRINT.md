@@ -1437,6 +1437,13 @@ Perbandingan dengan agen coding yang punya komputer sendiri (misalnya Kiro Web):
 - Repo uji privat `alwaysYSL/mei-sandbox` berisi: file teks LF dan CRLF, file tanpa baris kosong di akhir, skrip `100755`, file biner, file >1 MB, dan workflow kecil yang bisa dibuat lulus atau gagal.
 - Diuji: masuk, pembaruan token, membaca, mencari, edit unik/ganda/tidak cocok, mode dan akhir baris tetap, commit banyak file, nama branch bentrok, branch utama berubah, push lain ke branch PR, PR, CI lulus dan gagal, anotasi dan log, merge dengan `sha` kedaluwarsa, penolakan `.github/workflows`, peringatan secret, rate limit (tiruan).
 
+**Status v1.8: selesai di kode** (20 Desember 2026). Catatan implementasi:
+- Modul `src/features/github/`: `auth` (device flow, refresh satu per satu), `http` (antrean, rate limit, ETag, redirect manual tanpa Authorization ke domain lain), `repo` (tree, blob cache `ghBlobs`), `search` (tarball + pembaca tar + pax), `workspace`, `diff`, `commit`, `ci`, `tools`, kartu (`GitHubCards`, `GhApproval`), dan layar `GitHubScreen`. HTTP native mendapat opsi `followRedirects`.
+- Memajukan branch PR memakai `PATCH /git/refs` dengan `force: false`; jika lapisan HTTP menolak metode PATCH, dipakai mutasi GraphQL `updateRef` yang setara.
+- Kartu workspace, PR, konflik, dan issue tampil di bawah jawaban. Tombol di kartu (Commit & buka PR, Merge, Cek kegagalan, Baca ulang & sesuaikan, Commit tetap) mengirim pesan ke Mei, sehingga aksi tetap lewat alat dan kartu persetujuan. Kartu persetujuan GitHub tidak punya "Selalu izinkan".
+- `gh_ci` otomatis menyertakan anotasi gagal (peringatan umum runner disaring) dan potongan log job yang gagal; uji menunjukkan anotasi Actions sering hanya "Process completed with exit code 1".
+- Diuji langsung terhadap `alwaysYSL/mei-sandbox`: tipe file (biner, >1 MB, CRLF, tanpa baris akhir, `100755`), aturan edit (wajib baca, cocok tepat satu kali, tidak cocok), penolakan `.github/workflows` dan path `..`, pindai secret, commit pertama + PR, commit kedua maju tanpa force, push orang lain ke branch PR (konflik terdeteksi, commit ditolak, `gh_sync` mempertahankan file aman), nama branch bentrok (akhiran `-2`), pencarian tarball, CI lulus lalu gagal (anotasi dan log), merge dengan SHA kedaluwarsa ditolak GitHub, dan alur alat lengkap lewat kartu persetujuan dengan bidang yang diubah. Tampilan diuji di browser dengan GitHub tiruan. Device flow dan pembaruan token hanya bisa diuji di HP.
+
 ### K. Opsional (tidak dijadwalkan)
 
 Ide dari rancangan sebelumnya. Dikerjakan hanya jika nanti dibutuhkan.

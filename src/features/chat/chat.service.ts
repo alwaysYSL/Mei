@@ -17,6 +17,8 @@ import { REMINDER_GUIDE, reminderToolDefinitions } from "../tools/reminder-tools
 import { batchToolDefinitions } from "../tools/batch-tools";
 import { contentSearchDefinitions } from "../tools/content-search";
 import { PLAN_GUIDE, planToolDefinitions } from "../tools/plan-tools";
+import { GITHUB_GUIDE, githubToolDefinitions } from "../github/tools";
+import { githubReady } from "../github/auth";
 import { memoriesForPrompt, memoryBlock } from "../memory/memory";
 import { isNative } from "../../core/platform";
 import { phoneMemo } from "../phone/memo";
@@ -457,13 +459,16 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     const reminderTools = withTools ? reminderToolDefinitions() : [];
     // Kartu rencana (15.N): tersedia jika ada alat persetujuan yang bisa menjadi langkahnya.
     const planTools = withTools ? planToolDefinitions([...phoneTools, ...reminderTools].map((t) => t.function.name)) : [];
-    const allTools = [...webTools, ...phoneTools, ...memoryTools, ...reminderTools, ...planTools];
+    // GitHub (docs/BLUEPRINT.md 15.S): hanya jika akun terhubung dan sakelarnya menyala.
+    const githubTools = withTools && settings.githubTools && (await githubReady()) ? githubToolDefinitions() : [];
+    const allTools = [...webTools, ...phoneTools, ...memoryTools, ...reminderTools, ...planTools, ...githubTools];
     const tools = allTools.length ? allTools : undefined;
     const guides = [
       allTools.length ? WORK_GUIDE : "",
       webTools.length ? (forceWeb ? `${TOOL_GUIDE}\n\n${FORCE_WEB_NOTE}` : TOOL_GUIDE) : "",
       phoneTools.length ? `${phoneGuide(phone)}${phone.files === "on" ? `\n${WRITE_GUIDE}` : ""}` : "",
       memoryTools.length ? memoryGuide(settings.memoryAuto) : "",
+      githubTools.length ? GITHUB_GUIDE : "",
       reminderTools.length || planTools.length ? `More tools:\n${[reminderTools.length ? REMINDER_GUIDE : "", planTools.length ? PLAN_GUIDE : ""].filter(Boolean).join("\n")}` : "",
     ].filter(Boolean);
     const memory = memoryBlock(await memoriesForPrompt(userMsg?.role === "user" ? userMsg.content : ""));
@@ -475,6 +480,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       phone,
       memory,
       voice: isNative,
+      github: githubTools.length > 0,
       toolMemo: phoneMemo,
       inlineImages: settings.inlineImages,
       path,

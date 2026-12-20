@@ -21,6 +21,7 @@ export const router = createBrowserRouter([
       { path: "settings/tools", lazy: () => import("../features/settings/ToolsScreen").then((m) => ({ Component: m.ToolsScreen })) },
       { path: "settings/memory", lazy: () => import("../features/settings/MemoryScreen").then((m) => ({ Component: m.MemoryScreen })) },
       { path: "settings/reminders", lazy: () => import("../features/settings/RemindersScreen").then((m) => ({ Component: m.RemindersScreen })) },
+      { path: "settings/tools/github", lazy: () => import("../features/github/GitHubScreen").then((m) => ({ Component: m.GitHubScreen })) },
       { path: "settings/tools/web", lazy: () => import("../features/settings/WebSearchScreen").then((m) => ({ Component: m.WebSearchScreen })) },
       { path: "settings/tools/excluded", lazy: () => import("../features/settings/PhoneManageScreens").then((m) => ({ Component: m.ExcludedFoldersScreen })) },
       { path: "settings/tools/photos", lazy: () => import("../features/settings/PhotoIndexScreen").then((m) => ({ Component: m.PhotoIndexScreen })) },

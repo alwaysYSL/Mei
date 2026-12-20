@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * HTTP native dengan streaming untuk provider AI. WebView menerapkan CORS, sedangkan banyak gateway
  * OpenAI-compatible tidak mengirim header CORS; dari sini request tidak terikat CORS. Respons dikirim
  * ke JS sebagai event: head (status dan header), chunk (byte base64, apa adanya saat datang, sehingga
- * SSE tetap mengalir), end, atau error.
+ * SSE tetap mengalir), end, atau error. Juga dipakai klien GitHub (v1.8) dengan redirect tidak diikuti.
  */
 final class NativeHttp {
 
@@ -29,8 +29,8 @@ final class NativeHttp {
 
     private NativeHttp() {}
 
-    static void start(String id, String url, String method, JSObject headers, String body, int connectTimeoutMs, Sink sink) {
-        new Thread(() -> run(id, url, method, headers, body, connectTimeoutMs, sink), "mei-http-" + id).start();
+    static void start(String id, String url, String method, JSObject headers, String body, int connectTimeoutMs, boolean followRedirects, Sink sink) {
+        new Thread(() -> run(id, url, method, headers, body, connectTimeoutMs, followRedirects, sink), "mei-http-" + id).start();
     }
 
     static void cancel(String id) {
@@ -50,7 +50,7 @@ final class NativeHttp {
         return o;
     }
 
-    private static void run(String id, String url, String method, JSObject headers, String body, int connectTimeoutMs, Sink sink) {
+    private static void run(String id, String url, String method, JSObject headers, String body, int connectTimeoutMs, boolean followRedirects, Sink sink) {
         HttpURLConnection c = null;
         try {
             if (!url.startsWith("https://") && !url.startsWith("http://")) throw new Exception("Alamat harus diawali http:// atau https://");
@@ -61,7 +61,8 @@ final class NativeHttp {
             // Tidak ada batas baca di sini: batas diam stream diatur di JS.
             c.setReadTimeout(0);
             c.setUseCaches(false);
-            c.setInstanceFollowRedirects(true);
+            // GitHub (v1.8): redirect ke domain lain diikuti di JS tanpa header Authorization.
+            c.setInstanceFollowRedirects(followRedirects);
             if (headers != null) {
                 Iterator<String> keys = headers.keys();
                 while (keys.hasNext()) {

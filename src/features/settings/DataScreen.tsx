@@ -1,3 +1,4 @@
+import { logout as logoutGitHub } from "../github/auth";
 import { FolderDown, Share2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -121,6 +122,8 @@ export function DataScreen() {
       if (isNative) await Phone.photoIndexClear().catch(() => {});
       await wipeDatabase();
       await clearAllSecrets();
+      // Token GitHub ikut terhapus; lupakan juga salinan di memori.
+      await logoutGitHub();
       // Muat ulang dari awal agar tidak ada state lama yang tersisa di memori.
       window.location.replace("/");
     } catch (e) {
