@@ -1,27 +1,23 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { Calendar, Database, Folder, History, ScanText, Image, ShieldCheck, Trash2, User, type LucideIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Calendar, Database, Folder, FolderX, History, ScanText, Image, Trash2, User, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
-import { Button, Segmented, Toggle } from "../../components/ui/controls";
-import { Group, Row } from "../../components/ui/list";
+import { Button, Toggle } from "../../components/ui/controls";
+import { Group, Row, Section, StatusTile } from "../../components/ui/list";
 import { Sheet } from "../../components/ui/overlay";
 import { db } from "../../core/db/db";
 import { setSetting, useSettings, type Settings } from "../../core/db/repositories/settings";
 import { isNative } from "../../core/platform";
 import { openAppSettings } from "../../core/platform/mei-system";
 import { Phone } from "../../core/platform/phone";
-import { readSecret } from "../../core/platform/secrets";
 import { useUi } from "../../stores/ui";
 import { fmtBytes } from "../phone/format";
 import { useTrash } from "../phone/trash";
 import { useAccess } from "../phone/useAccess";
 import type { PhoneGroup } from "../tools/phone-tools";
-import { SEARCH_PROVIDERS, searchKeyName } from "../tools/search";
-import { GithubIcon } from "../github/GithubIcon";
-import { initGitHub, useGitHub } from "../github/auth";
 
-// Pengaturan → Alat (docs/BLUEPRINT.md 15.D, 15.G, 15.H; mockup v1.3 nomor 1 dan 2).
+// Pengaturan → Akses HP (docs/BLUEPRINT.md 15.G, 15.H; v1.9 mockup "Pengaturan baru" nomor 12).
 
 type PhoneSetting = keyof Pick<Settings, "phoneFiles" | "phoneGallery" | "phoneCalendar" | "phoneContacts">;
 
@@ -60,31 +56,18 @@ const EXPLAIN: Record<PhoneGroup, { title: string; body: string[]; button: strin
 
 const WEEK = 7 * 24 * 3600 * 1000;
 
+const SUB: Record<PhoneGroup, string> = { files: "Akses semua file", gallery: "Foto dan video", calendar: "Baca dan ubah acara", contacts: "Cari dan tambah" };
+
 export function ToolsScreen() {
   const settings = useSettings();
   const navigate = useNavigate();
   const showToast = useUi((s) => s.showToast);
   const { access, refresh } = useAccess();
   const [asking, setAsking] = useState<PhoneGroup | null>(null);
-  const [hasKey, setHasKey] = useState<boolean | null>(null);
-  const gh = useGitHub();
-  useEffect(() => {
-    if (gh.status === "loading") void initGitHub();
-  }, [gh.status]);
   const trash = useTrash();
   const [weekStart] = useState(() => Date.now() - WEEK);
   const indexCount = useLiveQuery(() => db.contentIndex.count(), []);
   const actions = useLiveQuery(() => db.actions.where("at").above(weekStart).count(), [weekStart]);
-  const provider = settings?.searchProvider ?? "tavily";
-
-  useEffect(() => {
-    // Kunci dibaca dari secure storage (sistem luar), lalu disimpan di state.
-    let alive = true;
-    void readSecret(searchKeyName(provider)).then((r) => alive && setHasKey(r.status === "ok"));
-    return () => {
-      alive = false;
-    };
-  }, [provider]);
 
   if (!settings) return null;
 
@@ -109,147 +92,52 @@ export function ToolsScreen() {
 
   return (
     <div className="flex h-full flex-col">
-      <ScreenHeader title="Alat" />
+      <ScreenHeader title="Akses HP" />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
-        <Group label="Internet">
-          <Row
-            label="Pencarian web"
-            sub={`${SEARCH_PROVIDERS[provider].name} · ${hasKey === null ? "…" : hasKey ? "kunci tersimpan" : "belum ada kunci"}`}
-            chevron
-            onClick={() => navigate("/settings/tools/web")}
-          />
-        </Group>
+        <Section className="mt-1.5" hint={isNative ? "Membaca langsung jalan, mengubah selalu lewat persetujuanmu." : "Akses HP hanya tersedia di aplikasi Android."}>
+          <div className="grid grid-cols-2 gap-2.5">
+            {GROUPS.map((g) => {
+              const on = !!settings[g.setting];
+              const granted = !!access?.[g.key];
+              const Icon = g.icon;
+              const needs = isNative && on && !!access && !granted;
+              const sub = !isNative ? "Hanya di Android" : !on ? "Mati" : access === null ? "…" : granted ? SUB[g.key] : "Perlu izin";
+              return (
+                <StatusTile
+                  key={g.key}
+                  icon={<Icon size={20} />}
+                  label={g.label}
+                  sub={sub}
+                  warn={needs}
+                  control={
+                    !isNative ? undefined : needs ? (
+                      <button type="button" onClick={() => setAsking(g.key)} className="ripple rounded-pill bg-surface-2 px-3 py-1 text-[12.5px] font-medium text-fg">
+                        Beri izin
+                      </button>
+                    ) : (
+                      <Toggle
+                        label={g.label}
+                        checked={on && (access === null || granted)}
+                        onChange={(v) => {
+                          if (!v) void setSetting(g.setting, false);
+                          else if (granted) void setSetting(g.setting, true);
+                          else setAsking(g.key);
+                        }}
+                      />
+                    )
+                  }
+                />
+              );
+            })}
+          </div>
+        </Section>
 
-        <Group label="Kode">
-          <Row
-            label={
-              <span className="flex items-center gap-2.5">
-                <GithubIcon size={18} /> GitHub
-              </span>
-            }
-            sub={<span className="ml-[28px] block">{gh.status === "in" ? `@${gh.login}${settings.githubTools ? "" : " · dimatikan"}` : gh.status === "expired" ? "Perlu masuk lagi" : "Belum terhubung"}</span>}
-            chevron
-            onClick={() => navigate("/settings/tools/github")}
-          />
-        </Group>
-
-        <Group
-          label="Akses HP"
-          hint={
-            isNative
-              ? "Membaca berjalan otomatis. Mengubah file atau kalender selalu menunggu persetujuanmu. Isi yang dibaca Mei ikut terkirim ke provider AI."
-              : "Akses HP hanya tersedia di aplikasi Android."
-          }
-        >
-          {GROUPS.map((g) => {
-            const on = !!settings[g.setting];
-            const granted = !!access?.[g.key];
-            const Icon = g.icon;
-            const sub = !isNative ? (
-              "Tidak tersedia di browser"
-            ) : !on ? (
-              "Mati"
-            ) : access === null ? (
-              "…"
-            ) : granted ? (
-              <span className="text-ok">{g.key === "files" ? "Diizinkan · akses semua file" : "Diizinkan"}</span>
-            ) : (
-              <span className="text-warn">Belum diizinkan</span>
-            );
-            return (
-              <Row
-                key={g.key}
-                label={
-                  <span className="flex items-center gap-2.5">
-                    <Icon size={18} className="shrink-0" /> {g.label}
-                  </span>
-                }
-                sub={<span className="ml-[28px] block">{sub}</span>}
-              >
-                {isNative &&
-                  (on && access && !granted ? (
-                    <Button className="px-3 py-1.5 text-[13px]" onClick={() => setAsking(g.key)}>
-                      Beri izin
-                    </Button>
-                  ) : (
-                    <Toggle
-                      label={g.label}
-                      checked={on && (access === null || granted)}
-                      onChange={(v) => {
-                        if (!v) void setSetting(g.setting, false);
-                        else if (granted) void setSetting(g.setting, true);
-                        else setAsking(g.key);
-                      }}
-                    />
-                  ))}
-              </Row>
-            );
-          })}
-        </Group>
-
-        <Group label="Pengelolaan">
-          <Row
-            label={
-              <span className="flex items-center gap-2.5">
-                <ShieldCheck size={18} className="shrink-0" /> Folder dikecualikan
-              </span>
-            }
-            sub={<span className="ml-[28px] block truncate">{[...settings.excludedFolders, "folder tersembunyi"].join(", ")}</span>}
-            chevron
-            onClick={() => navigate("/settings/tools/excluded")}
-          />
-          <Row
-            label={
-              <span className="flex items-center gap-2.5">
-                <Database size={18} className="shrink-0" /> Indeks isi file
-              </span>
-            }
-            sub={<span className="ml-[28px] block">{indexCount ? `${indexCount.toLocaleString("id-ID")} file · ${settings.indexFolders.join(", ")}` : `Belum ada · ${settings.indexFolders.join(", ")}`}</span>}
-            chevron
-            onClick={() => navigate("/settings/tools/index")}
-          />
-          <Row
-            label={
-              <span className="flex items-center gap-2.5">
-                <ScanText size={18} className="shrink-0" /> Indeks foto
-              </span>
-            }
-            sub={<span className="ml-[28px] block">{!settings.phoneGallery ? "Butuh akses Galeri" : settings.photoIndex ? "Teks dan isi foto · saat mengisi daya" : "Dijeda"}</span>}
-            chevron
-            onClick={() => navigate("/settings/tools/photos")}
-          />
-          <Row
-            label={
-              <span className="flex items-center gap-2.5">
-                <History size={18} className="shrink-0" /> Riwayat aksi
-              </span>
-            }
-            sub={<span className="ml-[28px] block">{actions ? `${actions} aksi minggu ini` : "Belum ada aksi minggu ini"}</span>}
-            chevron
-            onClick={() => navigate("/settings/tools/log")}
-          />
-          <Row
-            label={
-              <span className="flex items-center gap-2.5">
-                <Trash2 size={18} className="shrink-0" /> Sampah Mei
-              </span>
-            }
-            sub={<span className="ml-[28px] block">{trash?.length ? `${trash.length} file · ${fmtBytes(trashBytes)} · dibersihkan otomatis setelah 30 hari` : "Kosong"}</span>}
-            chevron
-            onClick={() => navigate("/settings/tools/trash")}
-          />
-          <Row label="Batas putaran per jawaban" sub="Satu putaran = satu giliran Mei, berapa pun alat yang dipakai sekaligus. Maksimal 30 langkah.">
-            <Segmented<number>
-              label="Batas putaran"
-              value={settings.maxToolSteps}
-              onChange={(v) => void setSetting("maxToolSteps", v)}
-              options={[
-                { value: 4, label: "4" },
-                { value: 8, label: "8" },
-                { value: 12, label: "12" },
-              ]}
-            />
-          </Row>
+        <Group label="Kelola">
+          <Row icon={<FolderX size={20} />} label="Folder dikecualikan" sub={[...settings.excludedFolders, "folder tersembunyi"].join(", ")} onClick={() => navigate("/settings/tools/excluded")} />
+          <Row icon={<Database size={20} />} label="Indeks isi file" sub={indexCount ? `${indexCount.toLocaleString("id-ID")} file` : "Belum ada"} onClick={() => navigate("/settings/tools/index")} />
+          <Row icon={<ScanText size={20} />} label="Indeks foto" sub={!settings.phoneGallery ? "Butuh akses Galeri" : settings.photoIndex ? "Saat mengisi daya" : "Dijeda"} onClick={() => navigate("/settings/tools/photos")} />
+          <Row icon={<History size={20} />} label="Riwayat aksi" sub={actions ? `${actions} aksi minggu ini` : "Belum ada minggu ini"} onClick={() => navigate("/settings/tools/log")} />
+          <Row icon={<Trash2 size={20} />} label="Sampah Mei" sub={trash?.length ? `${trash.length} file · ${fmtBytes(trashBytes)}` : "Kosong"} onClick={() => navigate("/settings/tools/trash")} />
         </Group>
       </main>
 
@@ -276,7 +164,7 @@ function PermissionExplainer({ group, enabled, onGrant, onLater, onDisable }: { 
   const meta = GROUPS.find((g) => g.key === group)!;
   const Icon = meta.icon;
   return (
-    <div className="px-5 pb-5">
+    <div className="pb-2">
       <div className="mb-2.5 flex items-center gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-surface-2">
           <Icon size={20} />

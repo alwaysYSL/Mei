@@ -1,17 +1,18 @@
-import { Plus, X } from "lucide-react";
+import { CalendarDays, Eye, FileText, Folder, FolderX, Image, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { inputClass } from "../../components/ui/classes";
 import { Button, IconButton } from "../../components/ui/controls";
-import { Group, Row } from "../../components/ui/list";
+import { Group, Row, StatCards } from "../../components/ui/list";
+import { dateGroup, GROUP_ORDER } from "../../core/utils/date-groups";
 import { Dialog } from "../../components/ui/overlay";
 import { setSetting, useSettings } from "../../core/db/repositories/settings";
 import { useUi } from "../../stores/ui";
-import { fileBadge, fmtBytes } from "../phone/format";
+import { fmtBytes } from "../phone/format";
 import { dirName, toRel } from "../phone/paths";
 import { daysLeft, emptyTrash, restoreFromTrash, useActionLog, useTrash } from "../phone/trash";
 
-// Pengaturan → Alat → Pengelolaan (docs/BLUEPRINT.md 15.G, 15.H; mockup v1.3 nomor 12).
+// Pengaturan → Akses HP → Kelola (docs/BLUEPRINT.md 15.G, 15.H; mockup v1.9 nomor 15–17).
 
 export function ExcludedFoldersScreen() {
   const settings = useSettings();
@@ -28,24 +29,22 @@ export function ExcludedFoldersScreen() {
   };
   return (
     <div className="flex h-full flex-col">
-      <ScreenHeader
-        title="Folder dikecualikan"
-        right={
-          <IconButton label="Tambah folder" onClick={() => setAdding(true)}>
-            <Plus size={22} />
-          </IconButton>
-        }
-      />
+      <ScreenHeader title="Folder dikecualikan" />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
-        <Group hint="Mei tidak mencari, membaca, atau mengubah apa pun di folder ini. Path relatif terhadap penyimpanan utama, misalnya WhatsApp/Media.">
-          <Row label="Folder tersembunyi" sub="Semua folder dan file berawalan titik, termasuk Sampah Mei" value="Selalu" />
+        <Group className="mt-1">
           {list.map((f) => (
-            <Row key={f} label={<span className="font-mono text-[13.5px]">{f}</span>}>
-              <IconButton label={`Hapus ${f}`} className="size-9 text-muted" onClick={() => save(list.filter((x) => x !== f))}>
+            <Row key={f} icon={<FolderX size={20} />} label={f}>
+              <IconButton label={`Hapus ${f}`} className="-mr-2 size-9 text-muted" onClick={() => save(list.filter((x) => x !== f))}>
                 <X size={18} />
               </IconButton>
             </Row>
           ))}
+          <Row icon={<Eye size={20} />} label="Folder tersembunyi" sub="Berawalan titik, termasuk sampah">
+            <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11.5px] text-muted">Selalu</span>
+          </Row>
+        </Group>
+        <Group hint="Mei tidak mencari, membaca, atau mengubah isi folder ini.">
+          <Row icon={<Plus size={20} />} label="Tambah folder" onClick={() => setAdding(true)} />
         </Group>
       </main>
       <Dialog open={adding} onClose={() => setAdding(false)} title="Tambah folder">
@@ -77,43 +76,61 @@ export function ExcludedFoldersScreen() {
   );
 }
 
+function actionIcon(summary: string) {
+  const t = summary.toLowerCase();
+  if (/acara|kalender|jadwal/.test(t)) return <CalendarDays size={20} />;
+  if (/sampah|hapus/.test(t)) return <Trash2 size={20} />;
+  if (/pindah|salin|folder|rapikan/.test(t)) return <Folder size={20} />;
+  if (/ubah|tulis|buat|ganti nama/.test(t)) return <Pencil size={20} />;
+  return <FileText size={20} />;
+}
+
+const hhmm = (ts: number) => new Date(ts).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+
 export function ActionLogScreen() {
   const log = useActionLog();
+  // Ketuk aksi untuk melihat rinciannya (path yang berubah).
+  const [open, setOpen] = useState<string | null>(null);
+  const groups = GROUP_ORDER.map((g) => ({ g, items: (log ?? []).filter((e) => dateGroup(e.at) === g) })).filter((x) => x.items.length);
   return (
     <div className="flex h-full flex-col">
       <ScreenHeader title="Riwayat aksi" />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
         {log && !log.length && <p className="px-5 pt-6 text-center text-[14px] text-muted">Belum ada aksi. Perubahan file dan kalender oleh Mei dicatat di sini.</p>}
-        {!!log?.length && (
-          <Group hint="200 aksi terakhir. Urungkan aksi dari kartunya di chat.">
-            {log.map((e) => (
+        {groups.map(({ g, items }, gi) => (
+          <Group key={g} label={g} hint={gi === groups.length - 1 ? "200 aksi terakhir. Urungkan dari kartunya di chat." : undefined}>
+            {items.map((e) => (
               <Row
                 key={e.id}
-                label={
-                  <span className={e.undone ? "text-muted line-through" : ""}>
-                    {e.summary}
-                    {e.undone && <span className="ml-1.5 text-[12px] no-underline">(diurungkan)</span>}
-                  </span>
-                }
+                icon={actionIcon(e.summary)}
+                onClick={e.details.length ? () => setOpen(open === e.id ? null : e.id) : undefined}
+                label={<span className={e.undone ? "text-muted line-through" : ""}>{e.summary}</span>}
                 sub={
                   <>
-                    <span>{new Date(e.at).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
-                    {e.details.slice(0, 3).map((d) => (
-                      <span key={d} className="block truncate font-mono text-[10.5px]">
-                        {d}
-                      </span>
-                    ))}
-                    {e.details.length > 3 && <span className="block">+{e.details.length - 3} lainnya</span>}
+                    {g === "Hari ini" || g === "Kemarin" ? hhmm(e.at) : new Date(e.at).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                    {e.undone && " · diurungkan"}
+                    {open === e.id && (
+                      <>
+                        {e.details.slice(0, 8).map((d) => (
+                          <span key={d} className="mt-0.5 block truncate font-mono text-[11px]">
+                            {d}
+                          </span>
+                        ))}
+                        {e.details.length > 8 && <span className="block">+{e.details.length - 8} lainnya</span>}
+                      </>
+                    )}
                   </>
                 }
               />
             ))}
           </Group>
-        )}
+        ))}
       </main>
     </div>
   );
 }
+
+const IMAGE_EXT = /\.(jpe?g|png|gif|webp|heic|bmp)$/i;
 
 export function TrashScreen() {
   const trash = useTrash();
@@ -124,26 +141,29 @@ export function TrashScreen() {
   return (
     <div className="flex h-full flex-col">
       <ScreenHeader title="Sampah Mei" />
-      <p className="px-5 pb-2.5 text-[12.5px] text-muted">File dihapus permanen otomatis 30 hari setelah masuk sampah.</p>
-      <main className="min-h-0 flex-1 overflow-y-auto pb-4">
-        {trash && !trash.length && <p className="px-5 pt-6 text-center text-[14px] text-muted">Sampah kosong.</p>}
+      <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
+        <div className="mx-4 mt-1 mb-3">
+          <StatCards
+            items={[
+              { value: trash?.length ?? 0, label: "file" },
+              { value: fmtBytes(total), label: "dihapus otomatis 30 hari" },
+            ]}
+          />
+        </div>
+        {trash && !trash.length && <p className="px-5 pt-4 text-center text-[14px] text-muted">Sampah kosong.</p>}
         {!!trash?.length && (
-          <Group>
-            {trash.map((e) => {
-              const b = fileBadge(e.name);
-              return (
-                <div key={e.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                  <span className="grid h-9 w-[30px] shrink-0 place-items-center rounded-[6px] text-[8px] font-extrabold text-white" style={{ background: b.color }}>
-                    {b.label}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[14.5px]">{e.name}</div>
-                    <div className="truncate text-[12px] text-muted">
-                      Dari {toRel(dirName(e.original)) || "penyimpanan utama"} · {fmtBytes(e.size)} · sisa {daysLeft(e)} hari
-                    </div>
-                  </div>
-                  <Button
-                    className="px-3 py-1.5 text-[12.5px]"
+          <>
+            <Group>
+              {trash.map((e) => (
+                <Row
+                  key={e.id}
+                  icon={IMAGE_EXT.test(e.name) ? <Image size={20} /> : <FileText size={20} />}
+                  label={<span className="block truncate">{e.name}</span>}
+                  sub={`${toRel(dirName(e.original)) || "Penyimpanan utama"} · ${fmtBytes(e.size)} · ${daysLeft(e)} hari lagi`}
+                >
+                  <IconButton
+                    label={`Kembalikan ${e.name}`}
+                    className="-mr-2 text-muted"
                     disabled={busy === e.id}
                     onClick={() => {
                       setBusy(e.id);
@@ -153,21 +173,17 @@ export function TrashScreen() {
                         .finally(() => setBusy(null));
                     }}
                   >
-                    Kembalikan
-                  </Button>
-                </div>
-              );
-            })}
-          </Group>
+                    <RotateCcw size={19} />
+                  </IconButton>
+                </Row>
+              ))}
+            </Group>
+            <Group hint="Ketuk ikon panah untuk mengembalikan file ke folder asalnya.">
+              <Row icon={<Trash2 size={20} />} danger label="Kosongkan sampah" onClick={() => setConfirm(true)} />
+            </Group>
+          </>
         )}
       </main>
-      {!!trash?.length && (
-        <div className="pb-safe px-4 pb-4">
-          <Button className="w-full !text-danger" onClick={() => setConfirm(true)}>
-            Kosongkan sampah · {fmtBytes(total)}
-          </Button>
-        </div>
-      )}
       <Dialog open={confirm} onClose={() => setConfirm(false)} title="Kosongkan sampah?">
         <p className="mb-4 text-[14px] text-muted">
           {trash?.length ?? 0} file ({fmtBytes(total)}) dihapus permanen dan tidak bisa dikembalikan.

@@ -48,6 +48,10 @@
   transform-box: fill-box;
   transform-origin: center;
 }
+/* Titik tengah ikut warna aksen saat tanda Mei hidup (v1.9); tanda diam tetap satu warna. */
+.mei-mark:not([data-state="static"]) .mm-core {
+  fill: var(--ac-mark);
+}
 .mm-liquid {
   fill: none;
   stroke: currentColor;

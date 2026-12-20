@@ -130,15 +130,34 @@ export function Sheet({
         aria-modal="true"
         aria-label={title}
         style={{ transform: "translateY(100%)" }}
-        className={`pb-safe absolute inset-x-0 bottom-0 z-50 flex flex-col rounded-t-sheet bg-sheet px-[18px] pt-2.5 shadow-[0_-8px_30px_rgb(0_0_0/0.18)] will-change-transform ${tall ? "h-[76%]" : "max-h-[85%]"}`}
+        className={`pb-safe absolute inset-x-0 bottom-0 z-50 flex flex-col rounded-t-[28px] bg-sheet pt-2.5 shadow-[0_-8px_30px_rgb(0_0_0/0.18)] will-change-transform ${tall ? "h-[76%]" : "max-h-[85%]"}`}
       >
-        <div className="-mx-[18px] -mt-2.5 mb-1.5 flex justify-center pt-2.5 pb-2">
+        <div className="mb-1.5 flex justify-center pt-2.5 pb-2">
           <div className="h-1 w-10 rounded-full bg-fg/25" />
         </div>
-        {title && <h2 className="mb-3 truncate text-[17px] font-semibold">{title}</h2>}
-        <div className="flex min-h-0 flex-1 flex-col pb-4">{children}</div>
+        {title && <h2 className="mb-3.5 truncate px-5 text-[18px] font-semibold">{title}</h2>}
+        {/* Isi sheet: jarak tepi 20 px untuk semua sheet (v1.9). Baris penuh lebar memakai SheetRow. */}
+        <div className="flex min-h-0 flex-1 flex-col px-5 pb-4">{children}</div>
       </div>
     </>
+  );
+}
+
+/** Baris aksi di sheet: penuh lebar (melewati jarak tepi 20 px), ikon + judul + keterangan. */
+export function SheetRow({ icon, label, sub, onClick, danger = false, disabled = false }: { icon?: ReactNode; label: ReactNode; sub?: ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`ripple -mx-5 flex min-h-14 items-center gap-4 px-5 py-2.5 text-left text-[15.5px] disabled:opacity-40 ${danger ? "text-danger" : ""}`}
+    >
+      {icon && <span className={`shrink-0 ${danger ? "text-danger" : "text-muted"}`}>{icon}</span>}
+      <span className="min-w-0 flex-1">
+        {label}
+        {sub && <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">{sub}</span>}
+      </span>
+    </button>
   );
 }
 
@@ -154,14 +173,18 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
         onClick={onClose}
         aria-hidden="true"
       />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={`absolute inset-x-6 top-[28%] z-50 rounded-md border border-line bg-sheet p-5 shadow-xl transition-[opacity,transform] duration-150 ${open ? "anim-pop" : "scale-95 opacity-0"}`}
-      >
-        <h2 className="mb-3 text-base font-semibold">{title}</h2>
-        {children}
+      {/* Tepat di tengah area yang terlihat (v1.9). Saat keyboard muncul, area itu mengecil, jadi
+          dialog tetap di tengah di atas keyboard. */}
+      <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center px-7 pb-[env(keyboard-inset-height,0px)]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          className={`pointer-events-auto w-full max-w-[380px] rounded-[28px] bg-sheet px-[22px] pt-6 pb-[18px] shadow-xl transition-[opacity,transform] duration-150 ${open ? "anim-pop" : "scale-95 opacity-0"}`}
+        >
+          <h2 className="mb-2 text-[19px] font-semibold">{title}</h2>
+          {children}
+        </div>
       </div>
     </>
   );

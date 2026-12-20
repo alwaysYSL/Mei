@@ -21,7 +21,7 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" }) {
   const styles = {
-    primary: "bg-fg text-on-accent border-transparent",
+    primary: "bg-ac-ctrl text-on-ac-ctrl border-transparent",
     secondary: "bg-surface text-fg border-line",
     danger: "bg-danger text-white border-transparent",
   }[variant];
@@ -45,10 +45,10 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
         haptic.tap();
         onChange(!checked);
       }}
-      className={`relative h-[25px] w-[42px] shrink-0 rounded-full border transition-colors ${checked ? "border-fg bg-fg" : "border-line bg-surface-2"}`}
+      className={`relative h-[26px] w-[44px] shrink-0 rounded-full ${checked ? "bg-ac-ctrl" : "bg-surface-2"}`}
     >
       <span
-        className={`absolute top-[2px] size-[19px] rounded-full transition-all duration-200 ease-[var(--ease-standard)] ${checked ? "left-[19px] bg-bg" : "left-[2px] bg-muted"}`}
+        className={`absolute top-[3px] left-[3px] size-5 rounded-full transition-transform duration-200 ease-[var(--ease-standard)] ${checked ? "translate-x-[18px] bg-on-ac-ctrl" : "bg-muted/70"}`}
       />
     </button>
   );
@@ -59,14 +59,17 @@ export function Segmented<T extends string | number>({
   options,
   onChange,
   label,
+  full = false,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
   label: string;
+  /** Selebar kartu, pilihan sama lebar. */
+  full?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex shrink-0 gap-0.5 rounded-full bg-surface-2 p-[3px]">
+    <div role="radiogroup" aria-label={label} className={`flex shrink-0 gap-0.5 rounded-full bg-surface-2 p-[3px] ${full ? "w-full" : ""}`}>
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -74,7 +77,7 @@ export function Segmented<T extends string | number>({
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`rounded-full px-3 py-1 text-[12.5px] transition-colors duration-200 ${o.value === value ? "bg-bg font-semibold text-fg" : "font-medium text-muted"}`}
+          className={`rounded-full px-3 text-[13px] whitespace-nowrap ${full ? "flex-1 py-2" : "py-1"} ${o.value === value ? "bg-ac-ctrl font-semibold text-on-ac-ctrl" : "font-medium text-muted"}`}
         >
           {o.label}
         </button>
@@ -86,7 +89,7 @@ export function Segmented<T extends string | number>({
 export function Badge({ children, solid = false }: { children: ReactNode; solid?: boolean }) {
   return (
     <span
-      className={`rounded-full px-[7px] py-[2px] text-[10.5px] font-semibold uppercase tracking-[0.03em] ${solid ? "bg-fg text-bg" : "bg-surface-2 text-muted"}`}
+      className={`rounded-full px-[7px] py-[2px] text-[10.5px] font-semibold uppercase tracking-[0.03em] ${solid ? "bg-ac-model text-on-ac-model" : "bg-surface-2 text-muted"}`}
     >
       {children}
     </span>

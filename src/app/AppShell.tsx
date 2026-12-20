@@ -95,7 +95,7 @@ export function AppShell() {
     <div className="relative mx-auto h-dvh max-w-[640px] overflow-hidden bg-bg">
       {/* Layar aplikasi. Bergeser ke kanan saat sidebar (di belakangnya) dibuka. */}
       <div data-app-content="" className="absolute inset-0 z-10 overflow-hidden bg-bg will-change-transform">
-        <div key={group} className={`h-full ${anim}`}>
+        <div key={group} className={`h-full ${anim} ${location.pathname.startsWith("/settings") ? "bg-settings" : ""}`}>
           <Outlet />
         </div>
       </div>

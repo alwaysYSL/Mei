@@ -123,8 +123,9 @@ export function refreshPr(repo: string, num: number) {
   void check(key, repo, num);
 }
 
+/** `repo` kosong = tidak memantau apa pun (misalnya beranda tanpa PR terbuka). */
 export function usePrLive(repo: string, num: number): PrLive {
   const [v, setV] = useState<PrLive>({ pr: null, ci: null, error: false });
-  useEffect(() => watch(repo, num, setV), [repo, num]);
+  useEffect(() => (repo ? watch(repo, num, setV) : undefined), [repo, num]);
   return v;
 }

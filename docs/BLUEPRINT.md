@@ -1075,7 +1075,7 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ---
 
-## 15. Fitur setelah v1 (roadmap v1.1–v1.9)
+## 15. Fitur setelah v1 (roadmap v1.1–v1.10)
 
 Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan rancangan "Fitur v2" sebelumnya.
 
@@ -1097,7 +1097,8 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 | v1.6 | Mei membaca foto: teks di foto (OCR) dan label objek di HP untuk pencarian galeri (15.O). Pemantauan, jadwal, dan ringkasan pagi dipindah ke Opsional (15.K) |
 | v1.7 | Alur respon baru: blok Aktivitas, jawaban akhir terpisah, batas per putaran dan Lanjutkan, `find_files` dengan total, kartu visual, sumber sebagai ikon situs dan bottom sheet (15.R). |
 | v1.8 | GitHub: masuk dengan GitHub App, membaca dan mencari kode, workspace per chat, commit ke branch baru + PR, CI, merge, issue (15.S) |
-| v1.9 | Komputer Mei: VPS milik pengguna dengan agen `mei-agent` (15.Q, ditunda dari v1.7) |
+| v1.9 | Tampilan baru: pengaturan gaya bersih, pemilih model per provider, layar utama "hari ini", warna aksen (15.T) |
+| v1.10 | Komputer Mei: VPS milik pengguna dengan agen `mei-agent` (15.Q, ditunda dari v1.7) |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
 
 Roadmap v1.4–v1.6 disepakati 17 Desember 2026, dari daftar kebutuhan yang disusun Mei sendiri ("Kebutuhan Fitur Mei"). Yang tidak dikerjakan dari daftar itu ada di 15.P.
@@ -1346,7 +1347,7 @@ Mei membaca dan mengubah kode di repo GitHub milik pengguna, membuat commit di b
 
 **Rujukan** (diriset 18 Desember 2026): [user access token GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app), [refresh token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens), [Git trees](https://docs.github.com/en/rest/git/trees), [Contents](https://docs.github.com/en/rest/repos/contents), [Search](https://docs.github.com/en/rest/search/search), [rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), [praktik terbaik REST](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
 
-Perbandingan dengan agen coding yang punya komputer sendiri (misalnya Kiro Web): alur kerjanya sama (baca kode, ubah, commit di branch baru, PR, CI, merge oleh pengguna). Bedanya, Mei tidak bisa menjalankan build atau test sendiri; GitHub Actions yang menjalankannya. Komputer Mei (v1.9, 15.Q) menambahkan `git clone` dan menjalankan perintah di VPS.
+Perbandingan dengan agen coding yang punya komputer sendiri (misalnya Kiro Web): alur kerjanya sama (baca kode, ubah, commit di branch baru, PR, CI, merge oleh pengguna). Bedanya, Mei tidak bisa menjalankan build atau test sendiri; GitHub Actions yang menjalankannya. Komputer Mei (v1.10, 15.Q) menambahkan `git clone` dan menjalankan perintah di VPS.
 
 #### S.1 GitHub App
 
@@ -1454,6 +1455,16 @@ Perbandingan dengan agen coding yang punya komputer sendiri (misalnya Kiro Web):
 - Jika PR milik workspace sudah di-merge atau ditutup (misalnya di github.com), workspace kembali ke branch utama terbaru sebelum alat berikutnya; perubahan di file yang juga berubah di branch utama dikeluarkan dan model diberi tahu. Commit tidak dijalankan diam-diam pada keadaan itu: Mei memberi tahu pengguna dulu, dan commit berikutnya membuka PR baru.
 - `gh_ci` otomatis menyertakan anotasi gagal (peringatan umum runner disaring) dan potongan log job yang gagal; uji menunjukkan anotasi Actions sering hanya "Process completed with exit code 1".
 - Diuji langsung terhadap `alwaysYSL/mei-sandbox`: tipe file (biner, >1 MB, CRLF, tanpa baris akhir, `100755`), aturan edit (wajib baca, cocok tepat satu kali, tidak cocok), penolakan `.github/workflows` dan path `..`, pindai secret, commit pertama + PR, commit kedua maju tanpa force, push orang lain ke branch PR (konflik terdeteksi, commit ditolak, `gh_sync` mempertahankan file aman), nama branch bentrok (akhiran `-2`), pencarian tarball, CI lulus lalu gagal (anotasi dan log), merge dengan SHA kedaluwarsa ditolak GitHub, dan alur alat lengkap lewat kartu persetujuan dengan bidang yang diubah. Tampilan diuji di browser dengan GitHub tiruan. Device flow dan pembaruan token hanya bisa diuji di HP.
+
+### T. v1.9: Tampilan baru (disepakati 20 Desember 2026)
+
+Dari mockup "Pengaturan baru" (`mockups-setelan`, 26 layar + 4 pilihan layar utama). Rincian visual di docs/DESIGN.md 5.
+
+1. **Pengaturan.** Semua layar memakai gaya bersih: kartu tanpa garis tepi, baris ikon + judul + nilai singkat, tanpa panah dan tanpa kalimat penjelasan di baris. Pengaturan utama hanya navigasi, dikelompokkan Aplikasi · Mei · AI · Alat · Data, lalu Cek update · Privasi · Tentang. Layar baru: Tampilan, Chat, Kamu dan Mei (sapaan, nama, persona, Instruksi untuk semua chat), Tentang Mei. Batas putaran pindah ke Chat. "Pencarian web" menjadi "Internet". Layar Alat menjadi "Akses HP" dengan kisi status 2 kolom.
+2. **Sheet dan dialog.** Satu jarak tepi 20 px untuk semua sheet; baris aksi selebar penuh. Dialog tepat di tengah layar.
+3. **Model per provider.** Layar Model: chip provider dengan jumlah model (pilihan terakhir diingat di HP ini, `modelsProvider`) dan segmen Semua · Favorit · Gratis · Tersembunyi; tekan lama untuk menyembunyikan. Sheet pilih model: chip Favorit · Terakhir · per provider, dibuka di Favorit; cari selalu ke semua provider. "Terakhir" = 5 model terakhir yang dipilih (`recentModels`, hanya di HP ini).
+4. **Layar utama.** Empat kartu saran diganti: maksimal 2 ubin hari ini (pengingat, kalender, PR milik Mei, Sampah) dan 2 chat terakhir. Ubin hanya dari data di HP dan hanya tampil jika ada isinya; tidak ada request ke model sampai ubin diketuk. Ubin PR membuka chat PR-nya (tombol Merge ada di kartu PR), bukan langsung me-merge. Pilihan lain yang ditolak: hanya chat terakhir, hanya ubin, chip pintasan sendiri.
+5. **Warna aksen** (mockup `mockups-aksen`, 9 layar). Netral (bawaan), 7 warna palet, atau warna sendiri lewat bar Warna dan Kepekatan atau kode hex. Warna disesuaikan otomatis per tema agar terbaca. Aksen bisa dimatikan per bagian (10 bagian dalam 4 kelompok, halaman Bagian berwarna). Warna yang punya arti (hapus, sukses, peringatan) dan ikon aplikasi tidak berubah. Pengaturan `accent` dan `accentOff` ikut cadangan. Rincian di docs/DESIGN.md 2.
 
 ### K. Opsional (tidak dijadwalkan)
 

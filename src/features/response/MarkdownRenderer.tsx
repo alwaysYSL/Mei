@@ -82,7 +82,7 @@ function Link({ href, children, title }: ComponentProps<"a">) {
           const id = decodeURIComponent(href.slice(1));
           document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
         }}
-        className="font-medium underline decoration-[var(--line)] decoration-1 underline-offset-[3px]"
+        className="mei-link font-medium text-ac-link underline decoration-[var(--line)] decoration-1 underline-offset-[3px]"
       >
         {children}
       </a>
@@ -99,7 +99,7 @@ function Link({ href, children, title }: ComponentProps<"a">) {
         e.preventDefault();
         void openExternal(href);
       }}
-      className="font-medium underline decoration-[var(--line)] decoration-1 underline-offset-[3px] active:opacity-70"
+      className="mei-link font-medium text-ac-link underline decoration-[var(--line)] decoration-1 underline-offset-[3px] active:opacity-70"
       rel="noopener noreferrer"
     >
       {children}

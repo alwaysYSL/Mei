@@ -27,9 +27,9 @@ function Line({ points }: { points: { label: string; value: number }[] }) {
       <div className="relative h-[70px]">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-full w-full overflow-visible" aria-hidden>
           <line x1="0" y1={H - 0.5} x2={W} y2={H - 0.5} stroke="var(--line)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          <polyline fill="none" stroke="var(--fg)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" points={xy.map(([x, y]) => `${x},${y}`).join(" ")} />
+          <polyline fill="none" stroke="var(--ac-chart)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" points={xy.map(([x, y]) => `${x},${y}`).join(" ")} />
         </svg>
-        <span className="absolute size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-fg" style={{ left: `${(last[0] / W) * 100}%`, top: last[1] }} aria-hidden />
+        <span className="absolute size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ac-chart" style={{ left: `${(last[0] / W) * 100}%`, top: last[1] }} aria-hidden />
       </div>
       <div className="mt-1 flex justify-between text-[10.5px] text-muted">
         {marks.map((i) => (
@@ -67,7 +67,7 @@ function Part({ p }: { p: CardPart }) {
             <div key={r.label} className="grid grid-cols-[minmax(52px,30%)_1fr_auto] items-center gap-2.5 py-[3px] text-[12.5px]">
               <span className="truncate">{r.label}</span>
               <span className="h-1.5 overflow-hidden rounded-[3px] bg-surface-2">
-                <i className="block h-full rounded-[3px] bg-fg" style={{ width: `${Math.max(2, (Math.abs(r.value) / max) * 100)}%` }} />
+                <i className="block h-full rounded-[3px] bg-ac-chart" style={{ width: `${Math.max(2, (Math.abs(r.value) / max) * 100)}%` }} />
               </span>
               <span className="text-right text-muted tabular-nums">{r.display}</span>
             </div>
@@ -85,7 +85,7 @@ function Part({ p }: { p: CardPart }) {
                 {p.cols.map((c, i) => (
                   <th key={c} className="px-1.5 pb-2 text-left align-bottom font-semibold">
                     {c}
-                    {p.pick === i && <span className="mt-1 block w-fit rounded-[6px] bg-fg px-1.5 py-px text-[9.5px] tracking-[0.06em] text-on-accent uppercase">Pilihan</span>}
+                    {p.pick === i && <span className="mt-1 block w-fit rounded-[6px] bg-ac-chart px-1.5 py-px text-[9.5px] tracking-[0.06em] text-on-ac-chart uppercase">Pilihan</span>}
                   </th>
                 ))}
               </tr>
@@ -112,7 +112,7 @@ function Part({ p }: { p: CardPart }) {
             <div key={`${e.date}-${i}`} className="grid grid-cols-[auto_14px_1fr] gap-2 text-[12.5px]">
               <span className="min-w-[48px] pt-px text-right text-muted">{e.date}</span>
               <span className="relative">
-                <span className="absolute top-[6px] left-[3px] size-2 rounded-full bg-fg" />
+                <span className="absolute top-[6px] left-[3px] size-2 rounded-full bg-ac-chart" />
                 {i < p.items.length - 1 && <span className="absolute top-4 -bottom-1.5 left-[6.5px] w-px bg-line" />}
               </span>
               <span className="pb-2.5 leading-[1.45]">{e.text}</span>

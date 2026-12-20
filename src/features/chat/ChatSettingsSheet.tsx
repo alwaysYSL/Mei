@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { useMatch } from "react-router";
-import { inputClass } from "../../components/ui/classes";
 import { Button, Segmented } from "../../components/ui/controls";
 import { Sheet } from "../../components/ui/overlay";
 import { db } from "../../core/db/db";
@@ -53,53 +52,52 @@ function ChatSettingsForm({ conversation, model, onDone }: { conversation: Conve
     onDone();
   };
 
+  const effortOptions = ["", ...levels].map((l) => ({ value: l, label: l ? (LEVEL_LABEL[l] ?? l) : "Bawaan" }));
+
   return (
-    <div className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1">
-      <Line label="Persona">
-        <Segmented<Persona> label="Persona" value={persona} onChange={setPersona} options={[{ value: "mei", label: "Mei" }, { value: "neutral", label: "Netral" }]} />
-      </Line>
+    <div className="min-h-0 flex-1 overflow-y-auto pb-1">
+      <Label>Persona</Label>
+      <Segmented<Persona> full label="Persona" value={persona} onChange={setPersona} options={[{ value: "mei", label: "Mei" }, { value: "neutral", label: "Netral" }]} />
 
       {levels.length > 0 && (
-        <div>
-          <div className="mb-1.5 text-[14.5px]">Reasoning</div>
-          <div className="flex flex-wrap gap-1.5">
-            {["", ...levels].map((l) => (
-              <button
-                key={l || "default"}
-                type="button"
-                onClick={() => setEffort(l)}
-                className={`rounded-pill border px-3 py-1.5 text-[13px] ${effort === l ? "border-fg bg-fg text-on-accent" : "border-line bg-surface text-muted"}`}
-              >
-                {l ? (LEVEL_LABEL[l] ?? l) : "Default"}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1.5 text-[12px] text-muted">Lebih rendah berarti lebih cepat dan hemat token.</p>
-        </div>
+        <>
+          <Label>Berpikir</Label>
+          {effortOptions.length <= 4 ? (
+            <Segmented<string> full label="Berpikir" value={effort} onChange={setEffort} options={effortOptions} />
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {effortOptions.map((o) => (
+                <button
+                  key={o.value || "default"}
+                  type="button"
+                  onClick={() => setEffort(o.value)}
+                  className={`rounded-full px-3.5 py-2 text-[13.5px] ${effort === o.value ? "bg-ac-ctrl font-semibold text-on-ac-ctrl" : "bg-surface text-muted"}`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <label className="block">
-          <span className="mb-1 block text-[14.5px]">Temperature</span>
-          <input className={inputClass} inputMode="decimal" placeholder="Default" value={temperature} onChange={(e) => setTemperature(e.target.value)} />
-          {tempError && <span className="mt-1 block text-[12px] text-danger">0 sampai 2</span>}
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-[14.5px]">Maks token</span>
-          <input className={inputClass} inputMode="numeric" placeholder="Default" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} />
-          {maxError && <span className="mt-1 block text-[12px] text-danger">Angka positif</span>}
-        </label>
+      <Label>Instruksi khusus</Label>
+      <textarea
+        className="min-h-24 w-full resize-none rounded-[20px] bg-surface px-4 py-3 text-[15px] leading-[1.5] text-fg outline-none placeholder:text-muted focus:ring-1 focus:ring-fg/30"
+        placeholder="Untuk chat ini saja…"
+        value={instructions}
+        onChange={(e) => setInstructions(e.target.value)}
+      />
+
+      <div className="mt-3 divide-y divide-line overflow-hidden rounded-[20px] bg-surface">
+        <NumberRow label="Temperature" mode="decimal" value={temperature} onChange={setTemperature} error={tempError ? "0 sampai 2" : ""} />
+        <NumberRow label="Maks token" mode="numeric" value={maxTokens} onChange={setMaxTokens} error={maxError ? "Angka positif" : ""} />
       </div>
       {max !== undefined && reasoning && (
-        <p className="-mt-2 text-[12px] text-warn">Model ini berpikir dulu. Token berpikir ikut dihitung, jadi batas kecil bisa membuat jawaban kosong.</p>
+        <p className="mx-1 mt-2 text-[12.5px] text-warn">Model ini berpikir dulu. Token berpikir ikut dihitung, jadi batas kecil bisa membuat jawaban kosong.</p>
       )}
 
-      <label className="block">
-        <span className="mb-1 block text-[14.5px]">Instruksi khusus</span>
-        <textarea className={`${inputClass} min-h-24 resize-none`} placeholder="Contoh: jawab singkat dan pakai contoh kode Python." value={instructions} onChange={(e) => setInstructions(e.target.value)} />
-      </label>
-
-      <div className="flex justify-end gap-2 pb-1">
+      <div className="mt-4 flex justify-end gap-2">
         <Button onClick={onDone}>Batal</Button>
         <Button variant="primary" onClick={() => void save()} disabled={tempError || maxError}>Simpan</Button>
       </div>
@@ -107,11 +105,24 @@ function ChatSettingsForm({ conversation, model, onDone }: { conversation: Conve
   );
 }
 
-function Line({ label, children }: { label: string; children: ReactNode }) {
+function Label({ children }: { children: ReactNode }) {
+  return <div className="mx-0.5 mt-4 mb-2 text-[13.5px] text-muted first:mt-0">{children}</div>;
+}
+
+function NumberRow({ label, mode, value, onChange, error }: { label: string; mode: "decimal" | "numeric"; value: string; onChange: (v: string) => void; error: string }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-[14.5px]">{label}</span>
-      {children}
-    </div>
+    <label className="flex min-h-[56px] items-center gap-3 px-[18px]">
+      <span className="flex-1 text-[15.5px] font-medium">
+        {label}
+        {error && <span className="block text-[12px] font-normal text-danger">{error}</span>}
+      </span>
+      <input
+        className="w-28 bg-transparent text-right text-[15px] text-fg outline-none placeholder:text-muted"
+        inputMode={mode}
+        placeholder="Bawaan"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
   );
 }

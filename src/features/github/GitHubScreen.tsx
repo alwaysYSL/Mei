@@ -1,7 +1,7 @@
-import { ExternalLink, FolderGit2, GitBranch, LoaderCircle, RefreshCw, ShieldCheck, SquareCheck } from "lucide-react";
+import { Code, ExternalLink, GitBranch, LoaderCircle, LogOut, RefreshCw, ShieldCheck, ShieldOff, SquareCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
-import { Button, Toggle } from "../../components/ui/controls";
+import { Button, IconButton, Toggle } from "../../components/ui/controls";
 import { Group, Row } from "../../components/ui/list";
 import { Sheet } from "../../components/ui/overlay";
 import { setSetting, useSettings } from "../../core/db/repositories/settings";
@@ -103,7 +103,7 @@ function DeviceSheet({ open, onClose, onDone }: { open: boolean; onClose: () => 
           <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-surface-2 text-[11.5px] font-bold">1</span>
           Salin kode ini.
         </div>
-        <div className="my-2.5 rounded-[16px] border border-line bg-surface py-4 text-center font-mono text-[26px] font-semibold tracking-[0.12em] select-text">
+        <div className="my-2.5 rounded-[20px] bg-surface py-4 text-center font-mono text-[26px] font-semibold tracking-[0.12em] select-text">
           {code ? code.userCode : error ? "—" : <LoaderCircle size={22} className="mx-auto animate-spin text-muted" />}
         </div>
         <div className="flex gap-2.5">
@@ -195,12 +195,21 @@ export function GitHubScreen() {
 
   return (
     <div className="flex h-full flex-col">
-      <ScreenHeader title="GitHub" />
+      <ScreenHeader
+        title="GitHub"
+        right={
+          signedIn ? (
+            <IconButton label="Muat ulang repo" onClick={() => void load()} className="text-muted">
+              <RefreshCw size={20} className={loading ? "animate-spin" : ""} />
+            </IconButton>
+          ) : undefined
+        }
+      />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
         {!signedIn ? (
           <div className="px-5">
             <div className="mt-6 mb-4 grid place-items-center">
-              <span className="grid size-16 place-items-center rounded-[20px] border border-line bg-surface">
+              <span className="grid size-16 place-items-center rounded-[20px] bg-surface">
                 <GithubIcon size={32} />
               </span>
             </div>
@@ -214,52 +223,56 @@ export function GitHubScreen() {
             {!isNative && <p className="mt-2 text-center text-[12px] text-muted">Masuk ke GitHub hanya tersedia di aplikasi Android.</p>}
             <div className="mt-5 -mx-4">
               <Group hint="Isi kode, issue, dan log yang dibaca Mei ikut terkirim ke provider AI.">
-                <Row label={<span className="flex items-center gap-2.5"><ShieldCheck size={18} className="shrink-0" /> Hanya repo yang kamu pilih</span>} sub={<span className="ml-[28px] block">Dipilih di GitHub saat memasang Mei. Bisa diubah kapan saja.</span>} />
-                <Row label={<span className="flex items-center gap-2.5"><GitBranch size={18} className="shrink-0" /> Selalu branch baru + PR</span>} sub={<span className="ml-[28px] block">Mei tidak pernah push langsung ke branch utama.</span>} />
-                <Row label={<span className="flex items-center gap-2.5"><SquareCheck size={18} className="shrink-0" /> Mengubah lewat persetujuan</span>} sub={<span className="ml-[28px] block">Commit, PR, merge, dan issue baru menunggu tombol Setujui.</span>} />
+                <Row icon={<ShieldCheck size={20} />} label="Hanya repo yang kamu pilih" sub="Dipilih di GitHub saat memasang Mei" />
+                <Row icon={<GitBranch size={20} />} label="Selalu branch baru + PR" sub="Tidak pernah push ke branch utama" />
+                <Row icon={<SquareCheck size={20} />} label="Mengubah lewat persetujuan" sub="Commit, PR, dan merge menunggu Setujui" />
               </Group>
             </div>
           </div>
         ) : (
           <>
-            <Group>
+            <Group className="mt-1">
               <Row
-                label={<span className="flex items-center gap-2.5"><GithubIcon size={18} /> @{gh.login}</span>}
-                sub={<span className="ml-[28px] block">{settings.githubTools ? "Terhubung lewat GitHub App Mei" : "Alat GitHub dimatikan"}</span>}
+                icon={
+                  <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-[#2563eb] to-[#7c3aed] text-[14px] font-bold text-white">
+                    {gh.login.slice(0, 1).toUpperCase()}
+                  </span>
+                }
+                label={`@${gh.login}`}
+                sub={settings.githubTools ? "GitHub App Mei" : "Alat GitHub dimatikan"}
               >
                 <Toggle label="Alat GitHub" checked={settings.githubTools} onChange={(v) => void setSetting("githubTools", v)} />
               </Row>
             </Group>
-            <Group
-              label={`Repo yang bisa dibuka${repos ? ` · ${repos.length}` : ""}`}
-              hint="Tambah atau kurangi repo di GitHub (Install App → pilih repo). Daftar ini dimuat ulang saat kamu kembali ke Mei."
-            >
+            <Group label={`Repo${repos ? ` · ${repos.length}` : ""}`} hint="Tambah atau kurangi repo di GitHub. Daftar dimuat ulang saat kamu kembali ke Mei.">
               {repoError ? (
                 <Row label={<span className="text-warn">{repoError}</span>} />
               ) : !repos ? (
-                <Row label={<span className="flex items-center gap-2 text-muted"><LoaderCircle size={15} className="animate-spin" /> Memuat…</span>} />
+                <Row icon={<LoaderCircle size={20} className="animate-spin" />} label={<span className="text-muted">Memuat…</span>} />
               ) : !repos.length ? (
-                <Row label="Belum ada repo" sub="Pasang Mei di satu atau beberapa repo dulu." />
+                <Row label="Belum ada repo" sub="Pasang Mei di satu atau beberapa repo dulu" />
               ) : (
                 repos.map((r) => (
                   <Row
                     key={r.fullName}
-                    label={<span className="flex items-center gap-2.5 font-mono text-[13px]"><FolderGit2 size={17} className="shrink-0 text-muted" /> {r.fullName}</span>}
-                    sub={<span className="ml-[27px] block">{[r.private ? "Privat" : "Publik", r.defaultBranch, r.language, r.canPush ? null : "hanya baca"].filter(Boolean).join(" · ")}</span>}
+                    icon={<Code size={20} />}
+                    label={<span className="block truncate">{r.fullName}</span>}
+                    sub={[r.private ? "Privat" : "Publik", r.defaultBranch, r.canPush ? null : "hanya baca"].filter(Boolean).join(" · ")}
                     onClick={() => void openExternal(`https://github.com/${r.fullName}`)}
                   />
                 ))
               )}
-              <Row label={<span className="flex items-center gap-2.5"><ExternalLink size={17} className="shrink-0" /> {repos && !repos.length ? "Pasang Mei di repo" : "Atur repo di GitHub"}</span>} onClick={() => void openExternal(installUrl())} />
-              <Row label={<span className="flex items-center gap-2.5"><RefreshCw size={17} className={`shrink-0 ${loading ? "animate-spin" : ""}`} /> Muat ulang</span>} onClick={() => void load()} />
+              <Row icon={<ExternalLink size={20} />} label={repos && !repos.length ? "Pasang Mei di repo" : "Atur repo di GitHub"} onClick={() => void openExternal(installUrl())} />
             </Group>
-            <Group label="Aturan" hint="Mei tidak bisa mengubah .github/workflows, force push, atau menghapus branch utama. Aturan ini ada di kode aplikasi, bukan hanya instruksi untuk model.">
-              <Row label="Awalan nama branch" value={<span className="font-mono">{BRANCH_PREFIX}…</span>} />
-              <Row label="Status CI" sub="Dipantau saat aplikasi terbuka, tiap 30 detik, sampai 30 menit setelah commit." />
+            <Group label="Aturan" hint="Tidak bisa push ke branch utama, force push, atau mengubah .github/workflows. Aturan ini ada di kode aplikasi.">
+              <Row icon={<GithubIcon size={20} />} label="Branch baru" value={<span className="font-mono text-[13px]">{BRANCH_PREFIX}…</span>} />
+              <Row icon={<RefreshCw size={20} />} label="Status CI" sub="Saat aplikasi terbuka, sampai 30 menit" />
             </Group>
-            <Group hint="Keluar menghapus token dari HP. Untuk mencabut akses sepenuhnya, buka halaman otorisasi GitHub.">
+            <Group hint="Keluar menghapus token dari HP. Cabut akses untuk memutus sepenuhnya.">
               <Row
-                label={<span className="text-danger">Keluar dari GitHub</span>}
+                icon={<LogOut size={20} />}
+                danger
+                label="Keluar dari GitHub"
                 onClick={() => {
                   haptic.tap();
                   void logout().then(() => {
@@ -269,7 +282,7 @@ export function GitHubScreen() {
                   });
                 }}
               />
-              <Row label={<span className="flex items-center gap-2.5"><ExternalLink size={17} className="shrink-0" /> Cabut akses di GitHub</span>} onClick={() => void openExternal(authorizationsUrl())} />
+              <Row icon={<ShieldOff size={20} />} label="Cabut akses di GitHub" onClick={() => void openExternal(authorizationsUrl())} />
             </Group>
           </>
         )}

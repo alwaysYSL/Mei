@@ -7,24 +7,6 @@ export function greeting(address: string, now = new Date()): string {
   return who ? `Selamat ${part}, ${who}.` : `Selamat ${part}.`;
 }
 
-export const GREETING_SUB = "Ada yang bisa saya bantu?";
-
-export interface Suggestion {
-  title: string;
-  examples: string[];
-}
-
-export const SUGGESTIONS: Suggestion[] = [
-  { title: "Jelaskan konsep", examples: ["Cara kerja Keystore Android", "Apa itu inflasi inti", "Bedanya TCP dan UDP", "Cara kerja vaksin mRNA"] },
-  { title: "Bantu menulis kode", examples: ["Parser SSE di TypeScript", "Query SQL untuk laporan bulanan", "Regex validasi nomor HP", "Hook React untuk debounce"] },
-  { title: "Rangkum", examples: ["Tempel teks panjang di sini", "Poin penting dari artikel", "Notulen rapat jadi daftar tugas"] },
-  { title: "Susun rencana", examples: ["Liburan 3 hari di Yogyakarta", "Belajar bahasa Jepang 30 hari", "Menu makan sehat seminggu"] },
-];
-
-export function pickExample(s: Suggestion, seed: number): string {
-  return s.examples[seed % s.examples.length];
-}
-
 export const COPY = {
   composerPlaceholder: "Tanya Mei…",
   composerStreaming: "Mei sedang menjawab…",
@@ -42,7 +24,7 @@ export const COPY = {
   webUnsupported: "Model ini tidak mendukung internet. Pilih model lain.",
   webNoKey: "Masukkan kunci API pencarian dulu.",
   webFreeModel: "Model gratis: riset bisa cepat menghabiskan 5 permintaan per menit.",
-  backupHint: "API key tidak ikut di file cadangan. Setelah import, masukkan ulang API key di Provider.",
+  backupHint: "API key tidak ikut cadangan. Setelah import, masukkan ulang di Provider.",
   confirmReplace: "Semua chat, provider, dan pengaturan di perangkat ini akan diganti isi file. API key provider yang tidak ada di file ikut dihapus.",
   confirmWipe: "Semua chat, provider, dan pengaturan akan dihapus dari perangkat ini. Ketik HAPUS untuk melanjutkan.",
 };

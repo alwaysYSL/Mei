@@ -45,7 +45,7 @@ function FileCard({ file, draftKey }: { file: FileInfo; draftKey: string }) {
         <div className="mt-2 flex flex-wrap gap-1.5">
           {!file.dir && (
             <>
-              <button type="button" className={`${pill} border-transparent bg-fg font-semibold text-on-accent`} onClick={() => void openFile(file.path, mimeOf(file.name)).catch(fail)}>
+              <button type="button" className={`${pill} border-transparent bg-ac-card font-semibold text-on-ac-card`} onClick={() => void openFile(file.path, mimeOf(file.name)).catch(fail)}>
                 <ExternalLink size={13} /> Buka
               </button>
               <button

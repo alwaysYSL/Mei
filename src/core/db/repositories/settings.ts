@@ -1,6 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db";
 import type { Persona } from "../types";
+import type { AccentPart } from "../../theme/accent";
 
 // Pengaturan aplikasi sebagai key-value (blueprint 7.F).
 
@@ -52,6 +53,14 @@ export interface Settings {
   inlineImages: boolean;
   /** Tawaran pengecualian optimasi baterai sudah pernah ditampilkan. */
   batteryPromptShown: boolean;
+  /** Warna aksen (v1.9): null = Netral, id palet ("biru"), atau hex warna sendiri. */
+  accent: string | null;
+  /** Bagian yang tetap netral walau warna aksen dipilih. */
+  accentOff: AccentPart[];
+  /** 5 model yang terakhir dipilih, terbaru di depan (chip "Terakhir" di pemilih model, v1.9). */
+  recentModels: string[];
+  /** Provider terakhir yang dipilih di layar Model (`null` = semua). */
+  modelsProvider: string | null;
 }
 
 export type SearchProvider = "tavily" | "exa";
@@ -67,7 +76,7 @@ export interface UpdateInfo {
 }
 
 /** Pengaturan milik perangkat ini, tidak ikut file cadangan. */
-export const DEVICE_SETTING_KEYS = ["lastExportAt", "lastUpdateCheckAt", "availableUpdate", "dismissedUpdate", "batteryPromptShown"];
+export const DEVICE_SETTING_KEYS = ["lastExportAt", "lastUpdateCheckAt", "availableUpdate", "dismissedUpdate", "batteryPromptShown", "recentModels", "modelsProvider"];
 
 export const DEFAULT_SETTINGS: Settings = {
   address: "Bos",
@@ -100,6 +109,10 @@ export const DEFAULT_SETTINGS: Settings = {
   githubTools: true,
   indexFolders: ["Documents", "Download"],
   photoIndex: true,
+  recentModels: [],
+  modelsProvider: null,
+  accent: null,
+  accentOff: [],
 };
 
 export async function getSettings(): Promise<Settings> {

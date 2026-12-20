@@ -1,10 +1,10 @@
-import { CircleAlert, CircleCheck, CircleDashed, CircleMinus, CircleX, LoaderCircle } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleDashed, CircleMinus, CircleX, Cpu, KeyRound, List, LoaderCircle, Play, Power, RefreshCw, SlidersHorizontal, Trash2, Zap } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
-import { inputClass } from "../../components/ui/classes";
-import { Button, Segmented, Toggle } from "../../components/ui/controls";
-import { Group, Row } from "../../components/ui/list";
+import { bareInputClass } from "../../components/ui/classes";
+import { Button, IconButton, Segmented, Toggle } from "../../components/ui/controls";
+import { FieldCard, Group, Row } from "../../components/ui/list";
 import { Dialog } from "../../components/ui/overlay";
 import { ApiError } from "../../core/api/client";
 import { normalizeBaseUrl } from "../../core/api/url";
@@ -20,7 +20,7 @@ import { syncModels } from "../models/sync";
 import { INITIAL_PROGRESS, testConnection, type StepState, type TestProgress } from "./connection-test";
 import { nameFromUrl, PRESET_LIST, presetOf } from "./presets";
 
-// Tambah atau ubah provider (docs/BLUEPRINT.md 4.D).
+// Tambah atau ubah provider (docs/BLUEPRINT.md 4.D; mockup v1.9 nomor 9): kartu isian, Simpan di header.
 
 export function ProviderScreen() {
   const { id } = useParams();
@@ -144,16 +144,26 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
     }
   };
 
-  const count = provider ? models.filter((m) => m.providerId === provider.id && m.available).length : 0;
-  const freeCount = provider ? models.filter((m) => m.providerId === provider.id && m.available && isFree(m)).length : 0;
+  const own = provider ? models.filter((m) => m.providerId === provider.id && m.available) : [];
+  const count = own.length;
+  const freeCount = own.filter(isFree).length;
+  const syncedAt = own.reduce((t, m) => Math.max(t, m.syncedAt), 0);
 
   return (
     <div className="flex h-full flex-col">
-      <ScreenHeader title={provider ? provider.name : "Tambah provider"} />
+      <ScreenHeader
+        title={provider ? provider.name : "Tambah provider"}
+        right={
+          <button type="button" onClick={() => void save()} disabled={!!busy} className="ripple rounded-full px-3 py-2 text-[15px] font-semibold disabled:opacity-40">
+            {busy === "save" ? "Menyimpan…" : "Simpan"}
+          </button>
+        }
+      />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
         {!provider && (
           <div className="mx-4 mb-3">
             <Segmented<ProviderPreset>
+              full
               label="Jenis provider"
               value={preset}
               onChange={switchPreset}
@@ -162,77 +172,72 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
           </div>
         )}
 
-        <div className="mx-4 mb-4 space-y-3">
-          <Field label="Nama">
-            <input
-              className={inputClass}
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                setNameTouched(true);
-              }}
-              maxLength={40}
-              placeholder="Misalnya TokenKoding"
-            />
-          </Field>
-          <Field label="Base URL" hint="Alamat API yang kompatibel dengan OpenAI, biasanya diakhiri /v1.">
-            <input className={inputClass} value={baseUrl} onChange={(e) => changeUrl(e.target.value)} inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://…/v1" />
-          </Field>
-          <Field
-            label="API key"
-            hint={
-              storedKey
-                ? `Tersimpan: ${maskKey(storedKey)}. Isi untuk mengganti.`
-                : keyProblem
-                  ? "API key tersimpan tidak bisa dibaca. Masukkan ulang."
-                  : `${info.keyHint} Disimpan di penyimpanan aman Android.`
-            }
-          >
-            <input
-              className={inputClass}
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder={storedKey ? "••••••••" : "sk-…"}
-            />
-          </Field>
-        </div>
+        <FieldCard label="Nama">
+          <input
+            className={bareInputClass}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameTouched(true);
+            }}
+            maxLength={40}
+            placeholder="Misalnya TokenKoding"
+          />
+        </FieldCard>
+        <FieldCard label="Base URL" hint={provider ? undefined : "Alamat API yang kompatibel dengan OpenAI, biasanya diakhiri /v1."}>
+          <input className={`${bareInputClass} font-mono text-[14.5px]`} value={baseUrl} onChange={(e) => changeUrl(e.target.value)} inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://…/v1" />
+        </FieldCard>
+        <FieldCard
+          label="API key"
+          hint={keyProblem ? "API key tersimpan tidak bisa dibaca. Masukkan ulang." : storedKey ? undefined : `${info.keyHint} Disimpan di penyimpanan aman Android.`}
+        >
+          <input
+            className={`${bareInputClass} font-mono text-[14.5px]`}
+            type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder={storedKey ? `${maskKey(storedKey)} · isi untuk mengganti` : "sk-…"}
+          />
+        </FieldCard>
 
         <Group label="Uji koneksi" hint="Memakai 1 request kecil ke model gratis jika ada.">
-          <Step label="Daftar model" s={progress.models} />
-          <Step label="API key diterima" s={progress.auth} />
-          <Step label="Streaming berjalan" s={progress.stream} />
+          <Step icon={<List size={20} />} label="Daftar model" s={progress.models} />
+          <Step icon={<KeyRound size={20} />} label="API key diterima" s={progress.auth} />
+          <Step icon={<Zap size={20} />} label="Streaming berjalan" s={progress.stream} />
+          <Row icon={<Play size={20} />} label={busy === "test" ? "Menguji…" : "Uji sekarang"} onClick={busy ? undefined : () => void runTest()} />
         </Group>
-        <div className="mx-4 mb-4 flex gap-2">
-          <Button onClick={() => void runTest()} disabled={!!busy}>{busy === "test" ? "Menguji…" : "Uji koneksi"}</Button>
-          <Button variant="primary" onClick={() => void save()} disabled={!!busy}>{busy === "save" ? "Menyimpan…" : "Simpan"}</Button>
-        </div>
 
         {provider && (
           <>
             <Group label="Model">
-              <Row label={`${count} model`} sub={`${freeCount} gratis`} value={busy === "sync" ? "Menyinkronkan…" : undefined}>
-                <Button className="px-3 py-1.5 text-[13px]" onClick={() => void sync()} disabled={!!busy}>Sinkronkan</Button>
+              <Row
+                icon={<Cpu size={20} />}
+                label={`${count} model`}
+                sub={[`${freeCount} gratis`, syncedAt ? `disinkronkan ${ago(syncedAt)}` : ""].filter(Boolean).join(" · ")}
+              >
+                <IconButton label="Sinkronkan model" onClick={() => void sync()} disabled={!!busy} className="-mr-2 text-muted">
+                  <RefreshCw size={19} className={busy === "sync" ? "animate-spin" : ""} />
+                </IconButton>
               </Row>
-              <Row label="Kelola model" chevron onClick={() => navigate(`/settings/models?provider=${provider.id}`)} />
-            </Group>
-            <Group>
-              <Row label="Aktif" sub="Model dari provider nonaktif tidak muncul di pemilih model">
+              <Row icon={<SlidersHorizontal size={20} />} label="Kelola model" onClick={() => navigate(`/settings/models?provider=${provider.id}`)} />
+              <Row icon={<Power size={20} />} label="Aktif">
                 <Toggle label="Aktif" checked={provider.enabled} onChange={(v) => void updateProvider(provider.id, { enabled: v })} />
               </Row>
-              <Row label={<span className="text-danger">Hapus provider</span>} onClick={() => setConfirmDelete(true)} />
+            </Group>
+            <Group hint={provider.enabled ? undefined : "Model dari provider nonaktif tidak muncul di pemilih model."}>
+              <Row icon={<Trash2 size={20} />} danger label="Hapus provider" onClick={() => setConfirmDelete(true)} />
             </Group>
           </>
         )}
       </main>
 
-      <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Hapus provider">
-        <p className="mb-4 text-[14px] text-muted">
-          {provider?.name}, modelnya, dan API key-nya akan dihapus. Percakapan lama tetap ada dan bisa dibaca.
+      <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Hapus provider?">
+        <p className="mb-5 text-[14.5px] leading-[1.5] text-muted">
+          {provider?.name} dan {count} modelnya dihapus dari HP ini, termasuk API key-nya. Chat lama tetap ada.
         </p>
         <div className="flex justify-end gap-2">
           <Button onClick={() => setConfirmDelete(false)}>Batal</Button>
@@ -251,14 +256,13 @@ function ProviderForm({ provider }: { provider: Provider | null }) {
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-[12px] font-semibold tracking-[0.02em] text-muted uppercase">{label}</span>
-      {children}
-      {hint && <span className="mt-1 block text-[12px] leading-[1.45] text-muted">{hint}</span>}
-    </label>
-  );
+function ago(ms: number): string {
+  const m = Math.round((Date.now() - ms) / 60_000);
+  if (m < 1) return "baru saja";
+  if (m < 60) return `${m} menit lalu`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} jam lalu`;
+  return `${Math.round(h / 24)} hari lalu`;
 }
 
 const ICON: Record<StepState, ReactNode> = {
@@ -270,9 +274,9 @@ const ICON: Record<StepState, ReactNode> = {
   skipped: <CircleMinus size={18} className="text-muted" />,
 };
 
-function Step({ label, s }: { label: string; s: { state: StepState; detail?: string } }) {
+function Step({ icon, label, s }: { icon: ReactNode; label: string; s: { state: StepState; detail?: string } }) {
   return (
-    <Row label={label} sub={s.detail}>
+    <Row icon={icon} label={label} sub={s.detail}>
       {ICON[s.state]}
     </Row>
   );

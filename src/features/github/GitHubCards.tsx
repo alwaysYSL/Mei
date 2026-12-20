@@ -15,7 +15,7 @@ import { discard, getWorkspace, undoDiscard } from "./workspace";
 // PR dengan status CI yang diperbarui sendiri, peringatan branch asal berubah, dan daftar issue.
 
 const pill = "ripple flex items-center gap-1.5 rounded-pill border border-line px-3 py-1.5 text-[12.5px] disabled:opacity-40";
-const pri = "border-transparent bg-fg font-semibold text-on-accent";
+const pri = "border-transparent bg-ac-card font-semibold text-on-ac-card";
 
 function useSend() {
   const ctx = useContext(DocContext);

@@ -76,7 +76,7 @@ function SourceRow({ s, numbered }: { s: Source; numbered: boolean }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mt-3 first:mt-0">
-      <div className="pb-1 text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">{title}</div>
+      <div className="pb-1 text-[13px] font-medium text-muted">{title}</div>
       {children}
     </div>
   );
@@ -169,7 +169,7 @@ export function ListSheetHost() {
   const many = !!sheet && (sheet.kind === "files" || sheet.sources.length > 5);
   return (
     <Sheet open={open && !!sheet} onClose={close} title={title} tall={many}>
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {sheet?.kind === "sources" && <SourceList sources={sheet.sources} text={sheet.text} />}
         {sheet?.kind === "files" && <FileList key={JSON.stringify(sheet.query)} query={sheet.query} total={sheet.total} draftKey={sheet.draftKey} />}
       </div>

@@ -1,20 +1,47 @@
-import { Bell, Repeat } from "lucide-react";
+import { Check, MessageSquare, SkipForward, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { inputClass } from "../../components/ui/classes";
-import { Button } from "../../components/ui/controls";
+import { Button, Segmented } from "../../components/ui/controls";
 import { Group } from "../../components/ui/list";
-import { Sheet } from "../../components/ui/overlay";
+import { Sheet, SheetRow } from "../../components/ui/overlay";
 import type { Reminder } from "../../core/db/types";
 import { useUi } from "../../stores/ui";
-import { deleteReminder, markDone, markSkipped, nextOccurrence, REPEAT_LABEL, reminderBucket, reschedule, useReminders } from "../reminders/reminders";
+import { deleteReminder, markDone, markSkipped, nextOccurrence, reminderBucket, reschedule, useReminders } from "../reminders/reminders";
 
-// Pengaturan → Pengingat (docs/BLUEPRINT.md 15.M; mockup v1.4 nomor 11).
+// Pengaturan → Pengingat (docs/BLUEPRINT.md 15.M; mockup v1.9 nomor 7): segmen status, dikelompokkan per hari,
+// jam sebagai kotak kecil di kiri.
 
 type Tab = "upcoming" | "done" | "skipped";
 
-const fmt = (ms: number) => new Date(ms).toLocaleString("id-ID", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const DAY = 86_400_000;
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
+const startOfDay = (ms: number) => new Date(new Date(ms).toDateString()).getTime();
+
+function dayLabel(ms: number, now: number): string {
+  const d = Math.round((startOfDay(ms) - startOfDay(now)) / DAY);
+  if (d === 0) return "Hari ini";
+  if (d === 1) return "Besok";
+  if (d === -1) return "Kemarin";
+  return new Date(ms).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", ...(new Date(ms).getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) });
+}
+
+function repeatLabel(r: Reminder): string {
+  const d = new Date(r.at);
+  switch (r.repeat) {
+    case "daily":
+      return "Setiap hari";
+    case "weekly":
+      return `Setiap ${d.toLocaleDateString("id-ID", { weekday: "long" })}`;
+    case "monthly":
+      return `Setiap tanggal ${d.getDate()}`;
+    case "yearly":
+      return `Setiap ${d.toLocaleDateString("id-ID", { day: "numeric", month: "long" })}`;
+    default:
+      return "Sekali";
+  }
+}
 
 function localInput(ms: number): string {
   const d = new Date(ms);
@@ -27,60 +54,53 @@ export function RemindersScreen() {
   const [tab, setTab] = useState<Tab>("upcoming");
   const [open, setOpen] = useState<Reminder | null>(null);
   const [now] = useState(() => Date.now());
-  const counts = { upcoming: 0, done: 0, skipped: 0 };
-  for (const r of reminders ?? []) counts[reminderBucket(r, now)]++;
   const list = (reminders ?? []).filter((r) => reminderBucket(r, now) === tab).sort((a, b) => (tab === "upcoming" ? nextOccurrence(a, now) - nextOccurrence(b, now) : b.at - a.at));
-  const week = now + 7 * 24 * 3600 * 1000;
-  const groups = tab === "upcoming" ? [{ label: "Minggu ini", items: list.filter((r) => nextOccurrence(r, now) < week) }, { label: "Nanti", items: list.filter((r) => nextOccurrence(r, now) >= week) }] : [{ label: "", items: list }];
-
-  const tabBtn = (t: Tab, label: string) => (
-    <button
-      key={t}
-      type="button"
-      onClick={() => setTab(t)}
-      className={`ripple rounded-pill border px-[13px] py-[7px] text-[13px] ${tab === t ? "border-transparent bg-fg font-semibold text-on-accent" : "border-line text-muted"}`}
-    >
-      {label}
-      {counts[t] ? ` · ${counts[t]}` : ""}
-    </button>
-  );
+  const when = (r: Reminder) => (tab === "upcoming" ? nextOccurrence(r, now) : (r.doneAt ?? r.at));
+  const groups: { label: string; items: Reminder[] }[] = [];
+  for (const r of list) {
+    const label = dayLabel(when(r), now);
+    const g = groups[groups.length - 1];
+    if (g?.label === label) g.items.push(r);
+    else groups.push({ label, items: [r] });
+  }
 
   return (
     <div className="flex h-full flex-col">
       <ScreenHeader title="Pengingat" />
-      <div className="flex gap-1.5 px-4 pb-3">{[tabBtn("upcoming", "Akan datang"), tabBtn("done", "Selesai"), tabBtn("skipped", "Dilewati")]}</div>
+      <div className="px-4 pb-1">
+        <Segmented<Tab>
+          full
+          label="Status"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "upcoming", label: "Akan datang" },
+            { value: "done", label: "Selesai" },
+            { value: "skipped", label: "Dilewati" },
+          ]}
+        />
+      </div>
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
         {reminders && !list.length && (
-          <p className="px-6 pt-6 text-center text-[14px] leading-relaxed text-muted">
+          <p className="px-6 pt-8 text-center text-[14px] leading-relaxed text-muted">
             {tab === "upcoming" ? 'Belum ada pengingat. Minta Mei, misalnya "ingatkan saya bayar listrik tanggal 20 jam 7 pagi".' : "Kosong."}
           </p>
         )}
-        {groups.map(
-          (g) =>
-            g.items.length > 0 && (
-              <Group key={g.label || "all"} label={g.label || undefined}>
-                {g.items.map((r) => (
-                  <button key={r.id} type="button" onClick={() => setOpen(r)} className="ripple flex w-full items-center gap-3 px-3.5 py-2.5 text-left">
-                    <Bell size={18} className="shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14.5px]">{r.title}</div>
-                      <div className="flex items-center gap-1.5 text-[12px] text-muted">
-                        {fmt(tab === "upcoming" ? nextOccurrence(r, now) : (r.doneAt ?? r.at))}
-                        {r.repeat !== "none" && (
-                          <span className="flex items-center gap-1">
-                            <Repeat size={11} /> {REPEAT_LABEL[r.repeat]}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </Group>
-            ),
-        )}
-        <p className="mx-5 mt-1 text-[12px] leading-[1.45] text-muted">Ketuk untuk mengubah waktu, menandai selesai, atau menghapus. Pengingat dibuat lewat chat dengan Mei.</p>
+        {groups.map((g, gi) => (
+          <Group key={g.label} label={g.label} hint={gi === groups.length - 1 ? "Pengingat dibuat lewat chat dengan Mei." : undefined}>
+            {g.items.map((r) => (
+              <button key={r.id} type="button" onClick={() => setOpen(r)} className="ripple flex min-h-[60px] w-full items-center gap-3.5 px-[18px] py-2.5 text-left">
+                <span className="grid h-9 w-[52px] shrink-0 place-items-center rounded-[10px] bg-surface-2 text-[13.5px] font-semibold tabular-nums">{hhmm(when(r))}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15.5px] font-medium">{r.title}</span>
+                  <span className="block truncate text-[13px] text-muted">{repeatLabel(r)}</span>
+                </span>
+              </button>
+            ))}
+          </Group>
+        ))}
       </main>
-      <Sheet open={open !== null} onClose={() => setOpen(null)}>
+      <Sheet open={open !== null} onClose={() => setOpen(null)} title={open?.title}>
         {open && <ReminderSheet reminder={open} onClose={() => setOpen(null)} />}
       </Sheet>
     </div>
@@ -97,34 +117,29 @@ function ReminderSheet({ reminder: r, onClose }: { reminder: Reminder; onClose: 
     onClose();
   };
   return (
-    <div className="px-5 pb-5">
-      <h2 className="text-[17px] font-semibold">{r.title}</h2>
-      {r.message && <p className="mt-1 text-[13.5px] text-muted">{r.message}</p>}
-      <div className="mx-0.5 mt-3.5 mb-1.5 text-[12px] text-muted">{r.repeat !== "none" ? `Waktu (berulang ${REPEAT_LABEL[r.repeat]})` : "Waktu"}</div>
+    <div className="overflow-y-auto">
+      {r.message && <p className="mb-3 text-[13.5px] text-muted">{r.message}</p>}
+      <div className="mx-0.5 mb-1.5 text-[12px] text-muted">{r.repeat !== "none" ? `Waktu · ${repeatLabel(r).toLowerCase()}` : "Waktu"}</div>
       <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className={inputClass} />
-      <div className="mt-4 flex flex-wrap gap-2">
-        {changed && (
-          <Button variant="primary" className="font-semibold" onClick={() => act(reschedule(r.id, new Date(at).getTime()), "Waktu diubah")}>
-            Simpan waktu
-          </Button>
-        )}
-        {r.status === "pending" && (
-          <Button onClick={() => act(markDone(r.id), "Ditandai selesai")}>Tandai selesai</Button>
-        )}
-        {r.status === "pending" && r.repeat === "none" && <Button onClick={() => act(markSkipped(r.id), "Dilewati")}>Lewati</Button>}
+      {changed && (
+        <Button variant="primary" className="mt-3 w-full font-semibold" onClick={() => act(reschedule(r.id, new Date(at).getTime()), "Waktu diubah")}>
+          Simpan waktu
+        </Button>
+      )}
+      <div className="mt-2 flex flex-col">
+        {r.status === "pending" && <SheetRow icon={<Check size={20} />} label="Tandai selesai" onClick={() => act(markDone(r.id), "Ditandai selesai")} />}
+        {r.status === "pending" && r.repeat === "none" && <SheetRow icon={<SkipForward size={20} />} label="Lewati" onClick={() => act(markSkipped(r.id), "Dilewati")} />}
         {r.conversationId && (
-          <Button
+          <SheetRow
+            icon={<MessageSquare size={20} />}
+            label="Buka chat"
             onClick={() => {
               onClose();
               navigate(`/c/${r.conversationId}`);
             }}
-          >
-            Buka chat
-          </Button>
+          />
         )}
-        <Button className="!text-danger" onClick={() => act(deleteReminder(r.id), "Pengingat dihapus")}>
-          Hapus
-        </Button>
+        <SheetRow icon={<Trash2 size={20} />} danger label="Hapus" onClick={() => act(deleteReminder(r.id), "Pengingat dihapus")} />
       </div>
     </div>
   );

@@ -145,7 +145,7 @@ function DocumentCardInner({ code, meta, isIncomplete }: CustomRendererProps) {
           type="button"
           disabled={isIncomplete}
           onClick={() => setViewing(true)}
-          className="ripple flex items-center gap-1.5 rounded-pill bg-fg px-3 py-2 text-[13px] font-semibold text-on-accent disabled:opacity-40"
+          className="ripple flex items-center gap-1.5 rounded-pill bg-ac-card px-3 py-2 text-[13px] font-semibold text-on-ac-card disabled:opacity-40"
         >
           <Eye size={15} /> Lihat
         </button>
@@ -241,7 +241,7 @@ function DocumentViewer({
 }
 
 function SaveButton({ busy, saved, disabled = false, wide = false, onClick }: { busy: boolean; saved: boolean; disabled?: boolean; wide?: boolean; onClick: () => void }) {
-  const tone = saved ? "border-transparent bg-ok/15 font-semibold text-ok" : wide ? "border-transparent bg-fg font-semibold text-on-accent" : "border-line";
+  const tone = saved ? "border-transparent bg-ok/15 font-semibold text-ok" : wide ? "border-transparent bg-ac-card font-semibold text-on-ac-card" : "border-line";
   return (
     <button
       type="button"

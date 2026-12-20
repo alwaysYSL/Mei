@@ -19,7 +19,7 @@ import { useUi } from "../../stores/ui";
 import { Button, IconButton } from "../ui/controls";
 import { CANCEL_GESTURE, cancelGestures, ENTER, EXIT, inHorizontalScroller, moveTrack, startTrack, type Track } from "../ui/gesture";
 import { MeiMark } from "../ui/MeiMark";
-import { Dialog, Sheet } from "../ui/overlay";
+import { Dialog, Sheet, SheetRow } from "../ui/overlay";
 import { useBackToClose } from "../ui/useBackToClose";
 
 // Sidebar (mockup arah E, layar lanjutan): chat baru, cari, disematkan, riwayat per tanggal, profil.
@@ -378,12 +378,7 @@ function ConversationItem({
 }
 
 function SheetAction({ icon, label, onClick, danger = false }: { icon: ReactNode; label: string; onClick: () => void; danger?: boolean }) {
-  return (
-    <button type="button" onClick={onClick} className={`ripple flex items-center gap-3 rounded-md px-2 py-3 text-left text-[15px] ${danger ? "text-danger" : ""}`}>
-      {icon}
-      {label}
-    </button>
-  );
+  return <SheetRow icon={icon} label={label} onClick={onClick} danger={danger} />;
 }
 
 function RenameForm({ conversation, onClose }: { conversation: Conversation; onClose: () => void }) {

@@ -190,7 +190,7 @@ function Pending({ approval: a, k, conversationId }: { approval: Approval; k: st
             const body = (
               <>
                 {many && (
-                  <span className={`mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] ${it.clash ? "border-[1.5px] border-muted opacity-40" : on ? "bg-fg text-on-accent" : "border-[1.5px] border-muted"}`}>
+                  <span className={`mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] ${it.clash ? "border-[1.5px] border-muted opacity-40" : on ? "bg-ac-card text-on-ac-card" : "border-[1.5px] border-muted"}`}>
                     {on && <Check size={12} strokeWidth={3} />}
                   </span>
                 )}
@@ -222,7 +222,7 @@ function Pending({ approval: a, k, conversationId }: { approval: Approval; k: st
               type="button"
               disabled={!checked.size}
               onClick={() => approve([...checked])}
-              className={`${btn} border-transparent bg-fg font-semibold text-on-accent disabled:opacity-40`}
+              className={`${btn} border-transparent bg-ac-card font-semibold text-on-ac-card disabled:opacity-40`}
             >
               {many ? `Setujui ${checked.size}` : "Setujui"}
             </button>
@@ -236,8 +236,8 @@ function Pending({ approval: a, k, conversationId }: { approval: Approval; k: st
             </button>
           </div>
           <button type="button" role="switch" aria-checked={always} onClick={() => setAlways(!always)} className="mt-2.5 flex items-center gap-2 text-[12.5px] text-muted">
-            <span className={`relative h-5 w-8 shrink-0 rounded-pill transition-colors duration-200 ${always ? "bg-fg" : "bg-surface-2"}`}>
-              <span className={`absolute top-[3px] left-[3px] size-[14px] rounded-full transition-transform duration-200 ${always ? "translate-x-3 bg-on-accent" : "bg-muted"}`} />
+            <span className={`relative h-5 w-8 shrink-0 rounded-pill transition-colors duration-200 ${always ? "bg-ac-card" : "bg-surface-2"}`}>
+              <span className={`absolute top-[3px] left-[3px] size-[14px] rounded-full transition-transform duration-200 ${always ? "translate-x-3 bg-on-ac-card" : "bg-muted"}`} />
             </span>
             Selalu izinkan di chat ini
           </button>
@@ -284,7 +284,7 @@ function ItemBody({ item: it, approval: a, strong }: { item: ApprovalItem; appro
 function StepNum({ s, n }: { s: PlanStep; n: number }) {
   const cls = "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold";
   if (s.status === "done") return <span className={`${cls} bg-ok/20 text-ok`}><Check size={12} strokeWidth={3} /></span>;
-  if (s.status === "running") return <span className={`${cls} bg-fg text-on-accent`}><LoaderCircle size={12} className="animate-spin" /></span>;
+  if (s.status === "running") return <span className={`${cls} bg-ac-card text-on-ac-card`}><LoaderCircle size={12} className="animate-spin" /></span>;
   if (s.status === "failed") return <span className={`${cls} bg-danger/20 text-[#ff6b6f]`}>{n}</span>;
   return <span className={`${cls} bg-surface-2 ${s.status === "skipped" ? "opacity-45" : ""}`}>{n}</span>;
 }
@@ -344,7 +344,7 @@ function PlanPending({ approval: a, k, conversationId }: { approval: Approval; k
                 else next.add(s.id);
                 setChecked(next);
               }}
-              className={`mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] ${on ? "bg-fg text-on-accent" : "border-[1.5px] border-muted"}`}
+              className={`mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] ${on ? "bg-ac-card text-on-ac-card" : "border-[1.5px] border-muted"}`}
             >
               {on && <Check size={12} strokeWidth={3} />}
             </button>
@@ -361,7 +361,7 @@ function PlanPending({ approval: a, k, conversationId }: { approval: Approval; k
       {!rejecting ? (
         <>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <button type="button" disabled={!checked.size} onClick={() => decideNow(true)} className={`${btn} border-transparent bg-fg font-semibold text-on-accent disabled:opacity-40`}>
+            <button type="button" disabled={!checked.size} onClick={() => decideNow(true)} className={`${btn} border-transparent bg-ac-card font-semibold text-on-ac-card disabled:opacity-40`}>
               Jalankan {checked.size} langkah
             </button>
             <button type="button" className={btn} onClick={() => setRejecting(true)}>
@@ -369,8 +369,8 @@ function PlanPending({ approval: a, k, conversationId }: { approval: Approval; k
             </button>
           </div>
           <button type="button" role="switch" aria-checked={always} onClick={() => setAlways(!always)} className="mt-2.5 flex items-center gap-2 text-[12.5px] text-muted">
-            <span className={`relative h-5 w-8 shrink-0 rounded-pill transition-colors duration-200 ${always ? "bg-fg" : "bg-surface-2"}`}>
-              <span className={`absolute top-[3px] left-[3px] size-[14px] rounded-full transition-transform duration-200 ${always ? "translate-x-3 bg-on-accent" : "bg-muted"}`} />
+            <span className={`relative h-5 w-8 shrink-0 rounded-pill transition-colors duration-200 ${always ? "bg-ac-card" : "bg-surface-2"}`}>
+              <span className={`absolute top-[3px] left-[3px] size-[14px] rounded-full transition-transform duration-200 ${always ? "translate-x-3 bg-on-ac-card" : "bg-muted"}`} />
             </span>
             Selalu izinkan di chat ini
           </button>
@@ -425,7 +425,7 @@ function PlanDone({ approval: a, messageId, stepId, canUndo }: { approval: Appro
       </div>
       {running && (
         <div className="mt-2 mb-0.5 h-1 overflow-hidden rounded-[2px] bg-surface-2">
-          <i className="block h-full origin-left bg-fg transition-transform duration-300" style={{ transform: `scaleX(${Math.min(1, pct / 100)})` }} />
+          <i className="block h-full origin-left bg-ac-card transition-transform duration-300" style={{ transform: `scaleX(${Math.min(1, pct / 100)})` }} />
         </div>
       )}
       {active.map((s) => {
@@ -516,7 +516,7 @@ function WrittenFile({ approval: a, messageId, stepId, canUndo }: { approval: Ap
         <div className="truncate font-mono text-[10.5px] text-muted">{toRel(f.path)}</div>
         {!a.undone && (
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <button type="button" className={`${pill} border-transparent bg-fg font-semibold text-on-accent`} onClick={() => void openFile(f.path, mimeOf(f.name)).catch(fail)}>
+            <button type="button" className={`${pill} border-transparent bg-ac-card font-semibold text-on-ac-card`} onClick={() => void openFile(f.path, mimeOf(f.name)).catch(fail)}>
               <ExternalLink size={13} /> Buka
             </button>
             <button

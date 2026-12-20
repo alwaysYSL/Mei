@@ -124,7 +124,7 @@ export function GhPending({ approval: a, k }: { approval: Approval; k: string })
         </div>
       )}
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <button type="button" disabled={empty} onClick={approve} className={`${btn} border-transparent bg-fg font-semibold text-on-accent disabled:opacity-40`}>
+        <button type="button" disabled={empty} onClick={approve} className={`${btn} border-transparent bg-ac-card font-semibold text-on-ac-card disabled:opacity-40`}>
           Setujui
         </button>
         <button type="button" onClick={reject} className={btn}>

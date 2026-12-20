@@ -21,7 +21,7 @@ export function HtmlCodeBlock({ code, isIncomplete, language }: CustomRendererPr
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="flex items-center gap-1 rounded-pill bg-fg px-2.5 py-1 text-[12px] font-semibold text-on-accent"
+            className="flex items-center gap-1 rounded-pill bg-ac-card px-2.5 py-1 text-[12px] font-semibold text-on-ac-card"
           >
             <Play size={11} fill="currentColor" /> Pratinjau
           </button>

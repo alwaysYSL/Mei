@@ -125,7 +125,7 @@ export function PreviewOverlay({ code, resolve, onClose }: { code: string; resol
             key={t}
             type="button"
             onClick={() => setTab(t)}
-            className={`ripple flex-1 rounded-pill border py-2.5 text-[13.5px] ${tab === t ? "border-transparent bg-fg font-semibold text-on-accent" : "border-line"}`}
+            className={`ripple flex-1 rounded-pill border py-2.5 text-[13.5px] ${tab === t ? "border-transparent bg-ac-ctrl font-semibold text-on-ac-ctrl" : "border-line"}`}
           >
             {label}
           </button>

@@ -1,16 +1,17 @@
-import { Plus, Search } from "lucide-react";
+import { Loader, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { inputClass } from "../../components/ui/classes";
 import { Button, IconButton, Segmented, Toggle } from "../../components/ui/controls";
-import { Group, Row } from "../../components/ui/list";
+import { Chips, Group, Row, SearchField, StatCards } from "../../components/ui/list";
 import { Sheet } from "../../components/ui/overlay";
 import { setSetting, useSettings } from "../../core/db/repositories/settings";
 import type { Memory, MemoryCategory } from "../../core/db/types";
 import { useUi } from "../../stores/ui";
 import { addMemory, CATEGORIES, deleteMemory, isExpired, updateMemory, useMemories } from "../memory/memory";
 
-// Pengaturan → Ingatan Mei (docs/BLUEPRINT.md 15.M; mockup v1.4 nomor 7 dan 8).
+// Pengaturan → Ingatan Mei (docs/BLUEPRINT.md 15.M; mockup v1.9 nomor 6): angka, sakelar, cari, kategori
+// sebagai chip filter.
 
 const dateLabel = (ms: number) => new Date(ms).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
 const today = () => new Date(new Date().toDateString()).getTime();
@@ -27,11 +28,13 @@ export function MemoryScreen() {
   const settings = useSettings();
   const memories = useMemories();
   const [query, setQuery] = useState("");
+  const [cat, setCat] = useState<MemoryCategory | "all">("all");
   const [editing, setEditing] = useState<Memory | "new" | null>(null);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (memories ?? []).filter((m) => !q || m.text.toLowerCase().includes(q));
-  }, [memories, query]);
+    return (memories ?? []).filter((m) => (cat === "all" || m.category === cat) && (!q || m.text.toLowerCase().includes(q)));
+  }, [memories, query, cat]);
+  const catLabel = (k: MemoryCategory) => CATEGORIES.find((c) => c.key === k)?.label ?? k;
   if (!settings) return null;
 
   return (
@@ -45,33 +48,50 @@ export function MemoryScreen() {
         }
       />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
-        <label className="mx-4 mb-3 flex h-[42px] items-center gap-2 rounded-pill border border-line bg-surface px-3.5 text-muted">
-          <Search size={16} className="shrink-0" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari ingatan" className="min-w-0 flex-1 bg-transparent text-[14px] text-fg outline-none placeholder:text-muted" />
-        </label>
-        <Group
-          hint={`${memories?.length ?? 0} ingatan. Ingatan yang relevan ikut terkirim ke provider AI bersama pesanmu. Hanya di HP ini dan ikut cadangan.`}
-        >
-          <Row label="Simpan otomatis" sub="Mei mencatat sendiri hal penting dari chat">
+        <div className="mx-4 mt-1 mb-3">
+          <StatCards
+            items={[
+              { value: memories?.length ?? 0, label: "ingatan" },
+              { value: new Set((memories ?? []).map((m) => m.category)).size, label: "kategori" },
+            ]}
+          />
+        </div>
+        <Group hint="Ingatan yang relevan ikut terkirim ke provider AI bersama pesanmu. Ikut cadangan.">
+          <Row icon={<Loader size={20} />} label="Simpan otomatis" sub="Mei mencatat hal penting">
             <Toggle label="Simpan otomatis" checked={settings.memoryAuto} onChange={(v) => void setSetting("memoryAuto", v)} />
           </Row>
         </Group>
         {memories && !memories.length && (
           <p className="px-6 pt-4 text-center text-[14px] leading-relaxed text-muted">Belum ada ingatan. Ceritakan preferensimu, proyekmu, atau orang-orang penting, dan Mei akan mengingatnya.</p>
         )}
-        {CATEGORIES.map((c) => {
-          const list = filtered.filter((m) => m.category === c.key);
-          if (!list.length) return null;
-          return (
-            <Group key={c.key} label={c.label}>
-              {list.map((m) => (
-                <Row key={m.id} label={<span className={isExpired(m) ? "text-muted line-through" : ""}>{m.text}</span>} sub={ago(m)} chevron onClick={() => setEditing(m)} />
-              ))}
-            </Group>
-          );
-        })}
+        {!!memories?.length && (
+          <>
+            <SearchField value={query} onChange={setQuery} placeholder="Cari ingatan" className="mx-4 mt-4 mb-3" />
+            <Chips<MemoryCategory | "all">
+              label="Kategori"
+              value={cat}
+              onChange={setCat}
+              className="mb-3"
+              options={[{ value: "all", label: "Semua" }, ...CATEGORIES.map((c) => ({ value: c.key, label: c.label }))]}
+            />
+            {filtered.length ? (
+              <Group>
+                {filtered.map((m) => (
+                  <Row
+                    key={m.id}
+                    label={<span className={isExpired(m) ? "text-muted line-through" : ""}>{m.text}</span>}
+                    sub={cat === "all" ? `${catLabel(m.category)} · ${ago(m)}` : ago(m)}
+                    onClick={() => setEditing(m)}
+                  />
+                ))}
+              </Group>
+            ) : (
+              <p className="px-6 pt-4 text-center text-[14px] text-muted">Tidak ada ingatan yang cocok.</p>
+            )}
+          </>
+        )}
       </main>
-      <Sheet open={editing !== null} onClose={() => setEditing(null)}>
+      <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "Tambah ingatan" : "Ubah ingatan"}>
         {editing && <MemoryForm memory={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       </Sheet>
     </div>
@@ -92,12 +112,11 @@ function MemoryForm({ memory, onClose }: { memory: Memory | null; onClose: () =>
     onClose();
   };
   return (
-    <div className="px-5 pb-5">
-      <h2 className="text-[17px] font-semibold">{memory ? "Ubah ingatan" : "Tambah ingatan"}</h2>
-      <div className="mx-0.5 mt-3.5 mb-1.5 text-[12px] text-muted">Isi</div>
+    <div className="overflow-y-auto pb-1">
+      <div className="mx-0.5 mb-1.5 text-[12px] text-muted">Isi</div>
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={300} className={`${inputClass} resize-none leading-[1.5]`} placeholder="Contoh: Laporan kantor dalam .docx" />
       <div className="mx-0.5 mt-3.5 mb-1.5 text-[12px] text-muted">Kategori</div>
-      <Segmented<MemoryCategory> label="Kategori" value={category} onChange={setCategory} options={CATEGORIES.map((c) => ({ value: c.key, label: c.label }))} />
+      <Segmented<MemoryCategory> full label="Kategori" value={category} onChange={setCategory} options={CATEGORIES.map((c) => ({ value: c.key, label: c.label }))} />
       <div className="mx-0.5 mt-3.5 mb-1.5 text-[12px] text-muted">Berlaku sampai</div>
       <div className="flex items-center gap-2">
         <Segmented<"forever" | "until">

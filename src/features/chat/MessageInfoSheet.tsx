@@ -40,9 +40,9 @@ export function MessageInfoSheet() {
 
   return (
     <Sheet open={!!id} onClose={() => setId(null)} title="Info jawaban">
-      <dl className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface">
+      <dl className="mb-1 min-h-0 divide-y divide-line overflow-y-auto rounded-[20px] bg-surface">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex items-center gap-3 px-3.5 py-2.5 text-[14px]">
+          <div key={k} className="flex min-h-[48px] items-center gap-3 px-[18px] py-2.5 text-[14.5px]">
             <dt className="flex-1 text-muted">{k}</dt>
             <dd className="max-w-[60%] truncate text-right">{v}</dd>
           </div>
