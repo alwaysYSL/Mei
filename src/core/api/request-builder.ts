@@ -35,6 +35,8 @@ export function buildChatBody(opts: {
   providerOptions: ProviderOptions;
   rejectedParams?: string[];
   tools?: WireTool[];
+  /** Paksa satu alat di giliran ini (v1.8: tombol di kartu GitHub). */
+  forceTool?: string;
 }): Record<string, unknown> {
   const { modelId, messages, params, providerOptions: po } = opts;
   const rejected = new Set(opts.rejectedParams ?? []);
@@ -50,6 +52,9 @@ export function buildChatBody(opts: {
   put(po.maxTokensField, params.maxTokens);
   put(po.reasoningParam, params.reasoningEffort);
   if (po.streamUsage) put("stream_options", { include_usage: true });
-  if (opts.tools?.length) put("tools", opts.tools);
+  if (opts.tools?.length) {
+    put("tools", opts.tools);
+    if (opts.forceTool && opts.tools.some((t) => t.function.name === opts.forceTool)) put("tool_choice", { type: "function", function: { name: opts.forceTool } });
+  }
   return body;
 }

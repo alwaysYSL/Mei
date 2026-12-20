@@ -398,6 +398,9 @@ export interface Reminder {
 }
 
 /** Teks file untuk pencarian isi (docs/BLUEPRINT.md 15.N). */
+/** Ketersediaan alat GitHub untuk satu jawaban (v1.8). */
+export type GhAvailability = "on" | "model" | "expired" | "off" | "none";
+
 /** Perubahan satu file di workspace GitHub (v1.8). */
 export interface GhChange {
   status: "modified" | "added" | "deleted";
@@ -489,6 +492,10 @@ export interface Message {
   reasoningMs?: number | null;
   /** Pesan user: ikon internet dinyalakan untuk pesan ini (docs/BLUEPRINT.md 15.E). */
   web?: boolean;
+  /** Pesan user dari tombol kartu: alat yang wajib dipanggil di giliran pertama (v1.8). */
+  forceTool?: string;
+  /** Jawaban: alat GitHub tidak tersedia untuk jawaban yang membutuhkannya (v1.8), beserta alasannya. */
+  ghNote?: GhAvailability | null;
   /** Jawaban: langkah alat yang dijalankan sebelum jawaban akhir. */
   toolSteps?: ToolStep[];
   /** Jawaban: sumber dari internet yang bisa disitasi. */

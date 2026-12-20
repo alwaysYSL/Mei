@@ -27,7 +27,7 @@ export interface ChatError {
 }
 
 /** Parameter opsional yang boleh dibuang lalu diulang (blueprint 8.C). */
-export const OPTIONAL_PARAMS = ["reasoning_effort", "reasoning", "temperature", "max_completion_tokens", "max_tokens", "top_p", "stream_options"];
+export const OPTIONAL_PARAMS = ["reasoning_effort", "reasoning", "temperature", "max_completion_tokens", "max_tokens", "top_p", "stream_options", "tool_choice"];
 
 /**
  * Parameter yang ditolak gateway, hanya dari parameter yang benar-benar dikirim.

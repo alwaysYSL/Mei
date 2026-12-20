@@ -26,10 +26,11 @@ function useSend() {
     can: !!ctx?.idle,
     /** Jawaban terakhir: untuk kartu yang tidak diperbarui sendiri (peringatan bentrok). */
     last: !!ctx?.canReply,
-    send: (text: string) => {
+    /** `tool`: alat yang wajib dipanggil Mei di giliran pertama, agar tombol selalu berarti aksi nyata. */
+    send: (text: string, tool?: string) => {
       if (!ctx) return;
       haptic.tap();
-      void sendMessage(ctx.conversationId, text).catch((e) => showToast(e instanceof BusyError ? e.message : String((e as Error)?.message ?? e)));
+      void sendMessage(ctx.conversationId, text, [], tool ? { tool } : {}).catch((e) => showToast(e instanceof BusyError ? e.message : String((e as Error)?.message ?? e)));
     },
     conversationId: ctx?.conversationId ?? "",
   };
@@ -139,7 +140,7 @@ export function WorkspaceCard({ out }: { out: WsOut }) {
       <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 py-2.5">
         {current ? (
           <>
-            <button type="button" disabled={!can} className={`${pill} ${pri}`} onClick={() => send(live.prNumber ? `Commit ke PR #${live.prNumber}` : "Commit dan buka PR")}>
+            <button type="button" disabled={!can} className={`${pill} ${pri}`} onClick={() => send(live.prNumber ? `Commit ke PR #${live.prNumber}` : "Commit dan buka PR", "gh_commit")}>
               <GitCommitHorizontal size={14} /> {live.prNumber ? `Commit ke PR #${live.prNumber}` : "Commit & buka PR"}
             </button>
             <button
@@ -306,12 +307,12 @@ export function PrCard({ out }: { out: PrOut }) {
           </button>
         )}
         {open && !conflict && ci?.state === "failure" && (
-          <button type="button" disabled={!can} className={`${pill} ${pri}`} onClick={() => send(`CI PR #${out.number} gagal, tolong cek penyebabnya`)}>
+          <button type="button" disabled={!can} className={`${pill} ${pri}`} onClick={() => send(`CI PR #${out.number} gagal, tolong cek penyebabnya`, "gh_ci")}>
             <TriangleAlert size={13} /> Cek kegagalan
           </button>
         )}
         {open && !conflict && ci?.state !== "failure" && (
-          <button type="button" disabled={!can || !canMerge} className={pill} onClick={() => send(`Merge PR #${out.number}`)}>
+          <button type="button" disabled={!can || !canMerge} className={pill} onClick={() => send(`Merge PR #${out.number}`, "gh_merge")}>
             <GitMerge size={13} /> {ci?.state === "pending" ? "Merge setelah CI lulus" : "Merge"}
           </button>
         )}
@@ -332,10 +333,10 @@ export function ConflictCard({ out }: { out: Extract<StepOutput, { type: "gh-con
         {out.paths.length > 3 ? ` dan ${out.paths.length - 3} file lain` : ""}. Kalau di-commit sekarang, PR akan bentrok.
       </p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={!can} className={`${pill} ${pri} px-3.5 py-2 text-[13px]`} onClick={() => send("Baca ulang dan sesuaikan perubahannya")}>
+        <button type="button" disabled={!can} className={`${pill} ${pri} px-3.5 py-2 text-[13px]`} onClick={() => send("Baca ulang dan sesuaikan perubahannya", "gh_sync")}>
           Baca ulang & sesuaikan
         </button>
-        <button type="button" disabled={!can} className={`${pill} px-3.5 py-2 text-[13px]`} onClick={() => send("Commit tetap, konfliknya saya selesaikan di GitHub")}>
+        <button type="button" disabled={!can} className={`${pill} px-3.5 py-2 text-[13px]`} onClick={() => send("Commit tetap, konfliknya saya selesaikan di GitHub", "gh_commit")}>
           Commit tetap
         </button>
       </div>
