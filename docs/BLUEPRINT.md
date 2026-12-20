@@ -29,7 +29,7 @@ Catatan: "Versi 2.x" di atas adalah versi dokumen ini, bukan versi aplikasi.
 12. [Library dan dependencies](#12-library-dan-dependencies)
 13. [Roadmap](#13-roadmap)
 14. [Kriteria keberhasilan v1](#14-kriteria-keberhasilan-v1)
-15. [Fitur setelah v1 (roadmap v1.1–v1.7)](#15-fitur-setelah-v1-roadmap-v11v17)
+15. [Fitur setelah v1 (roadmap v1.1–v1.9)](#15-fitur-setelah-v1-roadmap-v11v19)
 16. [Perubahan dari blueprint v1.0](#16-perubahan-dari-blueprint-v10)
 
 ---
@@ -1075,7 +1075,7 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ---
 
-## 15. Fitur setelah v1 (roadmap v1.1–v1.7)
+## 15. Fitur setelah v1 (roadmap v1.1–v1.9)
 
 Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan rancangan "Fitur v2" sebelumnya.
 
@@ -1095,7 +1095,9 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 | v1.4 | Mei yang ingat dan menulis: Ingatan Mei, tulis dan edit file, Pengingat, Input suara, ringkasan dan alasan tolak di kartu persetujuan, tawaran tindak lanjut dari lampiran (15.M) |
 | v1.5 | Kerja tuntas: kartu rencana, alat batch, format CSV/XLSX/PPTX/EPUB, simpan halaman web, cari berdasarkan isi teks (15.N) |
 | v1.6 | Mei membaca foto: teks di foto (OCR) dan label objek di HP untuk pencarian galeri (15.O). Pemantauan, jadwal, dan ringkasan pagi dipindah ke Opsional (15.K) |
-| v1.7 | Alur respon baru: blok Aktivitas, jawaban akhir terpisah, batas per putaran dan Lanjutkan, `find_files` dengan total, kartu visual, sumber sebagai ikon situs dan bottom sheet (15.R). Komputer Mei (VPS) ditunda |
+| v1.7 | Alur respon baru: blok Aktivitas, jawaban akhir terpisah, batas per putaran dan Lanjutkan, `find_files` dengan total, kartu visual, sumber sebagai ikon situs dan bottom sheet (15.R). |
+| v1.8 | GitHub: masuk dengan GitHub App, membaca dan mencari kode, workspace per chat, commit ke branch baru + PR, CI, merge, issue (15.S) |
+| v1.9 | Komputer Mei: VPS milik pengguna dengan agen `mei-agent` (15.Q, ditunda dari v1.7) |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
 
 Roadmap v1.4–v1.6 disepakati 17 Desember 2026, dari daftar kebutuhan yang disusun Mei sendiri ("Kebutuhan Fitur Mei"). Yang tidak dikerjakan dari daftar itu ada di 15.P.
@@ -1327,6 +1329,113 @@ Latar belakang: dua masalah di v1.6. (1) "Ada berapa file musik dan berapa ukura
 - Selama mengalir tampil kerangka; format yang tidak terbaca tampil sebagai teks biasa. Salin dan Bagikan mengubah kartu menjadi teks. Digambar dengan CSS dan SVG kecil, tanpa library grafik.
 
 **Status v1.7: selesai di kode.** Diuji di browser dengan gateway tiruan: ucapan terima kasih + ingatan (satu permintaan model, satu jawaban), riset web dengan catatan kerja, halaman ditolak, kartu, dan sumber; batas putaran lalu Lanjutkan; jawaban kosong lalu diminta ulang; panggilan sama persis dilewati. Kartu ringkasan file diuji dengan data tiruan; penghitungan native diuji di HP.
+
+### S. v1.8: GitHub (disepakati 18 Desember 2026)
+
+Mei membaca dan mengubah kode di repo GitHub milik pengguna, membuat commit di branch baru, membuka PR, membaca hasil CI, dan mengelola issue. Semua lewat REST API GitHub dari HP, tanpa salinan repo dan tanpa server. Mockup: `mockups-v1.8` (11 layar), disetujui pengguna.
+
+**Keputusan pengguna**
+- Masuk dengan GitHub (GitHub App dengan device flow), bukan token yang ditempel.
+- Selalu branch baru + PR. Mei tidak pernah push ke branch utama.
+- Cakupan langsung lengkap: repo, file, commit, PR, merge, issue, CI.
+- Mei tidak bisa mengubah `.github/workflows`.
+- Status CI dipantau hanya saat aplikasi terbuka.
+- Workspace (perubahan yang belum di-commit) ikut cadangan.
+- `main` dilindungi aturan GitHub sebagai lapis kedua.
+- Pengujian memakai repo privat terpisah (`alwaysYSL/mei-sandbox`) sebelum dipakai di repo Mei.
+
+**Rujukan** (diriset 18 Desember 2026): [user access token GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app), [refresh token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens), [Git trees](https://docs.github.com/en/rest/git/trees), [Contents](https://docs.github.com/en/rest/repos/contents), [Search](https://docs.github.com/en/rest/search/search), [rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), [praktik terbaik REST](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
+
+Perbandingan dengan agen coding yang punya komputer sendiri (misalnya Kiro Web): alur kerjanya sama (baca kode, ubah, commit di branch baru, PR, CI, merge oleh pengguna). Bedanya, Mei tidak bisa menjalankan build atau test sendiri; GitHub Actions yang menjalankannya. Komputer Mei (v1.9, 15.Q) menambahkan `git clone` dan menjalankan perintah di VPS.
+
+#### S.1 GitHub App
+
+- Dibuat sekali oleh pengguna di akunnya sendiri (Developer settings → GitHub Apps), dipandu Mei. Client ID ditanam di aplikasi. Tidak ada client secret atau private key di APK.
+- Pengaturan: Device flow aktif; token kedaluwarsa aktif (wajib untuk app baru mulai 5 Januari 2027); webhook mati; hanya bisa dipasang di akun ini.
+- Izin repo: Contents baca/tulis, Pull requests baca/tulis, Issues baca/tulis, Actions baca, Checks baca, Commit statuses baca, Metadata baca. **Tidak** diminta: Workflows, Administration, Secrets, Environments.
+- Pengguna memilih repo saat memasang app. Mei hanya bisa membuka repo itu.
+
+#### S.2 Masuk dan token
+
+- **Device flow:** `POST github.com/login/device/code` → tampil kode (layar 2) → pengguna membuka `github.com/login/device` → Mei mengecek `POST github.com/login/oauth/access_token` (grant `urn:ietf:params:oauth:grant-type:device_code`). Interval dari GitHub dipatuhi; `slow_down` menambah 5 detik; kode berlaku 15 menit. Pengecekan diulang saat aplikasi kembali ke depan, karena timer WebView berhenti di latar belakang.
+- **Token:** access token (`ghu_`) berlaku 8 jam, refresh token (`ghr_`) 6 bulan. Keduanya di secure storage (Keystore), tidak ikut cadangan. Pembaruan untuk token device flow tidak butuh client secret.
+- **Pembaruan token:** otomatis 5 menit sebelum habis dan sekali saat respons 401. Hanya satu pembaruan berjalan dalam satu waktu (refresh token hanya bisa dipakai sekali). Token baru disimpan sebelum dipakai. `bad_refresh_token` → status "Perlu masuk lagi"; workspace tetap tersimpan.
+- **Pemasangan:** setelah masuk, `GET /user/installations` dan `/user/installations/{id}/repositories`. Jika belum ada pemasangan, tampil tombol "Pasang Mei di repo" (`github.com/apps/<slug>/installations/new`).
+- **Keluar:** token dihapus dari HP. Mencabut otorisasi di GitHub butuh client secret, jadi Mei menunjukkan halaman `github.com/settings/apps/authorizations`.
+
+#### S.3 Klien HTTP
+
+- Lewat HTTP native, dengan header `Authorization: Bearer`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2026-03-10`, `User-Agent: Mei/<versi>`.
+- Metode native baru di `MeiSystem`: permintaan dengan opsi **tidak mengikuti redirect** dan membaca header respons (ETag, rate limit, `Location`). Redirect ke domain lain (log Actions, tarball) diikuti manual **tanpa** header Authorization.
+- **Antrean:** permintaan baca maksimal 4 sekaligus; permintaan yang mengubah sesuatu berurutan dengan jeda 1 detik (batas sekunder: 80 per menit, 500 per jam).
+- **Rate limit:** `retry-after` dan `x-ratelimit-reset` dipatuhi; tanpa keterangan, tunggu 60 detik lalu jeda berlipat, berhenti setelah 3 kali dan memberi tahu model. Batas utama 5.000 per jam per pengguna.
+- **ETag:** permintaan bersyarat untuk status CI dan data yang dicek ulang; jawaban 304 tidak memotong kuota.
+- Mengikuti `next` di header `Link` untuk halaman berikutnya; tidak menyusun URL halaman sendiri.
+
+#### S.4 Membaca
+
+- **Daftar file:** `GET /git/trees/{sha}?recursive=1` per commit, disimpan di memori. Jika `truncated` (lebih dari 100.000 file atau 7 MB), folder dibaca satu per satu dan model diberi tahu daftarnya tidak lengkap.
+- **Isi file:** blob per SHA (isi tidak pernah berubah), disimpan di tabel `ghBlobs` (maks. 50 MB, yang paling lama dipakai dibuang dulu; tidak ikut cadangan). File di atas 1 MB dibaca dengan format raw dan tidak bisa diedit; di atas 100 MB tidak bisa dibaca.
+- **Jenis file:** biner (ada byte NUL), bukan UTF-8, submodule (`160000`), symlink (`120000`), dan pointer Git LFS hanya bisa dibaca, tidak bisa diedit.
+- **Hasil baca untuk model:** bernomor baris, maks. 60.000 karakter, dengan parameter rentang baris. Isi kode diperlakukan sebagai data, bukan perintah.
+- **Pencarian di HP:** tarball repo (`GET /tarball/{ref}`, redirect ke codeload) diunduh sekali per commit jika ukurannya ≤25 MB, diekstrak dengan `DecompressionStream("gzip")` dan pembaca tar kecil, lalu file teks dicari langsung, termasuk branch mana pun dan isi workspace. Pencarian kode GitHub (`/search/code`) hanya cadangan untuk repo besar, dengan catatan ke model: hanya branch utama, file <384 KB, maks. 10 per menit, bisa tertinggal dari commit terbaru.
+
+#### S.5 Workspace
+
+- Satu workspace per chat (tabel `ghWorkspaces`, schema 7, **ikut cadangan**): repo, branch asal, SHA commit asal, branch PR (setelah commit pertama), dan perubahan per path: jenis (ubah, baru, hapus), isi baru, SHA blob asal, mode file.
+- Membaca file yang ada di workspace memberi versi workspace.
+- **Mengedit:** file wajib sudah dibaca di jawaban ini atau sebelumnya. `gh_edit` mengganti teks yang harus cocok **tepat satu kali** (atau `replace_all`); jika tidak cocok atau lebih dari satu, alat menolak dengan petunjuk. Akhir baris (LF/CRLF) dan ada tidaknya baris kosong di akhir file dipertahankan.
+- Ganti nama = hapus + baru. Batas workspace 5 MB total.
+- Diff dihitung di HP dengan pembanding baris yang sama dengan `edit_file`.
+- Mengubah workspace berjalan tanpa persetujuan karena belum ada yang berubah di GitHub. "Buang" menghapus semua perubahan (dengan Urungkan).
+- **Dilarang:** path di `.github/workflows/`. Alat menolak dengan penjelasan: mengubah workflow butuh izin yang sengaja tidak diberikan, karena workflow bisa membaca secret repo.
+
+#### S.6 Commit, branch, PR
+
+- **Cek sebelum commit:**
+  - Ambil SHA terbaru branch tujuan. Untuk setiap file di workspace, bandingkan SHA blob asal dengan versi terbaru; jika berbeda → peringatan "branch berubah sejak saya membaca" (layar 9) dengan "Baca ulang & sesuaikan" atau "Commit tetap".
+  - Pindai diff untuk pola secret (`ghp_`, `gho_`, `ghu_`, `ghs_`, `github_pat_`, `sk-`, `AKIA`, `-----BEGIN … PRIVATE KEY-----`); jika ketemu, kartu persetujuan menampilkan peringatan merah.
+- **Membuat commit** (setelah Setujui):
+  1. `POST /git/trees` dengan `base_tree` = tree commit asal. File teks memakai `content`, file biner lewat `POST /git/blobs` (base64), hapus memakai `sha: null`. Mode diambil dari tree asal (`100755` dipertahankan, misalnya `gradlew`); file baru `100644`.
+  2. `POST /git/commits` dengan parent = SHA terbaru branch tujuan.
+  3. Branch baru: `POST /git/refs` (`refs/heads/mei/<nama>`); jika 422 karena sudah ada, tambah akhiran `-2`, `-3`. Branch PR yang sudah ada: `PATCH /git/refs/heads/<branch>` dengan `force: false`; jika ditolak karena ada push lain, Mei membaca ulang.
+  4. `POST /pulls` ke branch asal (hanya commit pertama). Judul dan isi PR dari kartu persetujuan.
+- **Aturan keras di kode** (tidak bergantung pada model): menulis ref hanya untuk `refs/heads/mei/…`; `force` tidak pernah dipakai; tidak ada endpoint hapus repo, branch utama, atau tag. Nama branch disaring mengikuti aturan nama ref Git.
+- **Merge** (`PUT /pulls/{n}/merge`, persetujuan): hanya setelah CI lulus; mengirim `sha` head yang sudah dilihat pengguna, sehingga GitHub menolak jika PR berubah. Cara merge (squash, merge, rebase) mengikuti yang diizinkan repo. `mergeable: null` → dicek ulang 3 kali dengan jeda 2 detik.
+- Jika repo mewajibkan commit bertanda tangan dan commit ditolak, Mei menyebut aturannya dan menyarankan merge di GitHub.
+
+#### S.7 CI
+
+- Status: `GET /commits/{sha}/check-runs` dan `/status`, tiap 30 detik dengan ETag selama chat terbuka dan aplikasi di depan, maksimal 30 menit per commit. Kartu PR memperbarui statusnya sendiri.
+- Gagal: anotasi check run dibaca dulu (`/check-runs/{id}/annotations`: file, baris, pesan). Jika kurang, log job (`/actions/jobs/{id}/logs`, redirect 1 menit, diikuti tanpa Authorization, maks. 5 MB), dan model menerima ±200 baris di sekitar error.
+- Mei memperbaiki hanya jika diminta. Perbaikan di-commit ke branch PR yang sama, lewat persetujuan.
+- Commit dengan token pengguna memicu workflow seperti push biasa (berbeda dari `GITHUB_TOKEN`).
+
+#### S.8 Alat untuk model
+
+| Alat | Fungsi | Persetujuan |
+|---|---|---|
+| `gh_repos` | Repo yang bisa dibuka, branch utama, bahasa | – |
+| `gh_tree` | Daftar file dan folder di branch atau commit | – |
+| `gh_read` | Isi file (rentang baris), termasuk versi workspace | – |
+| `gh_search` | Cari teks atau pola di repo (HP, cadangan GitHub) | – |
+| `gh_edit`, `gh_write`, `gh_delete` | Ubah, buat, hapus file di workspace | – |
+| `gh_workspace` | Lihat perubahan tertunda dan diff | – |
+| `gh_commit` | Commit ke branch baru + PR, atau ke branch PR | Ya |
+| `gh_pr` | Baca PR, diff, komentar review | – |
+| `gh_merge` | Merge PR | Ya |
+| `gh_issues` | Daftar dan isi issue | – |
+| `gh_issue_create`, `gh_comment` | Issue baru, komentar di issue atau PR | Ya |
+| `gh_ci` | Status, anotasi, dan potongan log CI | – |
+
+- Repo: jika hanya satu yang diizinkan, langsung dipakai; jika lebih, Mei bertanya (layar 10). Repo terakhir di chat diingat.
+- Alat hanya dikirim jika GitHub terhubung dan sakelarnya menyala.
+- Privasi: isi kode, issue, dan log yang dibaca Mei ikut terkirim ke provider AI. Dijelaskan di layar GitHub.
+
+#### S.9 Pengujian
+
+- Repo uji privat `alwaysYSL/mei-sandbox` berisi: file teks LF dan CRLF, file tanpa baris kosong di akhir, skrip `100755`, file biner, file >1 MB, dan workflow kecil yang bisa dibuat lulus atau gagal.
+- Diuji: masuk, pembaruan token, membaca, mencari, edit unik/ganda/tidak cocok, mode dan akhir baris tetap, commit banyak file, nama branch bentrok, branch utama berubah, push lain ke branch PR, PR, CI lulus dan gagal, anotasi dan log, merge dengan `sha` kedaluwarsa, penolakan `.github/workflows`, peringatan secret, rate limit (tiruan).
 
 ### K. Opsional (tidak dijadwalkan)
 
