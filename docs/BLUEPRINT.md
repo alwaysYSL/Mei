@@ -1212,7 +1212,7 @@ Disepakati 17 Desember 2026.
 
 ### I. Nanti
 
-- **Terminal lewat Termux.** Mei mengirim perintah ke Termux dengan [RUN_COMMAND intent](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent) dan menerima output, error, dan kode keluar (maksimal 100 KB). Syarat: Termux dari F-Droid atau GitHub, `allow-external-apps = true` di `~/.termux/termux.properties`, dan izin "Run commands in Termux environment" untuk Mei. Setiap perintah wajib disetujui. Dengan `proot-distro`, ini juga menjadi pengganti "komputer virtual" tanpa server. Dikerjakan setelah Termux terpasang di HP pengguna.
+- **Terminal lewat Termux** dipindah ke Opsional (15.K) karena Komputer Mei memakai VPS (v1.9, 15.Q). Rancangan lamanya: perintah lewat [RUN_COMMAND intent](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent), output maksimal 100 KB, setiap perintah disetujui, Termux dari F-Droid dengan `allow-external-apps = true`.
 - **Virtualisasi penuh** daftar pesan (`@tanstack/react-virtual`), hanya jika chat panjang terasa berat. Saat ini `content-visibility` sudah cukup (uji 300 pesan lancar).
 
 ### J. Membuat dan mengedit dokumen (v1.2)
@@ -1292,6 +1292,107 @@ Disepakati 17 Desember 2026.
 - **Verifikasi mandiri setiap 10 aksi:** alat sudah memeriksa setiap aksi (tidak menimpa, mencatat yang gagal).
 - **Membersihkan sampah lebih dari 30 hari:** sudah berjalan sejak v1.3.
 
+### Q. v1.9: Komputer Mei (disepakati Desember 2026, ditunda dari v1.7)
+
+Mei mendapat komputer sendiri untuk pekerjaan yang tidak bisa dikerjakan di HP: menjalankan skrip dan kode, mengolah data, mengunduh dan mengonversi file, membuka situs dengan browser, dan pekerjaan yang berjalan lama. Komputernya adalah VPS milik pengguna. Aplikasi Mei terhubung ke agen kecil `mei-agent` di VPS itu lewat HTTPS.
+
+**Keputusan pengguna**
+- VPS dipakai, bukan Termux. Ruang HP tinggal 4 GB, sedangkan Termux dengan Ubuntu dan perangkatnya butuh ±1,5–2 GB, menguras baterai, dan bisa dihentikan Android. Layanan sandbox berbayar terlalu mahal untuk pemakaian pribadi.
+- Paket TokenKoding **1C2G 10 GB, Rp12.500/bulan** (1 vCPU, RAM 2 GB, disk 10 GB). Paket 1 GB terlalu sempit untuk Python dan browser. Paket tidak bisa diturunkan setelah dipilih.
+- Agen berjalan sebagai **user biasa** `mei`, bukan root.
+- Perintah yang hanya membaca berjalan **tanpa persetujuan**. Perintah lain lewat kartu persetujuan.
+- Browser: **Lightpanda** untuk membaca halaman, **chrome-headless-shell** untuk screenshot, PDF, dan situs yang gagal di Lightpanda.
+- Rancangan keamanan dan batas eksekusi memasukkan usulan Mei sendiri.
+
+#### Q.1 VPS
+
+- TokenKoding: KVM, Ubuntu 24.04, IPv4 bersama dengan 20 port (SSH di port pertama), IPv6 publik, subdomain gratis `nama.tokenkoding.xyz` dengan HTTPS yang diteruskan ke port mana pun, konsol browser. Port 25 tertutup, mining dilarang. Detail: <https://tokenkoding.id/produk/vps>.
+- Mei terhubung lewat subdomain HTTPS ke port agen, jadi IPv4 khusus (+Rp20.000) tidak perlu. Cara TokenKoding meneruskan alamat IP asal (header `X-Forwarded-For` atau tidak) diperiksa saat pemasangan pertama.
+- **Swap 2 GB** dibuat oleh skrip pasang (`/swapfile`, `vm.swappiness=10`). Tanpa swap, Chromium mudah memicu OOM.
+- **Anggaran disk** (dari 10 GB):
+
+| Isi | Perkiraan |
+|---|---|
+| Ubuntu 24.04 | ±2,5 GB |
+| Swap | 2 GB |
+| Python 3, pip, venv, git, curl, jq, unzip, ffmpeg | ±0,6 GB |
+| chrome-headless-shell, Playwright, Lightpanda | ±0,4 GB |
+| `mei-agent` dan log | <0,1 GB |
+| Sisa untuk folder kerja | ±4 GB (kuota folder kerja 3 GB) |
+
+- **Saldo habis:** TokenKoding menghentikan VPS, langganan berakhir 3 hari kemudian, dan VPS dihapus 3 hari setelah itu. Mei menyebut ini di layar Komputer dan menyarankan mengunduh hasil penting ke HP. Cadangan harian TokenKoding (+10%) opsional.
+
+#### Q.2 Agen `mei-agent`
+
+- Program Go tunggal (biner statis linux-amd64, ±8 MB, RAM ±15 MB saat diam). Dibuat di GitHub Actions dan dilampirkan ke rilis Mei bersama checksum SHA-256, jadi versi agen sama dengan versi aplikasi.
+- Layanan systemd dengan user `mei`, `NoNewPrivileges`, `ProtectSystem=strict` (hanya `/home/mei` yang bisa ditulis), `PrivateTmp`, `MemoryMax=1600M` dan `TasksMax=256` untuk agen beserta semua perintahnya, sehingga perintah yang lepas kendali dimatikan kernel tanpa ikut mematikan SSH.
+- Hanya HTTPS lewat subdomain; agen sendiri mendengarkan HTTP di satu port yang hanya diteruskan TokenKoding. Firewall (`ufw`) hanya membuka port SSH dan port agen.
+- Hanya `GET` dan `POST`. Metode lain (termasuk `HEAD`, `OPTIONS`) dijawab 405. Tanpa CORS, karena aplikasi memakai HTTP native. Header `Server` tidak menyebut nama atau versi.
+
+**Endpoint** (semua butuh token):
+
+| Endpoint | Fungsi |
+|---|---|
+| `GET /status` | Versi agen, uptime, beban CPU, RAM, swap, sisa disk, kuota folder kerja, pekerjaan yang berjalan. Ringan, dipakai Mei untuk membedakan "VPS mati" dari "perintah lambat" |
+| `POST /exec` | Menjalankan perintah, output dialirkan (stream) per baris sebagai event `stdout`, `stderr`, lalu `exit` |
+| `POST /jobs` · `GET /jobs/{id}` · `POST /jobs/{id}/stop` | Pekerjaan latar: dijalankan terpisah, output ke file, dicek dan dihentikan kapan saja |
+| `GET /files?path=` · `POST /files` · `DELETE /files` | Lihat isi folder, unduh, unggah, hapus (ke `.sampah` di folder kerja) |
+| `POST /packages` | Pasang paket apt lewat pembantu root yang sempit (lihat Q.3) |
+
+#### Q.3 Batas eksekusi
+
+- **Folder kerja** `/home/mei/kerja`. Setiap perintah mulai di folder kerja atau subfolder di dalamnya. API file menolak path di luar folder kerja: path diubah ke bentuk asli (`realpath`, termasuk symlink) lalu dicek, sehingga `../` dan symlink keluar ditolak. Perintah shell tetap bisa membaca file lain yang boleh dibaca user `mei`; batasnya adalah hak user Linux, bukan agen.
+- **Batas waktu:** bawaan 120 detik, maksimal 30 menit untuk `/exec`; pekerjaan latar maksimal 6 jam. Setiap perintah berjalan di grup proses sendiri. Saat waktu habis atau Stop ditekan: `SIGTERM` ke seluruh grup, `SIGKILL` 5 detik kemudian. Proses anak dan cucu ikut mati.
+- **Batas output:** maksimal 1 MB per aliran (`stdout`, `stderr`) per perintah; sisanya dibuang dan ditandai terpotong. Output lengkap pekerjaan latar ada di file log pekerjaan (maks. 20 MB, lalu dipotong). Ke model dikirim 8 KB terakhir `stdout` dan 4 KB terakhir `stderr`, dengan catatan jumlah yang dipotong.
+- **`stdout`, `stderr`, dan kode keluar dikirim terpisah**, ditambah sinyal jika proses dibunuh, durasi, dan penanda terpotong. Mei membedakan "berhasil" dari "gagal tapi banyak output".
+- **Paralel:** maksimal 2 perintah `/exec` dan 3 pekerjaan latar sekaligus. Chromium hanya satu instans, dinyalakan saat dibutuhkan dan dimatikan setelahnya.
+- **File:** unggah maksimal 50 MB per file. Kuota folder kerja 3 GB, dicek sebelum menulis. Unduh ke HP maksimal 50 MB per file.
+- **Paket sistem:** user `mei` tidak punya `sudo` umum. Aturan sudoers hanya mengizinkan satu skrip root `/usr/local/lib/mei-agent/apt-install` yang menjalankan `apt-get install -y` untuk nama paket yang lolos pola `^[a-z0-9][a-z0-9.+-]*$`. Selalu lewat persetujuan. Paket Python dan Node dipasang di `/home/mei` (venv, npm prefix) tanpa root.
+
+#### Q.4 Token, batas laju, dan log
+
+- **Token** 256-bit acak, dibuat skrip pasang, ditampilkan sekali di konsol (teks dan kode QR). Di HP disimpan di secure storage seperti API key. Di VPS hanya hash SHA-256 yang disimpan. Dikirim di header `Authorization: Bearer`, tidak pernah di URL. Dibandingkan dengan perbandingan waktu-konstan.
+- **Token salah:** 5 per menit per IP, lalu IP itu diblokir 15 menit. Batas global 30 per jam untuk semua IP; jika terlampaui, semua permintaan ditolak 15 menit kecuali dari konsol. Batas global ini penjaga utama jika TokenKoding menyembunyikan IP asal.
+- **Batas laju** semua permintaan: 120 per menit.
+- **Ganti token:** `mei-agent token baru` di konsol; token lama langsung tidak berlaku.
+- **Log aksi** JSONL di `/home/mei/.mei-agent/log/`: waktu, id permintaan, jenis (exec, job, file, paket), perintah (maks. 500 karakter), folder, kode keluar, durasi, ukuran `stdout`/`stderr`, sumber (IP dan id chat dari header aplikasi), cara izin (otomatis baca, disetujui, selalu izinkan). **Tidak pernah** mencatat token, header `Authorization`, atau isi file yang diunggah atau diunduh. Rotasi 5 MB × 5 file.
+- Di HP, setiap perintah juga masuk Riwayat aksi Mei.
+
+#### Q.5 Pemasangan
+
+- Satu perintah di konsol browser TokenKoding (atau SSH) sebagai root, disalin dari layar Komputer di aplikasi:
+  `curl -fsSLo mei-install.sh <url rilis>/mei-install.sh && sha256sum -c <<< "<checksum> mei-install.sh" && bash mei-install.sh`
+  Checksum ditampilkan di aplikasi, jadi skrip yang berubah di jalan ditolak.
+- Skrip membuat user `mei`, swap, firewall, paket dasar, Lightpanda, chrome-headless-shell, agen, layanan systemd, dan token. Di akhir ia menampilkan alamat, token, dan QR.
+- **Idempoten:** aman dijalankan ulang. Menjalankan ulang memperbarui agen dan memperbaiki yang rusak, tanpa mengganti token atau menyentuh folder kerja. Token baru hanya dengan `--token-baru`.
+- **SSH tetap terbuka** sebagai jalan darurat. Skrip menawarkan mematikan login SSH dengan kata sandi jika sudah ada kunci SSH, tetapi tidak memaksa. Konsol browser TokenKoding tetap bisa dipakai.
+- **Pembaruan:** jika versi agen di `/status` lebih lama dari aplikasi, layar Komputer menampilkan "Pembaruan agen tersedia" dan perintah yang bisa disalin.
+
+#### Q.6 Perintah tanpa persetujuan
+
+- Daftar putih: `ls`, `cat`, `head`, `tail`, `wc`, `df`, `du`, `free`, `uptime`, `ps`, `pwd`, `whoami`, `uname`, `stat`, `file`, `which`, `grep`, `find` (tanpa `-exec`, `-delete`, `-ok`, `-fprint`), dan `mei-browse` untuk membaca halaman.
+- Hanya berlaku jika perintah **tanpa** karakter shell: `;`, `&`, `|`, `>`, `<`, `` ` ``, `$(`, `\n`. Perintah seperti itu dijalankan agen langsung sebagai argumen (tanpa `bash -c`), jadi tidak bisa disisipi perintah lain. Pengecekan dilakukan di aplikasi dan diulang di agen.
+- Semua perintah lain, pekerjaan latar, unggah, hapus, dan pasang paket lewat kartu persetujuan, dengan opsi "Selalu izinkan di chat ini" (kecuali pasang paket).
+- **Mode hanya baca** (sakelar di Pengaturan, default mati): jika menyala, hanya perintah daftar putih yang boleh; perintah lain ditolak tanpa kartu persetujuan, dan agen juga menolaknya.
+
+#### Q.7 Browser tanpa layar
+
+- Perintah pembantu `mei-browse` (Python + Playwright) di VPS:
+  - `mei-browse baca <url>`: membuka halaman dengan Lightpanda (CDP), menjalankan JavaScript, mengembalikan judul, teks utama, dan tautan. Termasuk daftar putih (Q.6).
+  - `mei-browse foto <url>` dan `mei-browse pdf <url>`: memakai chrome-headless-shell, menyimpan ke folder kerja. Butuh persetujuan karena menulis file.
+  - Jika Lightpanda gagal memuat halaman, `baca` otomatis mencoba sekali dengan Chromium.
+- Hasil screenshot bisa diunduh ke HP dan tampil di chat sebagai gambar.
+- Lightpanda berlisensi AGPL-3.0; aman untuk pemakaian pribadi tanpa mengubah kodenya.
+
+#### Q.8 Di aplikasi
+
+- **Alat untuk model:** `computer_status`, `run_command` (perintah, folder, batas waktu), `start_job`, `job_status` (termasuk output terakhir), `stop_job`, `upload_to_computer` (dari file HP atau lampiran), `download_from_computer` (ke `Documents/Mei/Komputer`, tanpa persetujuan karena di folder Mei), `install_package`. Alat hanya dikirim jika Komputer aktif dan terhubung.
+- **Pengaturan → Alat → Komputer:** sakelar, alamat, token (tersembunyi), Uji koneksi, panel status (versi, CPU, RAM, swap, disk, pekerjaan berjalan), Mode hanya baca, batas waktu bawaan, Panduan pasang (perintah yang bisa disalin), Riwayat perintah.
+- **Kartu terminal di chat:** perintah dan folder, output mengalir dengan `stderr` dibedakan warnanya, tombol Stop, kode keluar, durasi, penanda terpotong, "Lihat penuh". Kartu pekerjaan latar: status, output terakhir, Hentikan, Cek lagi.
+- **Gagal terhubung:** Mei membedakan VPS tidak menjawab (waktu habis), token ditolak (401), diblokir sementara (429), dan agen hidup tapi perintah lambat (status menjawab), lalu memberi tahu pengguna sesuai penyebabnya.
+- **Privasi:** perintah dan output yang dibaca Mei ikut terkirim ke provider AI. File di VPS disimpan di server TokenKoding. Dijelaskan di layar Komputer dan catatan Privasi.
+- Mockup kartu terminal, layar Komputer, dan alur pemasangan disepakati sebelum implementasi.
+
 ### R. v1.7: Alur respon baru (disepakati 18 Desember 2026)
 
 Latar belakang: dua masalah di v1.6. (1) "Ada berapa file musik dan berapa ukurannya?" berakhir tanpa jawaban: `find_files` hanya mengembalikan maksimal 50 file tanpa total, batas 8 dihitung per panggilan alat (pencarian 6 format sekaligus menghabiskan 6), dan saat batas tercapai jawaban bisa tertutup kosong tanpa pemberitahuan. (2) Jawaban terulang: teks sebelum alat menjadi bagian jawaban, lalu setelah `remember` model menjawab sekali lagi. Mockup: `mockups-alur` (13 layar), disetujui pengguna. Rujukan: [Anthropic, Writing effective tools for agents](https://www.anthropic.com/research/writing-tools-for-agents) (alat mengembalikan ringkasan bermakna, pemotongan selalu disebut), dan pola "jawaban akhir terpisah dari catatan kerja" ([Dify PR #38999](https://github.com/langgenius/dify/pull/38999)).
@@ -1339,7 +1440,9 @@ Ide dari rancangan sebelumnya. Dikerjakan hanya jika nanti dibutuhkan.
 - Preset gateway selain Kenari.
 - Kunci aplikasi dengan sidik jari atau PIN.
 - Python di HP lewat Pyodide.
-- Komputer virtual di server atau layanan sandbox berbayar.
+- Layanan sandbox berbayar (misalnya E2B). Tidak dipakai untuk Komputer Mei karena biaya per detik; VPS sendiri (15.Q) lebih murah untuk pemakaian pribadi.
+- Terminal lokal lewat Termux (rancangan di 15.I), untuk pekerjaan file di HP tanpa internet. Butuh ±1,5–2 GB ruang HP.
+- Gateway model di VPS (LiteLLM): kunci API provider disimpan di server, log pemakaian. Usulan Mei; manfaatnya kecil karena ganti provider sudah bisa di Pengaturan.
 - **Mei yang memperhatikan** (dari roadmap v1.6 lama, dipindah 18 Desember 2026):
   - Pemantauan dan aksi terjadwal: pemeriksaan ringan native tanpa AI (WorkManager, minimal 15 menit; misalnya Download lebih dari 500 MB, screenshot menumpuk, acara besok tanpa lokasi, jadwal "setiap Senin 08.00") → notifikasi → pengguna mengetuk → Mei menyiapkan kartu rencana → persetujuan. Tidak ada perubahan yang berjalan sendiri.
   - Ringkasan pagi dan sensus berkala: notifikasi berisi angka nyata; ringkasan tulisan AI dibuat saat dibuka.
