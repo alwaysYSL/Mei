@@ -1,4 +1,5 @@
-import { httpRequest } from "./http";
+import { HttpError, httpRequest } from "./http";
+import { rememberIcon } from "./favicons";
 
 // Membuka halaman web dan mengambil teks utamanya (docs/BLUEPRINT.md 15.E). Tanpa kredit API.
 // Halaman yang isinya dibuat JavaScript atau butuh login mungkin tidak terbaca.
@@ -59,6 +60,16 @@ function textOf(root: Element): string {
 export function extractMainText(html: string, url: string, max = PAGE_MAX_CHARS): Omit<PageText, "url"> {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const title = (doc.querySelector("meta[property='og:title']")?.getAttribute("content") ?? doc.title ?? "").trim() || new URL(url).hostname;
+  // Ikon situs untuk daftar sumber (v1.7): diingat sekarang, diunduh saat ikonnya ditampilkan.
+  const icon = doc.querySelector("link[rel~='apple-touch-icon']") ?? doc.querySelector("link[rel~='icon'][type='image/png']") ?? doc.querySelector("link[rel~='icon']");
+  const iconHref = icon?.getAttribute("href");
+  if (iconHref) {
+    try {
+      rememberIcon(url, new URL(iconHref, url).href);
+    } catch {
+      // Abaikan href yang rusak.
+    }
+  }
   doc.querySelectorAll("script, style, noscript, svg, iframe, form, nav, footer, header, aside, button, [aria-hidden='true'], [role='navigation'], .ads, .advertisement").forEach((e) => e.remove());
   // Wadah isi utama: article/main, atau elemen dengan teks paragraf terbanyak.
   let root: Element | null = doc.querySelector("article") ?? doc.querySelector("main") ?? doc.querySelector("[role='main']");
@@ -88,7 +99,7 @@ export async function fetchPage(url: string, signal?: AbortSignal, max = PAGE_MA
     timeoutMs: 20_000,
     signal,
   });
-  if (res.status >= 400) throw new Error(`Halaman menolak (${res.status}).`);
+  if (res.status >= 400) throw new HttpError(res.status, `Halaman menolak (${res.status}).`);
   const body = typeof res.data === "string" ? res.data : JSON.stringify(res.data);
   if (/pdf|image|video|audio|octet-stream/.test(res.contentType)) throw new Error("Bukan halaman teks.");
   if (!/html|xml/.test(res.contentType) && !/<html|<body/i.test(body.slice(0, 2000))) {

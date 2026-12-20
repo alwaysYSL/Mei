@@ -11,6 +11,7 @@ import { offerBatteryException } from "./battery";
 import { BatteryPrompt } from "./BatteryPrompt";
 import { ChatSettingsSheet } from "../features/chat/ChatSettingsSheet";
 import { MessageInfoSheet } from "../features/chat/MessageInfoSheet";
+import { ListSheetHost } from "../features/sources/SourcesSheet";
 import { ModelSheet } from "../features/models/ModelSheet";
 import { COPY } from "../features/persona/microcopy";
 import { checkForUpdate } from "../features/updates/updates";
@@ -102,6 +103,7 @@ export function AppShell() {
       <ModelSheet />
       <ChatSettingsSheet />
       <MessageInfoSheet />
+      <ListSheetHost />
       <BatteryPrompt />
       <Toast />
       {intro === "running" && <IntroOverlay />}

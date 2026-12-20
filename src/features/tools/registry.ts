@@ -1,6 +1,7 @@
 import type { WireTool } from "../../core/api/request-builder";
 import type { Settings } from "../../core/db/repositories/settings";
 import type { Approval, Source, ToolStep } from "../../core/db/types";
+import { PAGE_HINT, pageFailSummary, RETRY_HINT } from "./hints";
 import { domainOf } from "./domain";
 import { fetchPage } from "./page";
 import { WRITE_TOOLS, runWriteTool } from "./file-write-tools";
@@ -93,10 +94,10 @@ export function toolDefinitions(settings: Settings): WireTool[] {
   return tools;
 }
 
-function sourceFor(ctx: ToolContext, url: string, title: string): Source {
+function sourceFor(ctx: ToolContext, url: string, title: string, snippet?: string): Source {
   const found = ctx.sources.find((s) => s.url === url);
   if (found) return found;
-  const s = { n: ctx.sources.length + 1, title: title || url, url };
+  const s: Source = { n: ctx.sources.length + 1, title: title || url, url, ...(snippet ? { snippet } : {}) };
   ctx.sources.push(s);
   return s;
 }
@@ -187,6 +188,13 @@ export function stepTitle(step: Pick<ToolStep, "name" | "args">): { verb: string
   return { verb: "Menjalankan", object: step.name };
 }
 
+/** Cuplikan satu-dua kalimat dari hasil pencarian untuk daftar sumber. */
+function snippetOf(text: string | undefined): string | undefined {
+  const t = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return undefined;
+  return t.length > 160 ? `${t.slice(0, 157).trimEnd()}…` : t;
+}
+
 export function parseArgs(raw: string): Record<string, unknown> {
   try {
     const v = JSON.parse(raw || "{}");
@@ -211,7 +219,7 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
       const results = await webSearch(ctx.settings.searchProvider, query, { max: Number(args.max_results) || 5, signal: ctx.signal });
       if (!results.length) return { content: "No results.", step: { status: "done", summary: "Tidak ada hasil", results: [] } };
       const lines = results.map((r) => {
-        const s = sourceFor(ctx, r.url, r.title);
+        const s = sourceFor(ctx, r.url, r.title, snippetOf(r.content));
         return `[${s.n}] ${r.title}\nURL: ${r.url}${r.date ? `\nDate: ${r.date}` : ""}\n${r.content}`;
       });
       return {
@@ -233,6 +241,7 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
   } catch (e) {
     if ((e as Error)?.name === "AbortError") throw e;
     const msg = String((e as Error)?.message ?? e);
-    return { content: `Error: ${msg}`, step: { status: "error", summary: "Gagal", error: msg } };
+    const hint = name === "fetch_page" ? PAGE_HINT : RETRY_HINT;
+    return { content: `Error: ${msg}\n${hint}`, step: { status: "error", summary: pageFailSummary(name, e), error: msg } };
   }
 }
