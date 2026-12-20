@@ -16,6 +16,8 @@
 /* Token warna: docs/DESIGN.md 2. :root = terang, [data-theme="dark"] = gelap. */
 :root {
   --bg: #fafafa;
+  /* Latar layar pengaturan (v1.9): abu-abu muda agar kartu putih terlihat. */
+  --settings-bg: #f4f4f5;
   --surface: #ffffff;
   --surface-2: #f0f0f0;
   --sheet: #ffffff;
@@ -54,6 +56,7 @@
 
 [data-theme="dark"] {
   --bg: #141414;
+  --settings-bg: #141414;
   --surface: #1e1e1e;
   --surface-2: #262626;
   --sheet: #1a1a1a;
@@ -82,6 +85,7 @@
 
 @theme inline {
   --color-bg: var(--bg);
+  --color-settings: var(--settings-bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-sheet: var(--sheet);

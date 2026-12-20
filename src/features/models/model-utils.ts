@@ -1,5 +1,5 @@
 import { db } from "../../core/db/db";
-import { setSetting } from "../../core/db/repositories/settings";
+import { getSettings, setSetting } from "../../core/db/repositories/settings";
 import type { Model } from "../../core/db/types";
 import { effectiveCapabilities, isFree } from "./mappers";
 
@@ -20,6 +20,7 @@ export function alternativeFree(models: Model[], currentRef: string | null): Mod
  * Di layar utama: menjadi model default untuk chat baru.
  */
 export async function chooseModel(modelRef: string, conversationId: string | null) {
+  await noteRecentModel(modelRef);
   if (conversationId) {
     await db.conversations.update(conversationId, { modelRef });
     const s = await db.settings.get("defaultModelRef");
@@ -27,6 +28,26 @@ export async function chooseModel(modelRef: string, conversationId: string | nul
   } else {
     await setSetting("defaultModelRef", modelRef);
   }
+}
+
+/** Mencatat model yang baru dipakai untuk chip "Terakhir" (maksimal 5). */
+export async function noteRecentModel(modelRef: string) {
+  const { recentModels } = await getSettings();
+  const next = [modelRef, ...recentModels.filter((r) => r !== modelRef)].slice(0, 5);
+  if (next.join() !== recentModels.join()) await setSetting("recentModels", next);
+}
+
+/** Keterangan singkat model: "Alat · gambar · 128K · gratis". */
+export function modelMeta(m: Model): string {
+  const c = effectiveCapabilities(m);
+  const parts: string[] = [];
+  if (c.tools) parts.push("Alat");
+  if (c.vision) parts.push("gambar");
+  if (c.reasoning) parts.push("pikir");
+  if (m.contextLength) parts.push(m.contextLength >= 1_000_000 ? `${+(m.contextLength / 1_000_000).toFixed(1)}M` : `${Math.round(m.contextLength / 1000)}K`);
+  if (isFree(m)) parts.push("gratis");
+  const s = parts.join(" · ");
+  return s ? s[0].toUpperCase() + s.slice(1) : m.modelId;
 }
 
 export function modelTags(m: Model): string[] {

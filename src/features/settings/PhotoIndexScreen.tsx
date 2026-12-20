@@ -1,7 +1,8 @@
+import { BatteryCharging, Download, Trash2, Upload, Zap } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { Button, Toggle } from "../../components/ui/controls";
-import { Group, Row } from "../../components/ui/list";
+import { Group, Progress, Row } from "../../components/ui/list";
 import { Dialog } from "../../components/ui/overlay";
 import { setSetting, useSettings } from "../../core/db/repositories/settings";
 import { isNative } from "../../core/platform";
@@ -111,47 +112,42 @@ export function PhotoIndexScreen() {
     <div className="flex h-full flex-col">
       <ScreenHeader title="Indeks foto" />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
-        <Group>
-          <Row label="Baca foto saat mengisi daya" sub={state}>
-            <Toggle label="Baca foto saat mengisi daya" checked={settings.photoIndex} onChange={(v) => void setSetting("photoIndex", v)} />
-          </Row>
-          {status && (
-            <div className="px-3.5 py-2.5">
-              <div className="flex items-baseline justify-between text-[14.5px]">
-                <span>
+        <section className="mx-4 mt-1 mb-3 rounded-[20px] bg-surface px-[18px] pt-4 pb-3.5">
+          {status ? (
+            <>
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-[34px] leading-none font-bold tracking-[-0.02em] tabular-nums">{pct}%</span>
+                <span className="text-[13.5px] text-muted">
                   {status.indexed.toLocaleString("id-ID")} dari {status.total.toLocaleString("id-ID")} foto
                 </span>
-                <span className="text-[12.5px] text-muted tabular-nums">{pct}%</span>
               </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-[3px] bg-surface-2">
-                <i className="block h-full origin-left bg-fg transition-transform duration-300" style={{ transform: `scaleX(${pct / 100})` }} />
-              </div>
-              <div className="mt-1.5 text-[12px] text-muted">
-                {fmtBytes(status.bytes)}
-                {status.lastRun ? ` · terakhir ${ago(status.lastRun)}` : ""}
-              </div>
-            </div>
-          )}
-        </Group>
-        <p className="mx-5 -mt-1 mb-3 text-[12px] leading-[1.45] text-muted">
-          Mei membaca tulisan dan mengenali isi foto (misalnya struk, dokumen, anjing, makanan) agar bisa dicari di chat. Semua dibaca di HP ini; foto tidak dikirim ke mana pun. Folder dikecualikan tidak dibaca. Indeks tidak ikut cadangan.
-        </p>
-        {isNative && galleryOk && (
-          <div className="mx-4 mb-3 flex flex-wrap gap-2">
-            <Button onClick={() => void runNow()} disabled={busy}>
-              {busy ? "Membaca…" : "Baca sekarang (30 detik)"}
-            </Button>
+              <Progress value={pct / 100} className="mt-3.5 mb-3" />
+            </>
+          ) : null}
+          <div className="flex items-center gap-2 text-[13px] text-muted">
+            <BatteryCharging size={16} className="shrink-0" />
+            <span className="min-w-0 truncate">
+              {state}
+              {status && status.bytes ? ` · ${fmtBytes(status.bytes)}` : ""}
+              {status?.lastRun ? ` · ${ago(status.lastRun)}` : ""}
+            </span>
           </div>
-        )}
+        </section>
+        <Group hint="Tulisan dan isi foto dibaca di HP ini dan tidak dikirim ke mana pun. Indeks tidak ikut cadangan.">
+          <Row icon={<BatteryCharging size={20} />} label="Baca saat mengisi daya">
+            <Toggle label="Baca saat mengisi daya" checked={settings.photoIndex} onChange={(v) => void setSetting("photoIndex", v)} />
+          </Row>
+          {isNative && galleryOk && <Row icon={<Zap size={20} />} label={busy ? "Membaca…" : "Baca sekarang"} sub="30 detik" onClick={busy ? undefined : () => void runNow()} />}
+        </Group>
         {isNative && (
-          <Group label="Pindahkan ke Mei lain di HP ini" hint="Untuk pindah dari Mei Dev ke Mei rilis (atau sebaliknya) tanpa membaca ulang. Berisi indeks foto dan indeks isi file. Foto yang berubah setelah ekspor tetap dibaca ulang.">
-            <Row label="Ekspor indeks" sub="Simpan sebagai satu file" chevron onClick={transfer === "" ? () => void doExport() : undefined} value={transfer === "export" ? "Menyiapkan…" : undefined} />
-            <Row label="Impor indeks" sub="Pilih file ekspor dari Mei lain" chevron onClick={transfer === "" ? () => void doImport() : undefined} value={transfer === "import" ? "Mengimpor…" : undefined} />
+          <Group label="Pindahkan ke Mei lain di HP ini" hint="Berisi indeks foto dan indeks isi file, misalnya dari Mei Dev ke Mei rilis.">
+            <Row icon={<Upload size={20} />} label="Ekspor indeks" onClick={transfer === "" ? () => void doExport() : undefined} value={transfer === "export" ? "Menyiapkan…" : undefined} />
+            <Row icon={<Download size={20} />} label="Impor indeks" onClick={transfer === "" ? () => void doImport() : undefined} value={transfer === "import" ? "Mengimpor…" : undefined} />
           </Group>
         )}
         {isNative && (
           <Group>
-            <Row label={<span className="text-danger">Hapus indeks foto</span>} onClick={() => setConfirm(true)} />
+            <Row icon={<Trash2 size={20} />} danger label="Hapus indeks foto" onClick={() => setConfirm(true)} />
           </Group>
         )}
       </main>

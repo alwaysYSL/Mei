@@ -1,12 +1,12 @@
 import { logout as logoutGitHub } from "../github/auth";
-import { FolderDown, Share2 } from "lucide-react";
+import { Download, FolderDown, Share2, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { inputClass } from "../../components/ui/classes";
 import { Button, Toggle } from "../../components/ui/controls";
-import { Group, Row } from "../../components/ui/list";
-import { Dialog, Sheet } from "../../components/ui/overlay";
+import { Group, Row, StatCards } from "../../components/ui/list";
+import { Dialog, Sheet, SheetRow } from "../../components/ui/overlay";
 import {
   applyBackup,
   backupFileName,
@@ -136,20 +136,23 @@ export function DataScreen() {
     <div className="flex h-full flex-col">
       <ScreenHeader title="Data dan cadangan" />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
-        <Group label="Di perangkat ini">
-          <Row
-            label={stats ? `${stats.conversations} chat · ${stats.messages} pesan` : "Menghitung…"}
-            sub={stats?.bytes ? `Sekitar ${formatBytes(stats.bytes)} terpakai` : undefined}
+        <div className="mx-4 mt-1 mb-3">
+          <StatCards
+            items={[
+              { value: stats ? stats.conversations.toLocaleString("id-ID") : "…", label: "chat" },
+              { value: stats ? stats.messages.toLocaleString("id-ID") : "…", label: "pesan" },
+              { value: stats?.bytes ? formatBytes(stats.bytes) : "…", label: "dipakai" },
+            ]}
           />
-        </Group>
+        </div>
 
         <Group label="Cadangan" hint={COPY.backupHint}>
-          <Row label="Export" sub={settings ? exportAgo(settings.lastExportAt) : undefined} onClick={busy ? undefined : () => setExportOpen(true)} chevron />
-          <Row label="Import" sub="Dari file cadangan Mei (.json)" onClick={busy ? undefined : () => file.current?.click()} chevron />
+          <Row icon={<Upload size={20} />} label="Export" sub={settings ? exportAgo(settings.lastExportAt) : undefined} onClick={busy ? undefined : () => setExportOpen(true)} />
+          <Row icon={<Download size={20} />} label="Import" sub="Dari file .json" onClick={busy ? undefined : () => file.current?.click()} />
         </Group>
 
         <Group>
-          <Row label={<span className="text-danger">Hapus semua data</span>} sub="Chat, provider, API key, dan pengaturan" onClick={busy ? undefined : () => setWipeOpen(true)} chevron />
+          <Row icon={<Trash2 size={20} />} danger label="Hapus semua data" onClick={busy ? undefined : () => setWipeOpen(true)} />
         </Group>
 
         <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
@@ -157,15 +160,15 @@ export function DataScreen() {
 
       <Sheet open={exportOpen} onClose={() => setExportOpen(false)} title="Export cadangan">
         <div className="flex flex-col">
-          <div className="mb-1 flex items-center gap-3 rounded-md px-2 py-2.5">
-            <span className="min-w-0 flex-1 text-[15px]">
+          <div className="mb-1 flex items-center gap-3 py-2.5">
+            <span className="min-w-0 flex-1 text-[15.5px]">
               Sertakan lampiran
               <span className="block text-[12.5px] text-muted">Gambar dan dokumen di chat. File cadangan bisa jauh lebih besar.</span>
             </span>
             <Toggle label="Sertakan lampiran" checked={withAttachments} onChange={setWithAttachments} />
           </div>
-          <SheetOption icon={<Share2 size={18} />} label="Bagikan file" sub="Simpan ke Drive, kirim ke diri sendiri, dan lain-lain" onClick={() => void doExport("share")} />
-          <SheetOption icon={<FolderDown size={18} />} label="Simpan ke HP" sub="Folder Documents/Mei" onClick={() => void doExport("documents")} />
+          <SheetOption icon={<Share2 size={20} />} label="Bagikan file" sub="Simpan ke Drive, kirim ke diri sendiri, dan lain-lain" onClick={() => void doExport("share")} />
+          <SheetOption icon={<FolderDown size={20} />} label="Simpan ke HP" sub="Folder Documents/Mei" onClick={() => void doExport("documents")} />
         </div>
       </Sheet>
 
@@ -173,7 +176,7 @@ export function DataScreen() {
         {pending && <ImportChoice backup={pending} onCancel={() => setImportOpen(false)} onPick={(m) => void doImport(m)} />}
       </Dialog>
 
-      <Dialog open={wipeOpen} onClose={() => setWipeOpen(false)} title="Hapus semua data">
+      <Dialog open={wipeOpen} onClose={() => setWipeOpen(false)} title="Hapus semua data?">
         {wipeOpen && <WipeForm busy={busy} onCancel={() => setWipeOpen(false)} onConfirm={() => void doWipe()} />}
       </Dialog>
     </div>
@@ -242,13 +245,5 @@ function WipeForm({ busy, onCancel, onConfirm }: { busy: boolean; onCancel: () =
 }
 
 function SheetOption({ icon, label, sub, onClick }: { icon: ReactNode; label: string; sub: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="ripple flex items-center gap-3 rounded-md px-2 py-3 text-left text-[15px]">
-      {icon}
-      <span>
-        {label}
-        <span className="block text-[12.5px] text-muted">{sub}</span>
-      </span>
-    </button>
-  );
+  return <SheetRow icon={icon} label={label} sub={sub} onClick={onClick} />;
 }

@@ -1,9 +1,9 @@
-import { Check, TriangleAlert } from "lucide-react";
+import { Check, FileText, Globe, KeyRound, Loader, Search, TriangleAlert, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { inputClass } from "../../components/ui/classes";
-import { Button, Segmented, Toggle } from "../../components/ui/controls";
-import { Group, Row } from "../../components/ui/list";
+import { Button, Toggle } from "../../components/ui/controls";
+import { ChoiceTiles, Group, Progress, Row, Section } from "../../components/ui/list";
 import { Dialog } from "../../components/ui/overlay";
 import { setSetting, useSettings, type SearchProvider, type Settings } from "../../core/db/repositories/settings";
 import { openExternal } from "../../core/platform/native";
@@ -11,7 +11,8 @@ import { deleteSecret, maskKey, readSecret, saveSecret } from "../../core/platfo
 import { useUi } from "../../stores/ui";
 import { SEARCH_PROVIDERS, searchKeyName, tavilyUsage, testSearchKey } from "../tools/search";
 
-// Pengaturan → Alat → Pencarian web (docs/BLUEPRINT.md 15.D, 15.E; mockup v1.2 nomor 4).
+// Pengaturan → Alat → Internet (docs/BLUEPRINT.md 15.D, 15.E; mockup v1.9 nomor 11). Dulu "Pencarian web";
+// sekarang sama dengan nama tombol di composer.
 
 type KeyState = { masked: string | null; tested: "ok" | "fail" | null };
 
@@ -50,48 +51,47 @@ export function WebSearchScreen() {
 
   return (
     <div className="flex h-full flex-col">
-      <ScreenHeader title="Pencarian web" />
+      <ScreenHeader title="Internet" />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
-        <Group label="Pencarian web" hint="Kunci disimpan di penyimpanan aman Android dan tidak ikut file cadangan.">
-          <Row label="Penyedia">
-            <Segmented<SearchProvider>
-              label="Penyedia pencarian"
-              value={provider}
-              onChange={set("searchProvider")}
-              options={[
-                { value: "tavily", label: "Tavily" },
-                { value: "exa", label: "Exa" },
-              ]}
-            />
+        <Section label="Penyedia pencarian">
+          <ChoiceTiles<SearchProvider>
+            label="Penyedia pencarian"
+            value={provider}
+            onChange={set("searchProvider")}
+            options={[
+              { value: "tavily", label: "Tavily", icon: <Search size={20} /> },
+              { value: "exa", label: "Exa", icon: <Globe size={20} /> },
+            ]}
+          />
+        </Section>
+
+        <Group hint={key?.masked ? undefined : "Kunci disimpan di penyimpanan aman Android dan tidak ikut file cadangan."}>
+          <Row icon={<KeyRound size={20} />} label="Kunci API" onClick={() => setEditing(provider)}>
+            {key?.tested === "ok" && <Check size={16} className="shrink-0 text-ok" aria-label="Teruji" />}
+            {key?.tested === "fail" && <TriangleAlert size={16} className="shrink-0 text-warn" aria-label="Uji gagal" />}
+            <span className={`shrink-0 text-muted ${key?.masked ? "font-mono text-[13px]" : "text-[14px]"}`}>{key?.masked ?? "Belum diisi"}</span>
           </Row>
-          <Row
-            label={`Kunci API ${info.name}`}
-            sub={key?.masked ? <span className="font-mono">{key.masked}</span> : "Belum dimasukkan"}
-            onClick={() => setEditing(provider)}
-            chevron
-          >
-            {key?.tested === "ok" && (
-              <span className="flex items-center gap-1 text-[12.5px] text-ok">
-                <Check size={14} /> Teruji
-              </span>
-            )}
-            {key?.tested === "fail" && (
-              <span className="flex items-center gap-1 text-[12.5px] text-warn">
-                <TriangleAlert size={14} /> Gagal
-              </span>
-            )}
-          </Row>
-          {provider === "tavily" && usage && (
-            <Row label="Sisa kredit bulan ini" sub="1 kredit per pencarian" value={`${Math.max(0, usage.limit - usage.used).toLocaleString("id-ID")} / ${usage.limit.toLocaleString("id-ID")}`} />
-          )}
-          {!key?.masked && <Row label={`Daftar di ${info.name}`} sub="Paket gratis, tanpa kartu kredit" onClick={() => void openExternal(info.signup)} chevron />}
+          {!key?.masked && <Row icon={<UserPlus size={20} />} label={`Daftar di ${info.name}`} sub="Paket gratis, tanpa kartu kredit" onClick={() => void openExternal(info.signup)} />}
         </Group>
 
-        <Group label="Perilaku" hint="Ikon Internet di composer meminta Mei mencari untuk pesan itu. Alat hanya dipakai di model yang mendukungnya.">
-          <Row label="Pencarian otomatis" sub="Mei boleh mencari sendiri walau ikon Internet mati">
-            <Toggle label="Pencarian otomatis" checked={settings.autoSearch} onChange={set("autoSearch")} />
+        {provider === "tavily" && usage && (
+          <section className="mx-4 mb-3 rounded-[20px] bg-surface px-[18px] pt-3.5 pb-3">
+            <div className="flex items-baseline justify-between text-[15.5px] font-medium">
+              <span>Sisa kredit</span>
+              <span>
+                {Math.max(0, usage.limit - usage.used).toLocaleString("id-ID")} / {usage.limit.toLocaleString("id-ID")}
+              </span>
+            </div>
+            <Progress value={usage.limit ? (usage.limit - usage.used) / usage.limit : 0} className="mt-2.5 mb-2" />
+            <div className="text-[12.5px] text-muted">1 kredit per pencarian</div>
+          </section>
+        )}
+
+        <Group label="Perilaku" hint="Alat hanya dipakai di model yang mendukungnya.">
+          <Row icon={<Loader size={20} />} label="Cari otomatis" sub="Walau ikon Internet mati">
+            <Toggle label="Cari otomatis" checked={settings.autoSearch} onChange={set("autoSearch")} />
           </Row>
-          <Row label="Buka halaman" sub="Membaca isi halaman dari hasil pencarian atau link">
+          <Row icon={<FileText size={20} />} label="Buka halaman" sub="Baca isi dari hasil pencarian">
             <Toggle label="Buka halaman" checked={settings.fetchPages} onChange={set("fetchPages")} />
           </Row>
         </Group>

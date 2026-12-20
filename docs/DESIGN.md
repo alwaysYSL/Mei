@@ -42,6 +42,7 @@ Versi 1.0 · 15 Desember 2026
 | Token | Nilai |
 |---|---|
 | `--bg` | `#FAFAFA` |
+| `--settings-bg` | `#F4F4F5` (layar pengaturan, agar kartu putih terlihat; mode gelap sama dengan `--bg`) |
 | `--surface` | `#FFFFFF` |
 | `--surface-2` | `#F0F0F0` |
 | `--sheet` | `#FFFFFF` |
@@ -122,7 +123,7 @@ Tema Shiki: `github-dark-default` untuk mode gelap dan `github-light-default` un
 | Komponen | Spesifikasi |
 |---|---|
 | Header | Ikon menu (kiri), pemilih model di tengah tanpa kotak (nama + badge + kuota + panah), ikon chat baru (kanan) |
-| Pemilih model | Bottom sheet tinggi ±75% layar, kolom cari, bagian Gratis · {provider}, Favorit, lalu Semua model per provider. Item terpilih berlatar `--surface-2` dengan tanda centang |
+| Pemilih model (v1.9) | Bottom sheet tinggi ±75% layar. Kolom cari bulat (selalu ke semua provider), lalu chip Favorit · Terakhir (5 model terakhir dipakai) · satu chip per provider. Dibuka di Favorit (atau Terakhir jika belum ada favorit). Baris: nama, "provider · alat · gambar · 128K · gratis", centang untuk yang terpilih. Di tab provider, model gratis di atas |
 | Composer | `--surface`, sudut `--r-lg`. Tombol kirim lingkaran 40 px berwarna `--fg`. Saat streaming berubah menjadi tombol stop (kotak) |
 | Pesan pengguna | Gelembung `--user-bg`, maksimal 82% lebar, rata kanan. Jika punya versi lain (hasil edit), navigasi `‹ 2/3 ›` tampil di bawahnya. Saat diedit, gelembung diberi garis tepi |
 | Pesan Mei | Lebar penuh, tanpa gelembung. Di atasnya baris utama: tanda Mei dan "Berpikir {n} dtk" (atau "Mei" jika tanpa berpikir), panah di ujung kanan. Dibuka dengan animasi: nama model di atas, lalu teks berpikir. Selama Mei belum menulis, baris ini berisi kalimat berkilau yang berganti ("Menyeduh ide…", "Sebentar, Bos…", "Mencari 'kueri'…", "Membaca domain…") dan hitungan detik, dan tepi atas composer memancarkan garis kilau. Di bawah jawaban: salin, ulangi (tekan lama untuk memilih model lain), bagikan, info, tombol "Lanjutkan" untuk jawaban yang terpotong atau dihentikan, dan navigasi cabang `‹ 2/3 ›` di kanan |
@@ -152,8 +153,11 @@ Tema Shiki: `github-dark-default` untuk mode gelap dan `github-light-default` un
 | Code block | Header `--surface-2` berisi nama bahasa dan "Salin", isi `--code-bg` |
 | Kotak peringatan | `--warn-bg` dengan garis `--warn-line`, ikon dan hitung mundur berwarna `--warn` |
 | Sidebar | Lebar 320 px dari kiri di atas scrim. Logo Mei + tutup, Chat baru, Cari chat, Disematkan, riwayat per tanggal, baris profil di bawah dengan ikon pengaturan |
-| Pengaturan | Grup berlabel kapital, isi dalam kartu `--surface`. Baris: label + keterangan kecil di kiri, nilai/kontrol di kanan |
-| Toggle | 42 × 25 px. Aktif: latar `--fg`, kenop `--bg` |
+| Pengaturan (v1.9) | Gaya bersih: judul bagian kecil abu-abu (bukan kapital), kartu `--surface` tanpa garis tepi dengan sudut 20 px, baris dipisah garis tipis. Baris: ikon 20 px, judul, nilai singkat di bawahnya, kontrol di kanan; tanpa panah dan tanpa kalimat penjelasan di baris (paling banyak satu catatan di bawah kartu). Layar Pengaturan utama hanya navigasi (× di header, logo dan versi di bawah); layar turunan memakai ←. Variasi: ubin pilihan (tema, persona, penyedia pencarian; terpilih menjadi pil `--fg`), kisi status 2 kolom (Akses HP), kartu angka (Data, Ingatan, Sampah, Indeks isi), bilah kemajuan (kredit Tavily, Indeks foto), chip filter (provider di Model, kategori Ingatan), segmen selebar kartu (filter Model, status Pengingat). Isian: kartu label-di-atas-nilai (Provider). Aksi berbahaya: baris merah di kartu sendiri |
+| Layar Model (v1.9) | Cari, chip provider dengan jumlah model ("Kenari · 95", provider terakhir diingat), segmen Semua · Favorit · Gratis · Tersembunyi. Ketuk = model default, bintang = favorit, tekan lama = sembunyikan atau tampilkan lagi |
+| Sheet (v1.9) | Jarak tepi 20 px yang sama untuk judul dan isi; baris aksi selebar penuh (ikon + judul + keterangan) |
+| Dialog (v1.9) | Tepat di tengah layar (di atas keyboard jika muncul), sudut 28 px, lebar maks. 380 px |
+| Toggle | 44 × 26 px. Aktif: latar `--fg`, kenop `--bg` |
 | Badge Gratis | Latar `--fg`, teks `--bg`. Badge lain (PIKIR, VISI): latar `--surface-2`, teks `--muted` |
 
 ### Tanda Mei
@@ -177,7 +181,7 @@ Suara Mei: tenang, sopan, langsung. Memakai "saya" untuk diri sendiri dan `{sapa
 | 15.00–17.59 | Selamat sore, {sapaan}. |
 | 18.00–03.59 | Selamat malam, {sapaan}. |
 
-Subjudul: "Ada yang bisa saya bantu?"
+Tanpa subjudul sejak v1.9 (kecuali saat ada kiriman dari aplikasi lain).
 
 ### Teks tetap
 
@@ -212,16 +216,13 @@ Subjudul: "Ada yang bisa saya bantu?"
 | `timeout` | Tidak ada respons | {model} belum merespons setelah {n} detik. | Tunggu lagi · Batal |
 | Key hilang | API key perlu dimasukkan ulang | Saya tidak bisa membaca API key {provider} dari penyimpanan aman. Riwayat chat tetap utuh. | Masukkan key |
 
-### Saran prompt di layar utama
+### Layar utama (v1.9, opsi D)
 
-Empat kartu, judul tebal dan contoh di bawahnya:
+Empat kartu saran diganti dengan isi dari data Mei sendiri, di atas composer:
 
-1. Jelaskan konsep · Cara kerja Keystore Android
-2. Bantu menulis kode · Parser SSE di TypeScript
-3. Rangkum · Tempel teks panjang di sini
-4. Susun rencana · Liburan 3 hari di Yogyakarta
-
-Contoh di bawah judul diganti acak dari daftar kecil setiap kali layar utama dibuka, agar tidak terasa statis.
+- Maksimal 2 ubin "hari ini", hanya jika ada isinya, berurutan: pengingat hari ini ("2 pengingat · 16:00 Jemput adik", membuka Pengingat), acara kalender sisa hari ini (jika akses kalender menyala; ketuk = Mei membaca jadwal hari ini), PR milik Mei yang masih terbuka ("PR #9 lulus CI · Siap di-merge", membuka chat PR-nya), dan Sampah Mei ("Sampah 48 MB · 6 file").
+- 2 chat terakhir (ikon GitHub untuk chat dengan workspace GitHub), dengan waktu relatif.
+- Tidak ada request ke model sampai ubin diketuk. Status PR dicek ke GitHub dengan ETag (tidak memotong kuota bila tak berubah). Pengguna tanpa riwayat hanya melihat sapaan.
 
 ---
 

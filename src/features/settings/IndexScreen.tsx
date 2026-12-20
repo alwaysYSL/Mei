@@ -1,10 +1,10 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { Plus, X } from "lucide-react";
+import { Folder, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { inputClass } from "../../components/ui/classes";
 import { Button, IconButton, Toggle } from "../../components/ui/controls";
-import { Group, Row } from "../../components/ui/list";
+import { Group, Row, StatCards } from "../../components/ui/list";
 import { Dialog } from "../../components/ui/overlay";
 import { db } from "../../core/db/db";
 import { setSetting, useSettings } from "../../core/db/repositories/settings";
@@ -54,37 +54,36 @@ export function IndexScreen() {
 
   return (
     <div className="flex h-full flex-col">
-      <ScreenHeader
-        title="Indeks isi file"
-        right={
-          <IconButton label="Tambah folder" onClick={() => setAdding(true)}>
-            <Plus size={22} />
-          </IconButton>
-        }
-      />
+      <ScreenHeader title="Indeks isi file" />
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
-        <Group hint={stats ? `${stats.count.toLocaleString("id-ID")} file · ${fmtBytes(stats.bytes)}${stats.last ? ` · diperbarui ${ago(stats.last)}` : ""}` : undefined}>
+        <div className="mx-4 mt-1 mb-3">
+          <StatCards
+            items={[
+              { value: (stats?.count ?? 0).toLocaleString("id-ID"), label: "file terindeks" },
+              { value: fmtBytes(stats?.bytes ?? 0), label: stats?.last ? `diperbarui ${ago(stats.last)}` : "di HP ini" },
+            ]}
+          />
+        </div>
+        <Group label="Folder" hint="TXT, MD, CSV, DOCX, PDF, XLSX, PPTX, EPUB. Folder lain diindeks saat diminta di chat. Teks hanya di HP ini, tidak ikut cadangan.">
           {shown.map((f) => {
             const on = folders.includes(f);
-            const sub = `${count(f).toLocaleString("id-ID")} file terindeks`;
+            const sub = `${count(f).toLocaleString("id-ID")} file`;
             return DEFAULTS.includes(f) ? (
-              <Row key={f} label={f} sub={sub}>
+              <Row key={f} icon={<Folder size={20} />} label={f} sub={sub}>
                 <Toggle label={f} checked={on} onChange={(v) => save(v ? [...folders, f] : folders.filter((x) => x !== f))} />
               </Row>
             ) : (
-              <Row key={f} label={<span className="font-mono text-[13.5px]">{f}</span>} sub={sub}>
-                <IconButton label={`Hapus ${f}`} className="size-9 text-muted" onClick={() => save(folders.filter((x) => x !== f))}>
+              <Row key={f} icon={<Folder size={20} />} label={f} sub={sub}>
+                <IconButton label={`Hapus ${f}`} className="-mr-2 size-9 text-muted" onClick={() => save(folders.filter((x) => x !== f))}>
                   <X size={18} />
                 </IconButton>
               </Row>
             );
           })}
+          <Row icon={<Plus size={20} />} label="Tambah folder" onClick={() => setAdding(true)} />
         </Group>
-        <p className="mx-5 -mt-1 mb-3 text-[12px] leading-[1.45] text-muted">
-          Folder lain diindeks hanya jika ditambah di sini atau diminta di chat. TXT, MD, CSV, DOCX, PDF, XLSX, PPTX, EPUB. Teks disimpan hanya di HP ini dan tidak ikut cadangan. File yang berubah dibaca ulang saat dicari. Untuk memindahkan indeks ke Mei lain di HP ini, pakai Ekspor indeks di layar Indeks foto.
-        </p>
-        <Group>
-          <Row label={<span className="text-danger">Hapus indeks</span>} onClick={() => setConfirm(true)} />
+        <Group hint="Pindah ke Mei lain di HP ini: Ekspor indeks di layar Indeks foto.">
+          <Row icon={<Trash2 size={20} />} danger label="Hapus indeks" onClick={() => setConfirm(true)} />
         </Group>
       </main>
       <Dialog open={adding} onClose={() => setAdding(false)} title="Tambah folder">

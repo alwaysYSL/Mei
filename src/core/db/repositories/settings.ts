@@ -52,6 +52,10 @@ export interface Settings {
   inlineImages: boolean;
   /** Tawaran pengecualian optimasi baterai sudah pernah ditampilkan. */
   batteryPromptShown: boolean;
+  /** 5 model yang terakhir dipilih, terbaru di depan (chip "Terakhir" di pemilih model, v1.9). */
+  recentModels: string[];
+  /** Provider terakhir yang dipilih di layar Model (`null` = semua). */
+  modelsProvider: string | null;
 }
 
 export type SearchProvider = "tavily" | "exa";
@@ -67,7 +71,7 @@ export interface UpdateInfo {
 }
 
 /** Pengaturan milik perangkat ini, tidak ikut file cadangan. */
-export const DEVICE_SETTING_KEYS = ["lastExportAt", "lastUpdateCheckAt", "availableUpdate", "dismissedUpdate", "batteryPromptShown"];
+export const DEVICE_SETTING_KEYS = ["lastExportAt", "lastUpdateCheckAt", "availableUpdate", "dismissedUpdate", "batteryPromptShown", "recentModels", "modelsProvider"];
 
 export const DEFAULT_SETTINGS: Settings = {
   address: "Bos",
@@ -100,6 +104,8 @@ export const DEFAULT_SETTINGS: Settings = {
   githubTools: true,
   indexFolders: ["Documents", "Download"],
   photoIndex: true,
+  recentModels: [],
+  modelsProvider: null,
 };
 
 export async function getSettings(): Promise<Settings> {

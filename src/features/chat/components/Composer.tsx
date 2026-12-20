@@ -313,8 +313,8 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
           <PickerOption icon={<Camera size={22} />} label="Kamera" onClick={() => openInput(camera.current)} />
           <PickerOption icon={<FileText size={22} />} label="File" onClick={() => openInput(files.current)} />
         </div>
-        <p className="mt-2.5 text-[12.5px] leading-[1.45] text-muted">
-          Gambar, PDF, DOCX, XLSX, PPTX, EPUB, atau file teks. Maksimal {MAX_ATTACHMENTS} lampiran, 20 MB per file. Gambar hanya terbaca oleh model yang mendukung gambar.
+        <p className="mx-0.5 mt-3 text-[12.5px] leading-[1.45] text-muted">
+          Gambar, PDF, DOCX, XLSX, PPTX, EPUB, atau teks. Maksimal {MAX_ATTACHMENTS} lampiran, 20 MB per file.
         </p>
       </Sheet>
 
@@ -348,8 +348,8 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
 
 function PickerOption({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="ripple flex flex-col items-center gap-2 rounded-md border border-line bg-surface py-4 text-[13.5px] font-medium">
-      <span className="grid size-11 place-items-center rounded-full bg-surface-2">{icon}</span>
+    <button type="button" onClick={onClick} className="ripple flex flex-col items-center gap-2.5 rounded-[20px] bg-surface py-4 text-[14px] font-medium">
+      <span className="grid size-11 place-items-center rounded-full bg-surface-2 text-muted">{icon}</span>
       {label}
     </button>
   );

@@ -1,182 +1,132 @@
-import { App } from "@capacitor/app";
 import { useLiveQuery } from "dexie-react-hooks";
+import { Bell, Brain, Cpu, Database, FlaskConical, Globe, Info, MessageSquare, RefreshCw, Server, ShieldCheck, Smartphone, SunMoon, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { db } from "../../core/db/db";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
-import { inputClass } from "../../components/ui/classes";
-import { Button, Segmented, Toggle } from "../../components/ui/controls";
 import { Group, Row } from "../../components/ui/list";
-import { Dialog } from "../../components/ui/overlay";
+import { MeiMark } from "../../components/ui/MeiMark";
 import { removeSampleConversations, seedSampleConversations } from "../../core/db/repositories/conversations";
 import { useModel, useProviders } from "../../core/db/repositories/providers";
-import { setSetting, useSettings, type Settings, type TextScale, type ThemeSetting } from "../../core/db/repositories/settings";
-import type { Persona } from "../../core/db/types";
+import { useSettings, type Settings } from "../../core/db/repositories/settings";
 import { isNative } from "../../core/platform";
-import { deleteApiKey, readApiKey, saveApiKey } from "../../core/platform/secrets";
+import { deleteApiKey, readApiKey, readSecret, saveApiKey } from "../../core/platform/secrets";
 import { useUi } from "../../stores/ui";
 import { exportAgo } from "../persona/microcopy";
-import { isIgnoringBatteryOptimizations, openAppSettings, requestIgnoreBatteryOptimizations } from "../../core/platform/mei-system";
-import { checkForUpdate, isNewer } from "../updates/updates";
+import { GithubIcon } from "../github/GithubIcon";
+import { initGitHub, useGitHub } from "../github/auth";
+import { SEARCH_PROVIDERS, searchKeyName } from "../tools/search";
+import { PrivacySheet } from "./PreferenceScreens";
+import { scaleLabel, THEME_LABEL, updateSub, useAppVersion, useUpdateCheck } from "./settings-shared";
 
-// Pengaturan (mockup arah E, layar lanjutan; docs/BLUEPRINT.md 5).
+// Pengaturan utama (v1.9, mockup "Pengaturan baru" nomor 1–2): hanya navigasi. Setiap baris ikon,
+// judul, dan nilai yang sedang dipakai; sakelar dan penjelasan ada di halaman masing-masing.
+
+const PHONE_NAMES: [keyof Settings, string][] = [
+  ["phoneFiles", "File"],
+  ["phoneGallery", "Galeri"],
+  ["phoneCalendar", "Kalender"],
+  ["phoneContacts", "Kontak"],
+];
+
+function chatSummary(s: Settings): string {
+  const on = [s.keepAwake && "Layar menyala", s.inlineImages && "gambar di jawaban", s.autoTitle && "judul otomatis"].filter(Boolean) as string[];
+  return on.length ? on.join(", ").replace(/^./, (c) => c.toUpperCase()) : `Batas ${s.maxToolSteps} putaran`;
+}
 
 export function SettingsScreen() {
   const navigate = useNavigate();
   const settings = useSettings();
   const providers = useProviders();
   const defaultModel = useModel(settings?.defaultModelRef);
-  const [editAddress, setEditAddress] = useState(false);
-  const [version, setVersion] = useState(`${__APP_VERSION__}`);
-  const [checking, setChecking] = useState(false);
+  const version = useAppVersion();
+  const update = useUpdateCheck();
   const [privacy, setPrivacy] = useState(false);
-  const showToast = useUi((s) => s.showToast);
+  const [hasKey, setHasKey] = useState<boolean | null>(null);
+  const gh = useGitHub();
   const memoryCount = useLiveQuery(() => db.memories.count(), []);
   const reminderCount = useLiveQuery(() => db.reminders.where("status").equals("pending").filter((r) => r.repeat !== "none" || r.at > Date.now()).count(), []);
-
-  const checkNow = async () => {
-    setChecking(true);
-    try {
-      const u = await checkForUpdate({ force: true });
-      if (u) await setSetting("dismissedUpdate", null);
-      showToast(u ? `${u.label} tersedia. Lihat banner di layar utama.` : "Mei sudah versi terbaru.");
-    } catch {
-      showToast("Tidak bisa mengecek update. Periksa koneksi.");
-    } finally {
-      setChecking(false);
-    }
-  };
+  const searchProvider = settings?.searchProvider ?? "tavily";
 
   useEffect(() => {
-    if (!isNative) return;
-    App.getInfo()
-      .then((i) => setVersion(`${i.version} (${i.build})`))
-      .catch(() => {});
-  }, []);
+    if (gh.status === "loading") void initGitHub();
+  }, [gh.status]);
+  useEffect(() => {
+    // Kunci dibaca dari secure storage (sistem luar), lalu disimpan di state.
+    let alive = true;
+    void readSecret(searchKeyName(searchProvider)).then((r) => alive && setHasKey(r.status === "ok"));
+    return () => {
+      alive = false;
+    };
+  }, [searchProvider]);
 
   if (!settings) return null;
-  const set = <K extends keyof Settings>(k: K) => (v: Settings[K]) => void setSetting(k, v);
+  const phoneOn = PHONE_NAMES.filter(([k]) => settings[k]).map(([, n]) => n);
 
   return (
     <div className="flex h-full flex-col">
-      <ScreenHeader title="Pengaturan" />
+      <ScreenHeader title="Pengaturan" close />
 
-      <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-6">
-        <Group label="Mei dan kamu">
-          <Row label="Sapaan" sub="Cara Mei memanggilmu" onClick={() => setEditAddress(true)} value={settings.address || "—"} chevron />
-          <Row label="Persona" sub="Default untuk chat baru">
-            <Segmented<Persona>
-              label="Persona"
-              value={settings.defaultPersona}
-              onChange={set("defaultPersona")}
-              options={[{ value: "mei", label: "Mei" }, { value: "neutral", label: "Netral" }]}
-            />
-          </Row>
-          <Row label="Ingatan Mei" sub={memoryCount === undefined ? "…" : `${memoryCount} ingatan · ${settings.memoryAuto ? "simpan otomatis" : "hanya saat diminta"}`} chevron onClick={() => navigate("/settings/memory")} />
-          {isNative && <Row label="Pengingat" sub={reminderCount ? `${reminderCount} akan datang` : "Belum ada pengingat"} chevron onClick={() => navigate("/settings/reminders")} />}
+      <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-8">
+        <Group label="Aplikasi" className="[&>h2]:mt-1.5">
+          <Row icon={<SunMoon size={20} />} label="Tampilan" sub={`${THEME_LABEL[settings.theme]} · teks ${scaleLabel(settings.textScale).toLowerCase()}`} onClick={() => navigate("/settings/appearance")} />
+          <Row icon={<MessageSquare size={20} />} label="Chat" sub={chatSummary(settings)} onClick={() => navigate("/settings/chat")} />
+        </Group>
+
+        <Group label="Mei">
+          <Row icon={<User size={20} />} label="Kamu dan Mei" sub={`${settings.address || "Tanpa sapaan"} · persona ${settings.defaultPersona === "mei" ? "Mei" : "netral"}`} onClick={() => navigate("/settings/personal")} />
+          <Row icon={<Brain size={20} />} label="Ingatan" sub={memoryCount === undefined ? "…" : memoryCount ? `${memoryCount} ingatan` : "Belum ada"} onClick={() => navigate("/settings/memory")} />
+          {isNative && <Row icon={<Bell size={20} />} label="Pengingat" sub={reminderCount ? `${reminderCount} akan datang` : "Belum ada"} onClick={() => navigate("/settings/reminders")} />}
         </Group>
 
         <Group label="AI">
           <Row
+            icon={<Server size={20} />}
             label="Provider"
-            sub={providers?.length ? `${providers.filter((p) => p.enabled).length} aktif` : "Kenari atau provider lain"}
-            value={providers?.length ? providers.map((p) => p.name).join(", ") : "Tambah"}
-            chevron
+            sub={providers?.length ? providers.map((p) => p.name).join(", ") : "Belum ada · tambah provider"}
             onClick={() => navigate(providers?.length ? "/settings/providers" : "/settings/providers/new")}
           />
-          <Row label="Model default" sub="Untuk chat baru" value={defaultModel?.name ?? "Belum dipilih"} chevron onClick={() => navigate("/settings/models")} />
-          <Row label="Alat" sub="Pencarian web, file, galeri, kalender, kontak" chevron onClick={() => navigate("/settings/tools")} />
+          <Row icon={<Cpu size={20} />} label="Model default" sub={defaultModel?.name ?? "Belum dipilih"} onClick={() => navigate("/settings/models")} />
         </Group>
 
-        <Group label="Tampilan">
-          <Row label="Tema">
-            <Segmented<ThemeSetting>
-              label="Tema"
-              value={settings.theme}
-              onChange={set("theme")}
-              options={[{ value: "light", label: "Terang" }, { value: "dark", label: "Gelap" }, { value: "system", label: "Sistem" }]}
-            />
-          </Row>
-          <Row label="Ukuran teks">
-            <Segmented<TextScale>
-              label="Ukuran teks"
-              value={settings.textScale}
-              onChange={set("textScale")}
-              options={[{ value: 0.9, label: "Kecil" }, { value: 1, label: "Normal" }, { value: 1.15, label: "Besar" }]}
-            />
-          </Row>
-        </Group>
-
-        <Group label="Chat">
-          <Row label="Layar tetap menyala" sub="Selama Mei menjawab">
-            <Toggle label="Layar tetap menyala" checked={settings.keepAwake} onChange={set("keepAwake")} />
-          </Row>
-          <Row label="Gambar di jawaban" sub="Foto dari Wikimedia Commons, hanya jika membantu">
-            <Toggle label="Gambar di jawaban" checked={settings.inlineImages} onChange={set("inlineImages")} />
-          </Row>
-          {isNative && <BackgroundRow />}
-          <Row label="Judul otomatis" sub="Dibuat model setelah jawaban pertama, memakai 1 request kuota">
-            <Toggle label="Judul otomatis" checked={settings.autoTitle} onChange={set("autoTitle")} />
-          </Row>
+        <Group label="Alat">
+          <Row
+            icon={<Globe size={20} />}
+            label="Internet"
+            sub={hasKey === null ? "…" : hasKey ? SEARCH_PROVIDERS[searchProvider].name : "Belum ada kunci"}
+            onClick={() => navigate("/settings/tools/web")}
+          />
+          <Row icon={<Smartphone size={20} />} label="Akses HP" sub={!isNative ? "Hanya di Android" : phoneOn.length ? phoneOn.join(", ") : "Mati"} onClick={() => navigate("/settings/tools")} />
+          <Row
+            icon={<GithubIcon size={20} />}
+            label="GitHub"
+            sub={gh.status === "in" ? `@${gh.login}${settings.githubTools ? "" : " · dimatikan"}` : gh.status === "expired" ? "Perlu masuk lagi" : "Belum terhubung"}
+            onClick={() => navigate("/settings/tools/github")}
+          />
         </Group>
 
         <Group label="Data">
-          <Row label="Data dan cadangan" sub={exportAgo(settings.lastExportAt)} onClick={() => navigate("/settings/data")} chevron />
+          <Row icon={<Database size={20} />} label="Data dan cadangan" sub={exportAgo(settings.lastExportAt)} onClick={() => navigate("/settings/data")} />
         </Group>
 
-        <Group label="Tentang">
-          <Row label={`Versi ${version}`} sub={__CHANNEL__ === "dev" ? `Mei Dev · build ${__BUILD__}` : undefined} />
-          <Row label="Cek update sekarang" sub={updateSub(settings, checking)} onClick={checking ? undefined : () => void checkNow()} chevron />
-          <Row label="Cek update otomatis" sub="Sekali sehari saat aplikasi dibuka">
-            <Toggle label="Cek update otomatis" checked={settings.checkUpdates} onChange={set("checkUpdates")} />
-          </Row>
-          <Row label="Privasi" onClick={() => setPrivacy(true)} chevron />
+        <Group className="mt-5">
+          <Row icon={<RefreshCw size={20} className={update.checking ? "animate-spin" : ""} />} label="Cek update" sub={updateSub(settings, update.checking)} onClick={() => void update.run()} />
+          <Row icon={<ShieldCheck size={20} />} label="Privasi" onClick={() => setPrivacy(true)} />
+          <Row icon={<Info size={20} />} label="Tentang Mei" onClick={() => navigate("/settings/about")} />
         </Group>
 
         {__CHANNEL__ === "dev" && <DevTools />}
+
+        <div className="mt-8 flex flex-col items-center gap-2 text-muted/70">
+          <MeiMark size={30} state="static" />
+          <span className="font-mono text-[12px]">
+            Versi {version}
+            {__CHANNEL__ === "dev" ? ` · dev ${__BUILD__}` : ""}
+          </span>
+        </div>
       </main>
-
-      <Dialog open={privacy} onClose={() => setPrivacy(false)} title="Privasi">
-        <div className="mb-4 space-y-2 text-[14px] leading-[1.5] text-muted">
-          <p>Semua chat, pengaturan, dan daftar model tersimpan di HP ini saja. API key disimpan di penyimpanan aman Android.</p>
-          <p>Pesan hanya dikirim ke provider yang kamu tambahkan, saat kamu mengirimnya. Mei tidak punya server dan tidak mengirim analitik.</p>
-          <p>Cek update menghubungi api.github.com tanpa data pribadi. Bisa dimatikan di atas.</p>
-        </div>
-        <div className="flex justify-end">
-          <Button variant="primary" onClick={() => setPrivacy(false)}>Mengerti</Button>
-        </div>
-      </Dialog>
-
-      <Dialog open={editAddress} onClose={() => setEditAddress(false)} title="Sapaan">
-        {editAddress && <AddressForm initial={settings.address} onClose={() => setEditAddress(false)} />}
-      </Dialog>
+      <PrivacySheet open={privacy} onClose={() => setPrivacy(false)} />
     </div>
-  );
-}
-
-function AddressForm({ initial, onClose }: { initial: string; onClose: () => void }) {
-  const [value, setValue] = useState(initial);
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void setSetting("address", value.trim().slice(0, 30));
-        onClose();
-      }}
-    >
-      <p className="mb-3 text-[13.5px] text-muted">Contoh: Bos, nama panggilanmu, atau kosongkan.</p>
-      <input
-        autoFocus
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        maxLength={30}
-        className={`${inputClass} mb-4`}
-      />
-      <div className="flex justify-end gap-2">
-        <Button onClick={onClose}>Batal</Button>
-        <Button variant="primary" type="submit">Simpan</Button>
-      </div>
-    </form>
   );
 }
 
@@ -192,13 +142,13 @@ function DevTools() {
     }
   };
   return (
-    <Group label="Alat pengembang">
-      <Row label="Pratinjau ikon Mei" sub="Semua fase animasi dan intro" onClick={() => navigate("/settings/mei-mark")} chevron />
-      <Row label="Isi chat contoh" sub="9 percakapan untuk menguji sidebar" onClick={() => run(async () => (await seedSampleConversations(), "Chat contoh ditambahkan"))} chevron />
-      <Row label="Hapus chat contoh" onClick={() => run(async () => (await removeSampleConversations(), "Chat contoh dihapus"))} chevron />
+    <Group label="Pengembang">
+      <Row icon={<FlaskConical size={20} />} label="Pratinjau ikon Mei" onClick={() => navigate("/settings/mei-mark")} />
+      <Row icon={<FlaskConical size={20} />} label="Isi chat contoh" sub="9 percakapan" onClick={() => run(async () => (await seedSampleConversations(), "Chat contoh ditambahkan"))} />
+      <Row icon={<FlaskConical size={20} />} label="Hapus chat contoh" onClick={() => run(async () => (await removeSampleConversations(), "Chat contoh dihapus"))} />
       <Row
+        icon={<FlaskConical size={20} />}
         label="Uji secure storage"
-        sub="Simpan, baca, lalu hapus nilai uji"
         onClick={() =>
           run(async () => {
             await saveApiKey("devtest", "mei-dev-test-value");
@@ -207,42 +157,7 @@ function DevTools() {
             return r.status === "ok" && r.value === "mei-dev-test-value" ? "Secure storage berjalan" : `Secure storage: ${r.status}`;
           })
         }
-        chevron
       />
     </Group>
-  );
-}
-
-
-function updateSub(s: Settings, checking: boolean): string {
-  if (checking) return "Mengecek…";
-  if (s.availableUpdate && isNewer(s.availableUpdate)) return `${s.availableUpdate.label} tersedia`;
-  if (!s.lastUpdateCheckAt) return "Belum pernah dicek";
-  const d = new Date(s.lastUpdateCheckAt);
-  return `Versi terbaru · dicek ${d.toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
-}
-
-/**
- * Status pengecualian optimasi baterai. Diperiksa ulang saat kembali dari pengaturan sistem.
- * Beberapa pabrikan (Realme, Oppo, Xiaomi) punya pembatasan tambahan di halaman info aplikasi.
- */
-function BackgroundRow() {
-  const [ignoring, setIgnoring] = useState<boolean | null>(null);
-  useEffect(() => {
-    const check = () => void isIgnoringBatteryOptimizations().then(setIgnoring);
-    check();
-    const h = App.addListener("appStateChange", ({ isActive }) => isActive && check());
-    return () => void h.then((x) => x.remove());
-  }, []);
-  if (ignoring === null) return null;
-  return ignoring ? (
-    <Row label="Berjalan di latar belakang" sub="Diizinkan. Jika masih terputus, periksa pengaturan baterai aplikasi" onClick={() => void openAppSettings()} chevron />
-  ) : (
-    <Row
-      label="Berjalan di latar belakang"
-      sub="Dibatasi optimasi baterai. Ketuk untuk mengizinkan"
-      onClick={() => void requestIgnoreBatteryOptimizations().catch(() => {})}
-      chevron
-    />
   );
 }

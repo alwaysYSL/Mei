@@ -2,7 +2,7 @@ import { ArrowDown, Copy, Pencil } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 import { Header } from "../../components/layout/Header";
-import { Sheet } from "../../components/ui/overlay";
+import { Sheet, SheetRow } from "../../components/ui/overlay";
 import { useLongPress } from "../../components/ui/useLongPress";
 import { activePath, childrenMap, siblingsOf, useConversation, useMessages } from "../../core/db/repositories/conversations";
 import type { Attachment, Message, Model, Provider } from "../../core/db/types";
@@ -272,13 +272,5 @@ const UserBubble = memo(function UserBubble({
 });
 
 function MenuAction({ icon, label, sub, onClick, disabled = false }: { icon: ReactNode; label: string; sub?: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button type="button" disabled={disabled} onClick={onClick} className="ripple flex items-center gap-3 rounded-md px-2 py-3 text-left text-[15px] disabled:opacity-40">
-      {icon}
-      <span>
-        {label}
-        {sub && <span className="block text-[12.5px] text-muted">{sub}</span>}
-      </span>
-    </button>
-  );
+  return <SheetRow icon={icon} label={label} sub={sub} onClick={onClick} disabled={disabled} />;
 }

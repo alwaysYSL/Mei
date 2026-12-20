@@ -1,18 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Header } from "../../components/layout/Header";
 import { MeiMark } from "../../components/ui/MeiMark";
 import { useSettings } from "../../core/db/repositories/settings";
-import { GREETING_SUB, SUGGESTIONS, greeting, pickExample } from "../persona/microcopy";
+import { greeting } from "../persona/microcopy";
+import { HomeToday } from "./HomeToday";
 import { Composer } from "./components/Composer";
 import { useUi } from "../../stores/ui";
 import { UpdateBanner } from "../updates/UpdateBanner";
 
-// Layar utama (mockup arah E): sapaan di tengah, empat saran, composer.
+// Layar utama (mockup v1.9 opsi D): sapaan, lalu maksimal 2 ubin "hari ini" dan 2 chat terakhir di
+// atas composer. Pengguna baru tanpa riwayat hanya melihat sapaan.
 
 export function HomeScreen() {
   const settings = useSettings();
-  const setDraft = useUi((s) => s.setDraft);
-  // Saran disembunyikan begitu pengguna mulai mengetik, agar composer yang memanjang tidak menimpanya.
+  // Ubin dan chat terakhir disembunyikan begitu pengguna mulai mengetik, agar composer yang memanjang tidak menimpanya.
   const typing = useUi((s) => !!s.drafts.home || !!s.pending.home?.length);
   const intro = useUi((s) => s.intro);
   // Kiriman dari aplikasi lain: kalimat di bawah sapaan menyesuaikan, sampai draf dikirim atau dikosongkan.
@@ -21,8 +22,6 @@ export function HomeScreen() {
   useEffect(() => {
     if (shared && !typing) setShared(null);
   }, [shared, typing, setShared]);
-  // Contoh di kartu saran diganti setiap layar dibuka (docs/DESIGN.md 6).
-  const [seed] = useState(() => Math.floor(Math.random() * 1000));
 
   return (
     <div className="flex h-full flex-col">
@@ -40,26 +39,11 @@ export function HomeScreen() {
             <h1 className="text-[28px] leading-[1.15] font-semibold tracking-[-0.02em]">
               {settings ? greeting(settings.address) : "\u00a0"}
             </h1>
-            <p className="mt-2 text-[15px] text-muted">
-              {shared === "text" ? "Teks kirimanmu sudah di kotak pesan." : shared ? "File kirimanmu sudah siap. Mau diapakan?" : GREETING_SUB}
-            </p>
+            {shared && <p className="mt-2 text-[15px] text-muted">{shared === "text" ? "Teks kirimanmu sudah di kotak pesan." : "File kirimanmu sudah siap. Mau diapakan?"}</p>}
           </div>
         </div>
-        <div className={`grid grid-cols-2 gap-2.5 pb-3 ${typing ? "hidden" : intro === "running" ? "opacity-0" : "anim-msg"}`}>
-          {SUGGESTIONS.map((s) => {
-            const example = pickExample(s, seed);
-            return (
-              <button
-                key={s.title}
-                type="button"
-                onClick={() => setDraft("home", `${s.title}: ${example}`)}
-                className="rounded-md border border-line bg-surface px-3.5 py-3 text-left text-[13.5px] leading-[1.35] ripple"
-              >
-                <b className="mb-0.5 block font-semibold">{s.title}</b>
-                <span className="text-muted">{example}</span>
-              </button>
-            );
-          })}
+        <div className={typing ? "hidden" : intro === "running" ? "opacity-0" : "anim-msg"}>
+          <HomeToday />
         </div>
       </main>
       <Composer conversationId={null} />
