@@ -1,13 +1,14 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowRight, ChevronDown, CircleCheck, CircleDot, CircleX, ExternalLink, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, LoaderCircle, TriangleAlert, Undo2 } from "lucide-react";
-import { useContext, useEffect, useState } from "react";
+import { ArrowRight, ChevronDown, CircleCheck, CircleDot, CircleX, ExternalLink, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, LoaderCircle, TriangleAlert, Undo2 } from "lucide-react";
+import { useContext, useState } from "react";
 import { db } from "../../core/db/db";
 import type { DiffHunk, GhFileDiff, StepOutput } from "../../core/db/types";
 import { haptic, openExternal } from "../../core/platform/native";
 import { useUi } from "../../stores/ui";
 import { BusyError, sendMessage } from "../chat/chat.service";
 import { DocContext } from "../documents/DocContext";
-import { ciStatus, type CiSummary } from "./ci";
+import type { CiSummary } from "./ci";
+import { usePrLive } from "./pr-live";
 import { discard, getWorkspace, undoDiscard } from "./workspace";
 
 // Kartu GitHub di bawah jawaban (v1.8, mockup v1.8 nomor 4, 7, 9, 10): perubahan tertunda dengan diff,
@@ -20,7 +21,11 @@ function useSend() {
   const ctx = useContext(DocContext);
   const showToast = useUi((s) => s.showToast);
   return {
-    can: !!ctx?.canReply,
+    // Kartu PR dan workspace selalu menunjukkan keadaan terbaru, jadi tombolnya boleh dipakai dari
+    // jawaban lama selama Mei tidak sedang menjawab.
+    can: !!ctx?.idle,
+    /** Jawaban terakhir: untuk kartu yang tidak diperbarui sendiri (peringatan bentrok). */
+    last: !!ctx?.canReply,
     send: (text: string) => {
       if (!ctx) return;
       haptic.tap();
@@ -134,8 +139,8 @@ export function WorkspaceCard({ out }: { out: WsOut }) {
       <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 py-2.5">
         {current ? (
           <>
-            <button type="button" disabled={!can} className={`${pill} ${pri}`} onClick={() => send(out.prNumber ? `Commit ke PR #${out.prNumber}` : "Commit dan buka PR")}>
-              <GitCommitHorizontal size={14} /> {out.prNumber ? `Commit ke PR #${out.prNumber}` : "Commit & buka PR"}
+            <button type="button" disabled={!can} className={`${pill} ${pri}`} onClick={() => send(live.prNumber ? `Commit ke PR #${live.prNumber}` : "Commit dan buka PR")}>
+              <GitCommitHorizontal size={14} /> {live.prNumber ? `Commit ke PR #${live.prNumber}` : "Commit & buka PR"}
             </button>
             <button
               type="button"
@@ -165,71 +170,93 @@ export function WorkspaceCard({ out }: { out: WsOut }) {
 
 type PrOut = Extract<StepOutput, { type: "gh-pr" }>;
 
-const POLL_MS = 30_000;
-const POLL_FOR_MS = 30 * 60_000;
-
-function useCi(repo: string, sha: string) {
-  const [ci, setCi] = useState<CiSummary | null>(null);
-  const [err, setErr] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const started = Date.now();
-    const tick = async () => {
-      timer = null;
-      if (!alive) return;
-      if (document.visibilityState === "visible") {
-        try {
-          const r = await ciStatus(repo, sha);
-          if (!alive) return;
-          setCi(r);
-          setErr(false);
-          if (r.state === "success" || r.state === "failure") return;
-          // Tanpa CI: cek beberapa kali dulu, karena check run baru muncul setelah workflow mulai.
-          if (r.state === "none" && Date.now() - started > 3 * 60_000) return;
-        } catch {
-          if (alive) setErr(true);
-        }
-      }
-      if (Date.now() - started < POLL_FOR_MS) timer = setTimeout(() => void tick(), POLL_MS);
-    };
-    void tick();
-    const onVis = () => {
-      if (document.visibilityState === "visible" && !timer) return;
-      if (document.visibilityState === "visible" && timer) {
-        clearTimeout(timer);
-        void tick();
-      }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      alive = false;
-      if (timer) clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVis);
-    };
-  }, [repo, sha]);
-  return { ci, err };
-}
-
 function dur(a: number | null, b: number | null) {
   if (!a) return "";
   const s = Math.max(1, Math.round(((b ?? Date.now()) - a) / 1000));
   return s < 60 ? `${s} dtk` : `${Math.round(s / 60)} mnt`;
 }
 
+const EVENT: Record<string, string> = { push: "push", pull_request: "PR", pull_request_target: "PR", workflow_dispatch: "manual", merge_group: "merge queue" };
+
+function CheckRows({ ci }: { ci: CiSummary }) {
+  if (!ci.checks.length) {
+    return (
+      <div className="flex items-center gap-2 py-0.5 text-[12.5px] text-muted">
+        <CircleDot size={13} /> Belum ada CI untuk commit ini
+      </div>
+    );
+  }
+  return (
+    <>
+      {ci.checks.map((c) => {
+        const ok = c.status === "completed" && ["success", "neutral", "skipped"].includes(c.conclusion ?? "");
+        const bad = c.status === "completed" && !ok;
+        return (
+          <div key={c.id} className="flex items-center gap-2 py-[3px] text-[12.5px]">
+            {ok ? <CircleCheck size={13} className="shrink-0 text-ok" /> : bad ? <CircleX size={13} className="shrink-0 text-danger" /> : <LoaderCircle size={13} className="shrink-0 animate-spin text-warn" />}
+            <span className="min-w-0 truncate">
+              {c.name}
+              {c.event && <span className="text-muted"> · {EVENT[c.event] ?? c.event}</span>}
+            </span>
+            <span className="ml-auto shrink-0 text-[11.5px] text-muted">
+              {ok ? "lulus" : bad ? (c.conclusion === "cancelled" ? "dibatalkan" : c.conclusion === "timed_out" ? "waktu habis" : "gagal") : c.status === "queued" ? "antre" : "berjalan"}
+              {c.startedAt ? ` · ${dur(c.startedAt, c.completedAt)}` : ""}
+            </span>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * Kartu PR (mockup v1.8 nomor 7). Status PR dan CI selalu dibaca ulang dari GitHub, sehingga kartu
+ * lama pun menunjukkan keadaan sekarang: di-merge, ditutup, bentrok, atau CI commit terakhir.
+ * Tombol aksi hanya muncul jika masih bisa dilakukan.
+ */
 export function PrCard({ out }: { out: PrOut }) {
   const { can, send } = useSend();
-  const { ci, err } = useCi(out.repo, out.sha);
-  const passed = ci?.state === "success" || ci?.state === "none";
+  const { pr, ci, error } = usePrLive(out.repo, out.number);
+  const state = pr?.state ?? null;
+  const open = state === "open";
+  const title = pr?.title || out.title;
+  const icon =
+    state === "merged" ? (
+      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#8957e5]/20 text-[#a371f7]">
+        <GitMerge size={16} />
+      </span>
+    ) : state === "closed" ? (
+      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-danger/15 text-danger">
+        <GitPullRequestClosed size={16} />
+      </span>
+    ) : pr?.draft ? (
+      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-surface-2 text-muted">
+        <GitPullRequestDraft size={16} />
+      </span>
+    ) : (
+      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-ok/15 text-ok">
+        <GitPullRequest size={16} />
+      </span>
+    );
+  const badge =
+    state === "merged" ? (
+      <span className="rounded-[6px] bg-[#8957e5]/20 px-1.5 py-px text-[10.5px] font-semibold text-[#a371f7]">Di-merge</span>
+    ) : state === "closed" ? (
+      <span className="rounded-[6px] bg-danger/15 px-1.5 py-px text-[10.5px] font-semibold text-danger">Ditutup</span>
+    ) : pr?.draft ? (
+      <span className="rounded-[6px] bg-surface-2 px-1.5 py-px text-[10.5px] font-semibold text-muted">Draft</span>
+    ) : null;
+  const conflict = open && pr?.mergeable === false;
+  const canMerge = open && !pr?.draft && !conflict && pr?.mergeable !== null && (ci?.state === "success" || ci?.state === "none");
+
   return (
-    <div className="anim-fade mt-2.5 rounded-[18px] border border-line bg-surface p-3">
+    <div className={`anim-fade mt-2.5 rounded-[18px] border border-line bg-surface p-3 ${state === "closed" ? "opacity-80" : ""}`}>
       <div className="flex items-start gap-2.5">
-        <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-ok/15 text-ok">
-          <GitPullRequest size={16} />
-        </span>
+        {icon}
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] leading-snug font-semibold">{out.title}</div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-muted">
+          <div className="text-[14px] leading-snug font-semibold">{title}</div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-muted">
+            {badge}
             <span className="font-mono">#{out.number}</span>·<span className="max-w-[150px] truncate font-mono">{out.head}</span>
             <ArrowRight size={11} />
             <span className="font-mono">{out.base}</span>
@@ -243,41 +270,49 @@ export function PrCard({ out }: { out: PrOut }) {
         </div>
       </div>
       <div className="mt-2.5 border-t border-line pt-2">
-        {!ci ? (
+        {!pr || !ci ? (
           <div className="flex items-center gap-2 py-0.5 text-[12.5px] text-muted">
-            <LoaderCircle size={13} className="animate-spin" /> {err ? "Status CI belum bisa dibaca" : "Memeriksa CI…"}
-          </div>
-        ) : !ci.checks.length ? (
-          <div className="flex items-center gap-2 py-0.5 text-[12.5px] text-muted">
-            <CircleDot size={13} /> Belum ada CI untuk commit ini
+            {error ? <TriangleAlert size={13} className="text-warn" /> : <LoaderCircle size={13} className="animate-spin" />} {error ? "Status PR belum bisa dibaca" : "Memeriksa status…"}
           </div>
         ) : (
-          ci.checks.map((c) => {
-            const ok = c.status === "completed" && ["success", "neutral", "skipped"].includes(c.conclusion ?? "");
-            const bad = c.status === "completed" && !ok;
-            return (
-              <div key={`${c.id}-${c.name}`} className="flex items-center gap-2 py-[3px] text-[12.5px]">
-                {ok ? <CircleCheck size={13} className="shrink-0 text-ok" /> : bad ? <CircleX size={13} className="shrink-0 text-danger" /> : <LoaderCircle size={13} className="shrink-0 animate-spin text-warn" />}
-                <span className="min-w-0 truncate">{c.name}</span>
-                <span className="ml-auto shrink-0 text-[11.5px] text-muted">
-                  {ok ? "lulus" : bad ? (c.conclusion ?? "gagal") : "berjalan"} · {dur(c.startedAt, c.completedAt)}
-                </span>
+          <>
+            {state === "merged" && (
+              <div className="flex items-center gap-2 pb-1 text-[12.5px] text-[#a371f7]">
+                <GitMerge size={13} /> Sudah digabung ke {out.base}
               </div>
-            );
-          })
+            )}
+            {state === "closed" && (
+              <div className="flex items-center gap-2 pb-1 text-[12.5px] text-muted">
+                <GitPullRequestClosed size={13} /> Ditutup tanpa digabung
+              </div>
+            )}
+            {conflict && (
+              <div className="flex items-center gap-2 pb-1 text-[12.5px] text-warn">
+                <TriangleAlert size={13} /> Bentrok dengan {out.base}
+              </div>
+            )}
+            {pr.headSha !== out.sha && open && <div className="pb-1 text-[11.5px] text-muted">Ada commit lebih baru di PR ini; status di bawah untuk commit terakhir.</div>}
+            <CheckRows ci={ci} />
+          </>
         )}
       </div>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         <button type="button" className={pill} onClick={() => void openExternal(out.url)}>
           <ExternalLink size={13} /> Buka di GitHub
         </button>
-        {ci?.state === "failure" ? (
+        {open && conflict && (
+          <button type="button" disabled={!can} className={`${pill} ${pri}`} onClick={() => send(`PR #${out.number} bentrok dengan ${out.base}, tolong sesuaikan`)}>
+            <GitBranch size={13} /> Minta Mei sesuaikan
+          </button>
+        )}
+        {open && !conflict && ci?.state === "failure" && (
           <button type="button" disabled={!can} className={`${pill} ${pri}`} onClick={() => send(`CI PR #${out.number} gagal, tolong cek penyebabnya`)}>
             <TriangleAlert size={13} /> Cek kegagalan
           </button>
-        ) : (
-          <button type="button" disabled={!can || !passed} className={pill} onClick={() => send(`Merge PR #${out.number}`)}>
-            <GitMerge size={13} /> Merge
+        )}
+        {open && !conflict && ci?.state !== "failure" && (
+          <button type="button" disabled={!can || !canMerge} className={pill} onClick={() => send(`Merge PR #${out.number}`)}>
+            <GitMerge size={13} /> {ci?.state === "pending" ? "Merge setelah CI lulus" : "Merge"}
           </button>
         )}
       </div>
@@ -286,7 +321,7 @@ export function PrCard({ out }: { out: PrOut }) {
 }
 
 export function ConflictCard({ out }: { out: Extract<StepOutput, { type: "gh-conflict" }> }) {
-  const { can, send } = useSend();
+  const { last: can, send } = useSend();
   return (
     <div className="anim-fade mt-2.5 rounded-[16px] border border-warn-line bg-warn-bg px-3.5 py-3">
       <div className="flex items-center gap-2 text-[14px] font-semibold">

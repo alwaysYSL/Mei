@@ -66,7 +66,8 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
   const thinking = streaming && !text && (!!reasoning || !live);
   const now = useNow(thinking || queued || streaming);
   const canReply = isLast && !busy && !streaming && !queued;
-  const docCtx = useMemo(() => ({ conversationId: conversation.id, canReply }), [conversation.id, canReply]);
+  const idle = !busy && !streaming && !queued;
+  const docCtx = useMemo(() => ({ conversationId: conversation.id, canReply, idle }), [conversation.id, canReply, idle]);
   // Langkah ingatan tampil sebagai chip "Diingat", bukan di blok Aktivitas.
   const toolSteps = useMemo(() => (m.toolSteps ?? []).filter((s) => !MEMORY_TOOLS.has(s.name) || s.status === "error"), [m.toolSteps]);
   const segments = useMemo(() => {

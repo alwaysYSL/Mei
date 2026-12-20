@@ -6,6 +6,9 @@ import { gh, GhError, ghJson } from "./http";
 export interface CheckInfo {
   id: number;
   name: string;
+  /** Pemicu workflow (push, pull_request, …), jika dari GitHub Actions. */
+  event?: string;
+  suiteId?: number;
   status: "queued" | "in_progress" | "completed" | string;
   conclusion: string | null;
   url: string | null;
@@ -27,9 +30,10 @@ const LOG_MAX = 5 * 1024 * 1024;
 
 export async function ciStatus(repo: string, sha: string, signal?: AbortSignal): Promise<CiSummary> {
   const runs = await ghJson<{ check_runs: Record<string, unknown>[] }>(`/repos/${repo}/commits/${sha}/check-runs?per_page=100`, { etag: true, signal });
-  const checks: CheckInfo[] = (runs.check_runs ?? []).map((r) => ({
+  const all: CheckInfo[] = (runs.check_runs ?? []).map((r) => ({
     id: Number(r.id),
     name: String(r.name),
+    suiteId: Number((r.check_suite as { id?: number } | undefined)?.id ?? 0),
     status: String(r.status),
     conclusion: (r.conclusion as string) ?? null,
     url: (r.html_url as string) ?? (r.details_url as string) ?? null,
@@ -37,6 +41,23 @@ export async function ciStatus(repo: string, sha: string, signal?: AbortSignal):
     completedAt: r.completed_at ? Date.parse(String(r.completed_at)) : null,
     actions: (r.app as { slug?: string } | undefined)?.slug === "github-actions",
   }));
+  // Jalankan ulang membuat check run baru di suite yang sama: hanya yang terbaru yang dihitung.
+  const latest = new Map<string, CheckInfo>();
+  for (const c of all) {
+    const k = `${c.suiteId}:${c.name}`;
+    const prev = latest.get(k);
+    if (!prev || c.id > prev.id) latest.set(k, c);
+  }
+  const checks = [...latest.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+  // Workflow yang jalan untuk push dan pull_request sekaligus menghasilkan dua check bernama sama:
+  // tandai pemicunya agar tidak tampak dobel.
+  const names = new Map<string, number>();
+  for (const c of checks) names.set(c.name, (names.get(c.name) ?? 0) + 1);
+  if ([...names.values()].some((n) => n > 1)) {
+    const wr = await ghJson<{ workflow_runs?: { check_suite_id: number; event: string }[] }>(`/repos/${repo}/actions/runs?head_sha=${sha}&per_page=50`, { etag: true, signal }).catch(() => ({ workflow_runs: [] }));
+    const events = new Map((wr.workflow_runs ?? []).map((w) => [w.check_suite_id, w.event]));
+    for (const c of checks) if ((names.get(c.name) ?? 0) > 1) c.event = events.get(c.suiteId ?? 0);
+  }
   // Status lama (commit statuses) dari layanan CI lain.
   const st = await ghJson<{ statuses?: Record<string, unknown>[] }>(`/repos/${repo}/commits/${sha}/status`, { etag: true, signal }).catch(() => ({ statuses: [] }));
   for (const s of st.statuses ?? []) {

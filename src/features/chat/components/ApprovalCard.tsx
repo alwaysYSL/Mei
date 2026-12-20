@@ -609,6 +609,8 @@ export function ApprovalCards({ steps, messageId, conversationId, streaming }: {
         }
         if (a.op === "plan" && a.status !== "rejected") return <PlanDone key={s.id} approval={a} messageId={messageId} stepId={s.id} canUndo={!streaming} />;
         if (a.status === "rejected") return <Rejected key={s.id} approval={a} label={a.result === "Dihentikan" ? "Dihentikan" : "Ditolak"} />;
+        // Commit yang berhasil diwakili kartu PR di bawah jawaban (status PR dan CI terbaru).
+        if (a.kind === "github" && a.op === "gh-commit" && a.gh?.number && a.result && a.result !== "Gagal") return null;
         if (a.kind === "github") return <GhDone key={s.id} approval={a} />;
         if (a.file && a.result !== "Gagal") return <WrittenFile key={s.id} approval={a} messageId={messageId} stepId={s.id} canUndo={!streaming} />;
         return <Done key={s.id} approval={a} messageId={messageId} stepId={s.id} canUndo={!streaming} />;
