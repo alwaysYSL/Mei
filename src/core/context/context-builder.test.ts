@@ -41,7 +41,7 @@ describe("buildContext", () => {
   it("membuang pesan error dan tidak mengirim reasoning", () => {
     const path = [msg("user", "a"), msg("assistant", "gagal", { status: "error" }), msg("user", "b"), msg("assistant", "jawab", { reasoning: "rahasia" }), msg("user", "c")];
     const { messages } = buildContext({ ...base, path });
-    expect(messages.map((m) => m.content).slice(1)).toEqual(["a", "b", "jawab", "c"]);
+    expect(messages.map((m) => String(m.content).replace(/^\[App context[\s\S]*?\[End of app context\]\n\n/, "")).slice(1)).toEqual(["a", "b", "jawab", "c"]);
     expect(JSON.stringify(messages)).not.toContain("rahasia");
   });
 
@@ -50,9 +50,21 @@ describe("buildContext", () => {
     const path = [msg("user", long), msg("assistant", long), msg("user", long), msg("assistant", long), msg("user", "terakhir")];
     const { messages, trimmed } = buildContext({ ...base, contextLength: 8000, path });
     expect(trimmed).toBe(true);
-    expect(messages[messages.length - 1].content).toBe("terakhir");
+    expect(String(messages[messages.length - 1].content).endsWith("\n\nterakhir")).toBe(true);
     const total = messages.reduce((s, m) => s + estimateTokens(String(m.content)), 0);
     expect(total).toBeLessThan(8000);
+  });
+
+  it("prompt sistem dan riwayat sama persis antar-pesan (cache prompt); jam ada di pesan terakhir", () => {
+    const p1 = [msg("user", "a"), msg("assistant", "b"), msg("user", "c")];
+    const one = buildContext({ ...base, memory: "ingat 1", path: p1 }).messages;
+    const two = buildContext({ ...base, memory: "ingat 2", now: new Date("2026-12-15T10:07:00Z"), path: [...p1, msg("assistant", "d"), msg("user", "e")] }).messages;
+    expect(two[0].content).toBe(one[0].content);
+    expect(String(one[0].content)).not.toContain("Current time");
+    expect(two.slice(1, 3)).toEqual(one.slice(1, 3));
+    expect(String(two[two.length - 1].content)).toContain("Current time");
+    expect(String(two[two.length - 1].content)).toContain("ingat 2");
+    expect(two[3].content).toBe("c");
   });
 
   it("tidak dipangkas jika muat", () => {

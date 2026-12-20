@@ -42,7 +42,7 @@ describe("streamChat", () => {
     expect(events).toEqual([
       { type: "reasoning", text: "Berpikir" },
       { type: "text", text: "Halo" },
-      { type: "usage", usage: { promptTokens: 5, completionTokens: 2, totalTokens: 7 } },
+      { type: "usage", usage: { promptTokens: 5, completionTokens: 2, totalTokens: 7, requests: 1 } },
       { type: "finish", reason: "stop" },
     ]);
     expect(onRate).toHaveBeenCalledWith({ limit: 5, remaining: 4, resetAt: 1797341720 * 1000 });

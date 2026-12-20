@@ -3,7 +3,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, IconButton } from "../../../components/ui/controls";
 import { db } from "../../../core/db/db";
-import type { Conversation, Message, Model, Provider } from "../../../core/db/types";
+import type { Conversation, GhAvailability, Message, Model, Provider } from "../../../core/db/types";
 import { copyText, haptic, shareText } from "../../../core/platform/native";
 import { currentQuota, useLive, type LiveMessage } from "../../../stores/live";
 import { useUi } from "../../../stores/ui";
@@ -66,7 +66,8 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
   const thinking = streaming && !text && (!!reasoning || !live);
   const now = useNow(thinking || queued || streaming);
   const canReply = isLast && !busy && !streaming && !queued;
-  const docCtx = useMemo(() => ({ conversationId: conversation.id, canReply }), [conversation.id, canReply]);
+  const idle = !busy && !streaming && !queued;
+  const docCtx = useMemo(() => ({ conversationId: conversation.id, canReply, idle }), [conversation.id, canReply, idle]);
   // Langkah ingatan tampil sebagai chip "Diingat", bukan di blok Aktivitas.
   const toolSteps = useMemo(() => (m.toolSteps ?? []).filter((s) => !MEMORY_TOOLS.has(s.name) || s.status === "error"), [m.toolSteps]);
   const segments = useMemo(() => {
@@ -110,12 +111,13 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
             </div>
           ),
         )}
+        {/* Kartu hasil hanya di bawah jawaban akhir (hasil terakhir per jenis). */}
+        {(!streaming || answering) && <PhoneOutputs steps={toolSteps} draftKey={conversation.id} />}
       </DocContext.Provider>
-      {/* Kartu hasil hanya di bawah jawaban akhir (hasil terakhir per jenis). */}
-      {(!streaming || answering) && <PhoneOutputs steps={toolSteps} draftKey={conversation.id} />}
       {!streaming && m.toolSteps?.some((s) => s.output?.type === "memory") && <MemoryChips steps={m.toolSteps} />}
 
       {m.status === "stopped" && <p className="mt-1 text-[12.5px] text-muted">{COPY.stopped}</p>}
+      {!streaming && m.ghNote && m.ghNote !== "on" && <GhNote note={m.ghNote} />}
       {!streaming && !queued && m.workStop && isLast && <WorkStopNotice message={m} conversationId={conversation.id} busy={busy} />}
 
       {!streaming && !queued && text && <Actions message={m} conversation={conversation} branch={branch} isLast={isLast} busy={busy} />}
@@ -143,6 +145,31 @@ export const AssistantMessage = memo(function AssistantMessage({ message: m, con
     </div>
   );
 });
+
+const GH_NOTE: Record<Exclude<GhAvailability, "on">, { text: string; action: string }> = {
+  model: { text: "Model ini tidak bisa memakai alat, jadi Mei tidak membuka GitHub di jawaban ini. Jawaban di atas tidak berasal dari GitHub.", action: "Pilih model lain" },
+  expired: { text: "Sesi GitHub habis, jadi Mei tidak membuka GitHub di jawaban ini. Jawaban di atas tidak berasal dari GitHub.", action: "Masuk lagi" },
+  off: { text: "Alat GitHub sedang dimatikan, jadi Mei tidak membuka GitHub di jawaban ini.", action: "Buka pengaturan GitHub" },
+  none: { text: "GitHub belum terhubung, jadi Mei tidak membuka GitHub di jawaban ini.", action: "Hubungkan GitHub" },
+};
+
+/** Alat GitHub tidak tersedia untuk jawaban yang membutuhkannya (v1.8): beri tahu pengguna, jangan diam. */
+function GhNote({ note }: { note: Exclude<GhAvailability, "on"> }) {
+  const navigate = useNavigate();
+  const setModelSheet = useUi((s) => s.setModelSheet);
+  const c = GH_NOTE[note];
+  return (
+    <div className="anim-fade mt-2.5 rounded-[16px] border border-warn-line bg-warn-bg px-3.5 py-3">
+      <div className="flex items-start gap-2 text-[13px] leading-[1.5]">
+        <TriangleAlert size={15} className="mt-[3px] shrink-0 text-warn" />
+        {c.text}
+      </div>
+      <Button variant="secondary" className="mt-2.5 px-3.5 py-2 text-[13px]" onClick={() => (note === "model" ? setModelSheet(true) : navigate("/settings/tools/github"))}>
+        {c.action}
+      </Button>
+    </div>
+  );
+}
 
 /** Pekerjaan berhenti di batas putaran atau tanpa jawaban akhir (v1.7, mockup alur nomor 8). */
 function WorkStopNotice({ message: m, conversationId, busy }: { message: Message; conversationId: string; busy: boolean }) {

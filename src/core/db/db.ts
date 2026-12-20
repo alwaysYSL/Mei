@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { ActionLogEntry, AppSetting, Attachment, ContentIndexEntry, Conversation, FaviconEntry, ImageCacheEntry, Memory, Message, Model, Provider, Reminder, TrashEntry } from "./types";
+import type { ActionLogEntry, AppSetting, Attachment, ContentIndexEntry, Conversation, FaviconEntry, GhBlobEntry, GhWorkspace, ImageCacheEntry, Memory, Message, Model, Provider, Reminder, TrashEntry } from "./types";
 
 // Schema database lokal (docs/BLUEPRINT.md 7). API key TIDAK disimpan di sini,
 // melainkan di secure storage lewat core/platform/secrets.ts.
@@ -20,6 +20,8 @@ export class MeiDatabase extends Dexie {
   reminders!: EntityTable<Reminder, "id">;
   contentIndex!: EntityTable<ContentIndexEntry, "path">;
   favicons!: EntityTable<FaviconEntry, "domain">;
+  ghWorkspaces!: EntityTable<GhWorkspace, "conversationId">;
+  ghBlobs!: EntityTable<GhBlobEntry, "sha">;
 
   constructor() {
     super("mei");
@@ -53,12 +55,17 @@ export class MeiDatabase extends Dexie {
     this.version(6).stores({
       favicons: "domain",
     });
+    // v1.8: workspace GitHub per chat (ikut cadangan) dan cache blob (docs/BLUEPRINT.md 15.S).
+    this.version(7).stores({
+      ghWorkspaces: "conversationId, updatedAt",
+      ghBlobs: "sha, usedAt",
+    });
   }
 }
 
 export const db = new MeiDatabase();
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /** UUID v4. randomUUID hanya ada di secure context, jadi ada cadangan lewat getRandomValues. */
 export function newId(): string {

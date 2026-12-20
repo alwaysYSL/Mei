@@ -703,7 +703,8 @@ public class MeiSystemPlugin extends Plugin {
         JSObject headers = call.getObject("headers", new JSObject());
         String body = call.getString("body");
         int connect = count(call, "connectTimeoutMs", 30000);
-        NativeHttp.start(id, url, method, headers, body, connect, (ev) -> notifyListeners("http", ev));
+        boolean follow = call.getBoolean("followRedirects", true);
+        NativeHttp.start(id, url, method, headers, body, connect, follow, (ev) -> notifyListeners("http", ev));
         call.resolve();
     }
 

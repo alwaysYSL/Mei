@@ -1,4 +1,4 @@
-import { Bell, Brain, Calendar, Check, ChevronDown, FilePen, Eye, FileText, Folder, FolderCog, Globe, HardDrive, History, Image, LoaderCircle, Search, Trash2, TriangleAlert, User, type LucideIcon } from "lucide-react";
+import { Bell, Brain, Calendar, Check, ChevronDown, CircleDot, FileCode, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, Play, FilePen, Eye, FileText, Folder, FolderCog, Globe, HardDrive, History, Image, LoaderCircle, Search, Trash2, TriangleAlert, User, type LucideIcon } from "lucide-react";
 import { createElement, useState, type ReactNode } from "react";
 import type { Message, ToolStep } from "../../../core/db/types";
 import { MeiMark } from "../../../components/ui/MeiMark";
@@ -18,6 +18,23 @@ import { WaitingLine } from "./WaitingLine";
 const isWeb = (name: string) => name === "web_search" || name === "fetch_page";
 
 function iconFor(name: string): LucideIcon {
+  if (name.startsWith("gh_")) {
+    const GH: Record<string, LucideIcon> = {
+      gh_read: FileCode,
+      gh_search: Search,
+      gh_edit: FilePen,
+      gh_write: FilePen,
+      gh_delete: Trash2,
+      gh_commit: GitCommitHorizontal,
+      gh_pr: GitPullRequest,
+      gh_merge: GitMerge,
+      gh_issues: CircleDot,
+      gh_issue_create: CircleDot,
+      gh_comment: CircleDot,
+      gh_ci: Play,
+    };
+    return GH[name] ?? GitBranch;
+  }
   if (name === "web_search") return Search;
   if (name === "fetch_page") return Globe;
   if (name === "read_file") return FileText;

@@ -1,7 +1,7 @@
 import { db, SCHEMA_VERSION } from "./db";
 import { markStaleStreamsInterrupted } from "./repositories/conversations";
 import { DEVICE_SETTING_KEYS } from "./repositories/settings";
-import type { AppSetting, Attachment, Conversation, Memory, Message, Model, Provider } from "./types";
+import type { AppSetting, Attachment, Conversation, GhWorkspace, Memory, Message, Model, Provider } from "./types";
 
 // Export, import, dan hapus semua data (docs/BLUEPRINT.md 7.G).
 // - File JSON berversi. API key TIDAK ikut: key ada di secure storage dan tidak dibaca di sini.
@@ -20,6 +20,8 @@ export interface BackupData {
   attachments?: BackupAttachment[];
   /** Ingatan Mei (schema 4+, docs/BLUEPRINT.md 15.M). */
   memories?: Memory[];
+  /** Workspace GitHub yang belum di-commit (schema 7+, docs/BLUEPRINT.md 15.S). */
+  ghWorkspaces?: GhWorkspace[];
 }
 
 export type BackupAttachment = Omit<Attachment, "blob"> & { data: string };
@@ -50,13 +52,14 @@ export interface Backup {
 }
 
 export async function buildBackup(appVersion: string, now = Date.now(), opts: { attachments?: boolean } = {}): Promise<Backup> {
-  const [providers, models, conversations, messages, settings, memories] = await Promise.all([
+  const [providers, models, conversations, messages, settings, memories, ghWorkspaces] = await Promise.all([
     db.providers.toArray(),
     db.models.toArray(),
     db.conversations.toArray(),
     db.messages.toArray(),
     db.settings.toArray(),
     db.memories.toArray(),
+    db.ghWorkspaces.toArray(),
   ]);
   let attachments: BackupAttachment[] | undefined;
   if (opts.attachments) {
@@ -73,7 +76,7 @@ export async function buildBackup(appVersion: string, now = Date.now(), opts: { 
     exportedAt: now,
     appVersion,
     // Waktu export terakhir dan status update milik perangkat ini, bukan bagian dari cadangan.
-    data: { providers, models, conversations, messages, settings: settings.filter((s) => !DEVICE_SETTING_KEYS.includes(s.key)), memories, ...(attachments ? { attachments } : {}) },
+    data: { providers, models, conversations, messages, settings: settings.filter((s) => !DEVICE_SETTING_KEYS.includes(s.key)), memories, ghWorkspaces, ...(attachments ? { attachments } : {}) },
   };
 }
 
@@ -139,13 +142,19 @@ export function parseBackup(text: string): Backup {
     updatedAt: typeof m.updatedAt === "number" ? m.updatedAt : 0,
   }));
 
+  const ghWorkspaces = rows<GhWorkspace>(
+    d.ghWorkspaces,
+    "workspace GitHub",
+    (r) => str(r.conversationId) && typeof r.repo === "string" && typeof r.baseSha === "string" && isObj(r.files),
+  ).filter((w) => ids.has(w.conversationId));
+
   return {
     app: BACKUP_APP,
     format: BACKUP_FORMAT,
     schemaVersion: raw.schemaVersion,
     exportedAt: typeof raw.exportedAt === "number" ? raw.exportedAt : 0,
     appVersion: typeof raw.appVersion === "string" ? raw.appVersion : "",
-    data: { providers, models, conversations, messages, settings, attachments, memories },
+    data: { providers, models, conversations, messages, settings, attachments, memories, ghWorkspaces },
   };
 }
 
@@ -171,9 +180,10 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
   let added: Provider[] = [];
 
   const attachments: Attachment[] = (data.attachments ?? []).map(({ data: b64, ...a }) => ({ ...a, blob: base64ToBlob(b64, a.mimeType) }));
-  await db.transaction("rw", [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.memories], async () => {
+  await db.transaction("rw", [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.memories, db.ghWorkspaces], async () => {
     if (mode === "replace") {
       await db.memories.clear();
+      await db.ghWorkspaces.clear();
       const device = (await db.settings.bulkGet(DEVICE_SETTING_KEYS)).filter((x) => x !== undefined);
       await Promise.all([db.providers.clear(), db.models.clear(), db.conversations.clear(), db.messages.clear(), db.settings.clear(), db.attachments.clear()]);
       await db.providers.bulkAdd(data.providers);
@@ -192,6 +202,7 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
     await db.messages.bulkPut(data.messages);
     if (attachments.length) await db.attachments.bulkPut(attachments);
     if (data.memories?.length) await db.memories.bulkPut(data.memories);
+    if (data.ghWorkspaces?.length) await db.ghWorkspaces.bulkPut(data.ghWorkspaces);
   });
   await markStaleStreamsInterrupted();
 
@@ -211,7 +222,7 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
  * dikembalikan dan tidak pernah dibersihkan otomatis.
  */
 export async function wipeDatabase() {
-  const tables = [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.imageCache, db.actions, db.memories, db.reminders, db.contentIndex, db.favicons];
+  const tables = [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.imageCache, db.actions, db.memories, db.reminders, db.contentIndex, db.favicons, db.ghWorkspaces, db.ghBlobs];
   await db.transaction("rw", tables, async () => {
     await Promise.all(tables.map((t) => t.clear()));
   });

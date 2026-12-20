@@ -101,7 +101,11 @@ function usageOf(u: unknown): TokenUsage | null {
   if (!u || typeof u !== "object") return null;
   const o = u as Record<string, unknown>;
   const n = (v: unknown) => (typeof v === "number" ? v : undefined);
-  return { promptTokens: n(o.prompt_tokens), completionTokens: n(o.completion_tokens), totalTokens: n(o.total_tokens) };
+  // Cache prompt: OpenAI dan kebanyakan gateway memakai prompt_tokens_details.cached_tokens;
+  // API DeepSeek langsung memakai prompt_cache_hit_tokens.
+  const details = (o.prompt_tokens_details ?? {}) as Record<string, unknown>;
+  const cached = n(details.cached_tokens) ?? n(o.prompt_cache_hit_tokens) ?? n(o.cached_tokens);
+  return { promptTokens: n(o.prompt_tokens), completionTokens: n(o.completion_tokens), totalTokens: n(o.total_tokens), ...(cached !== undefined ? { cachedTokens: cached } : {}), requests: 1 };
 }
 
 export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEvent> {

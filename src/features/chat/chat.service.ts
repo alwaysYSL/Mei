@@ -8,7 +8,7 @@ import { imageNumbers } from "../../core/db/repositories/attachments";
 import { rememberRejectedParam } from "../../core/db/repositories/providers";
 import { getSettings } from "../../core/db/repositories/settings";
 import { TITLE_PROMPT } from "../../core/context/prompts";
-import type { Attachment, Conversation, Message, MessageError, Model, Provider, Source, TokenUsage, ToolStep } from "../../core/db/types";
+import type { Attachment, Conversation, GhAvailability, Message, MessageError, Model, Provider, Source, TokenUsage, ToolStep } from "../../core/db/types";
 import type { WireMessage, WirePart } from "../../core/api/request-builder";
 import { phoneGuide, phoneState, phoneToolDefinitions } from "../tools/phone-tools";
 import { WRITE_GUIDE, writeToolDefinitions } from "../tools/file-write-tools";
@@ -17,6 +17,9 @@ import { REMINDER_GUIDE, reminderToolDefinitions } from "../tools/reminder-tools
 import { batchToolDefinitions } from "../tools/batch-tools";
 import { contentSearchDefinitions } from "../tools/content-search";
 import { PLAN_GUIDE, planToolDefinitions } from "../tools/plan-tools";
+import { GITHUB_GUIDE, githubContextNote, githubToolDefinitions } from "../github/tools";
+import { githubReady, useGitHub } from "../github/auth";
+import { parseLeakedCalls } from "./leaked-calls";
 import { memoriesForPrompt, memoryBlock } from "../memory/memory";
 import { isNative } from "../../core/platform";
 import { phoneMemo } from "../phone/memo";
@@ -155,7 +158,7 @@ const titleFrom = (text: string) => {
 };
 
 /** Mengirim pesan pengguna. Membuat percakapan baru jika `conversationId` null. Mengembalikan id percakapan. */
-export async function sendMessage(conversationId: string | null, text: string, pending: PendingAttachment[] = [], opts: { web?: boolean } = {}): Promise<string> {
+export async function sendMessage(conversationId: string | null, text: string, pending: PendingAttachment[] = [], opts: { web?: boolean; tool?: string } = {}): Promise<string> {
   let job: Job | null = conversationId ? claim(conversationId, PENDING) : null;
   try {
     const settings = await getSettings();
@@ -183,7 +186,7 @@ export async function sendMessage(conversationId: string | null, text: string, p
     }
     job ??= claim(conv.id, PENDING);
 
-    const user = { ...userMessage(conv.id, conv.currentLeafId, text, now), ...(opts.web ? { web: true } : {}) };
+    const user = { ...userMessage(conv.id, conv.currentLeafId, text, now), ...(opts.web ? { web: true } : {}), ...(opts.tool ? { forceTool: opts.tool } : {}) };
     const assistant = assistantMessage(conv.id, user.id, model, now + 1);
     const atts = toAttachments(pending, user.id, conv.id, now);
     await startBranch(job, { ...conv, modelRef: conv.modelRef ?? model.id }, [user, assistant], assistant, model, atts);
@@ -457,16 +460,32 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     const reminderTools = withTools ? reminderToolDefinitions() : [];
     // Kartu rencana (15.N): tersedia jika ada alat persetujuan yang bisa menjadi langkahnya.
     const planTools = withTools ? planToolDefinitions([...phoneTools, ...reminderTools].map((t) => t.function.name)) : [];
-    const allTools = [...webTools, ...phoneTools, ...memoryTools, ...reminderTools, ...planTools];
+    // GitHub (docs/BLUEPRINT.md 15.S): hanya jika akun terhubung dan sakelarnya menyala.
+    const ghIn = await githubReady();
+    const ghStatus = useGitHub.getState().status;
+    const githubTools = withTools && settings.githubTools && ghIn ? githubToolDefinitions() : [];
+    // Alasan alat GitHub tidak ada di jawaban ini, untuk prompt dan pemberitahuan di jawaban.
+    const ghAvail: GhAvailability = githubTools.length ? "on" : ghStatus === "expired" ? "expired" : !ghIn ? "none" : !settings.githubTools ? "off" : !toolCapable ? "model" : "on";
+    const ghWanted =
+      ghAvail !== "on" &&
+      working &&
+      (!!userMsg?.forceTool?.startsWith("gh_") ||
+        (userMsg?.role === "user" && /\b(github|repo|commit|pull request|PR ?#?\d*|merge|branch|CI|issue)\b/i.test(userMsg.content)) ||
+        path.slice(-3).some((m) => m.toolSteps?.some((st) => st.name.startsWith("gh_"))));
+    const allTools = [...webTools, ...phoneTools, ...memoryTools, ...reminderTools, ...planTools, ...githubTools];
     const tools = allTools.length ? allTools : undefined;
+    const toolNames = new Set(allTools.map((t) => t.function.name));
     const guides = [
       allTools.length ? WORK_GUIDE : "",
-      webTools.length ? (forceWeb ? `${TOOL_GUIDE}\n\n${FORCE_WEB_NOTE}` : TOOL_GUIDE) : "",
+      webTools.length ? TOOL_GUIDE : "",
       phoneTools.length ? `${phoneGuide(phone)}${phone.files === "on" ? `\n${WRITE_GUIDE}` : ""}` : "",
       memoryTools.length ? memoryGuide(settings.memoryAuto) : "",
+      githubTools.length ? GITHUB_GUIDE : "",
       reminderTools.length || planTools.length ? `More tools:\n${[reminderTools.length ? REMINDER_GUIDE : "", planTools.length ? PLAN_GUIDE : ""].filter(Boolean).join("\n")}` : "",
     ].filter(Boolean);
     const memory = memoryBlock(await memoriesForPrompt(userMsg?.role === "user" ? userMsg.content : ""));
+    // Catatan yang berubah per pesan ikut blok konteks aplikasi, bukan prompt sistem (cache prompt).
+    const appNotes = [webTools.length && forceWeb ? FORCE_WEB_NOTE : "", githubTools.length ? await githubContextNote(conv.id) : ""].filter(Boolean);
     const ctx = buildContext({
       attachments,
       appVersion: __APP_VERSION__,
@@ -475,6 +494,8 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       phone,
       memory,
       voice: isNative,
+      github: ghAvail,
+      appNotes,
       toolMemo: phoneMemo,
       inlineImages: settings.inlineImages,
       path,
@@ -497,9 +518,11 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         providerOptions: provider.options,
         rejectedParams: model.overrides.rejectedParams,
         tools: withTools ? tools : undefined,
+        // Tombol kartu: alat yang diminta wajib dipanggil di giliran pertama.
+        forceTool: extra.length === 0 && !job.resume ? userMsg?.forceTool : undefined,
       });
     let body = bodyFor([], !!tools);
-    await update(job.resume ? { contextTrimmed: ctx.trimmed, workStop: null } : { contextTrimmed: ctx.trimmed, toolSteps: [], sources: [], workStop: null });
+    await update(job.resume ? { contextTrimmed: ctx.trimmed, workStop: null } : { contextTrimmed: ctx.trimmed, toolSteps: [], sources: [], workStop: null, ghNote: ghWanted ? ghAvail : null });
     if (await stoppedEarly()) return;
 
     if (settings.keepAwake) {
@@ -580,6 +603,14 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
             continue;
           }
           throw e;
+        }
+        // Panggilan alat yang ditulis sebagai teks: dijalankan sungguhan, teks karangan sesudahnya dibuang.
+        if (!calls.length && toolsOn && tools) {
+          const leaked = parseLeakedCalls(text.slice(turnStart.length), toolNames);
+          if (leaked) {
+            calls = leaked.calls;
+            text = turnStart + leaked.before;
+          }
         }
         // Permintaan alat saat alat sudah dimatikan diabaikan; teksnya dianggap jawaban.
         if (!toolsOn) calls = [];
@@ -828,6 +859,8 @@ function addUsage(a: TokenUsage | null, b: TokenUsage | null): TokenUsage | null
     promptTokens: sum(a.promptTokens, b.promptTokens),
     completionTokens: sum(a.completionTokens, b.completionTokens),
     totalTokens: sum(a.totalTokens, b.totalTokens),
+    cachedTokens: sum(a.cachedTokens, b.cachedTokens),
+    requests: sum(a.requests, b.requests),
   };
 }
 

@@ -56,9 +56,28 @@ export interface AppGuideVars {
   voice?: boolean;
   /** Akses HP (docs/BLUEPRINT.md 15.G): aktif, dimatikan, atau menunggu izin sistem. */
   phone?: Record<"files" | "gallery" | "calendar" | "contacts", "on" | "off" | "no-permission">;
+  /** GitHub (docs/BLUEPRINT.md 15.S): ketersediaan alat GitHub untuk jawaban ini. */
+  github?: "on" | "model" | "expired" | "off" | "none";
 }
 
 const PHONE_NAMES = { files: "files", gallery: "gallery", calendar: "calendar", contacts: "contacts" } as const;
+
+const GH_NO_CLAIM = "You have NO GitHub tools in this reply, so you cannot read code, change files, commit, open or merge pull requests, or check CI right now. Never claim or imply that you did any of these, and never invent commit hashes, pull request numbers, or CI results.";
+
+function ghLine(g: NonNullable<AppGuideVars["github"]>): string {
+  switch (g) {
+    case "on":
+      return `- GitHub: connected; you can read and change code in the user's allowed repositories (see GitHub tools).`;
+    case "model":
+      return `- GitHub: connected, but the current model cannot use tools. ${GH_NO_CLAIM} If the user asks for GitHub work, say so and suggest picking a model that supports tools.`;
+    case "expired":
+      return `- GitHub: the sign-in has expired. ${GH_NO_CLAIM} If the user asks for GitHub work, ask them to sign in again in Pengaturan → Alat → GitHub.`;
+    case "off":
+      return `- GitHub: connected but switched off in Pengaturan → Alat → GitHub. ${GH_NO_CLAIM}`;
+    default:
+      return `- GitHub: not connected. ${GH_NO_CLAIM} The user can connect it in Pengaturan → Alat → GitHub; then you can read code, edit files, commit to a new branch, open pull requests, and read CI results in the repositories they allow.`;
+  }
+}
 
 function phoneLine(phone: AppGuideVars["phone"]): string {
   const p = phone ?? { files: "off", gallery: "off", calendar: "off", contacts: "off" };
@@ -118,6 +137,7 @@ export function appGuide(v: AppGuideVars): string {
   "Lanjutkan" for cut-off answers, and backup in Pengaturan → Data dan
   cadangan. Mention them only when relevant.`,
     phoneLine(v.phone),
+    ghLine(v.github ?? "none"),
     `- Memory across chats: the user sees and edits it in Pengaturan →
   Ingatan Mei, and can switch automatic saving off there. Reminders
   appear in Pengaturan → Pengingat.`,

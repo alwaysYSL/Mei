@@ -325,13 +325,16 @@ export interface ExecResult {
   text: string;
   details: string[];
   file?: Approval["file"];
+  /** Hasil aksi GitHub (v1.8), digabung ke `approval.gh`. */
+  gh?: Partial<NonNullable<Approval["gh"]>>;
 }
 
 export async function withApproval(
   ctx: ToolContext,
   base: Omit<Approval, "status">,
-  exec: (ids: Set<string>, progress?: (done: number, total: number) => void) => Promise<ExecResult>,
-  opts: { auto?: boolean } = {},
+  exec: (ids: Set<string>, progress?: (done: number, total: number) => void, edits?: Record<string, string>) => Promise<ExecResult>,
+  /** `ask`: selalu minta persetujuan, termasuk saat "Selalu izinkan di chat ini" aktif (GitHub, v1.8). */
+  opts: { auto?: boolean; ask?: boolean } = {},
 ): Promise<ToolOutcome> {
   // Kartu rencana (v1.5): langkah disiapkan dulu, lalu dijalankan setelah rencananya disetujui.
   if (ctx.prepare) {
@@ -339,11 +342,12 @@ export async function withApproval(
     return { content: "Prepared.", step: { status: "done", summary: "Disiapkan" } };
   }
   const step = ctx.step!;
-  const auto = opts.auto || isAlwaysAllowed(ctx.conversationId!);
+  const auto = !opts.ask && (opts.auto || isAlwaysAllowed(ctx.conversationId!));
   const approval: Approval = { ...base, status: auto ? "auto" : "pending" };
   step.approval = approval;
   await ctx.save?.();
   let ids = new Set(base.items.map((i) => i.id));
+  let edits: Record<string, string> | undefined;
   if (!auto) {
     try {
       const d = await awaitDecision(approvalKey(ctx.messageId!, step.id), ctx.signal);
@@ -356,6 +360,7 @@ export async function withApproval(
         };
       }
       ids = new Set(d.ids);
+      edits = d.edits;
       approval.status = "approved";
       approval.items = approval.items.map((i) => ({ ...i, checked: ids.has(i.id) }));
     } catch (e) {
@@ -367,7 +372,7 @@ export async function withApproval(
   await ctx.save?.();
   let r: ExecResult;
   try {
-    r = await exec(ids);
+    r = await exec(ids, undefined, edits);
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     approval.result = "Gagal";
@@ -377,6 +382,7 @@ export async function withApproval(
   approval.result = r.result;
   approval.detail = r.detail;
   if (r.file) approval.file = r.file;
+  if (r.gh) approval.gh = { ...approval.gh!, ...r.gh };
   approval.failed = r.failed;
   approval.undo = r.undo;
   if (r.undo.length) approval.actionId = await logAction({ conversationId: ctx.conversationId ?? null, summary: r.result, details: r.details });
