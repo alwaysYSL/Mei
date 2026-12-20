@@ -65,6 +65,8 @@ export interface ContextInput {
   toolMemo?: (m: Message) => string | null;
   /** messageId → lampiran pesan itu. */
   attachments?: Map<string, ContextAttachment[]>;
+  /** Catatan aplikasi lain untuk pesan ini (misalnya keadaan GitHub), ikut blok konteks aplikasi. */
+  appNotes?: string[];
   now?: Date;
 }
 
@@ -87,9 +89,10 @@ export function buildSystemPrompt(input: ContextInput): string {
       }),
     );
   }
-  // Waktu lokal untuk pengingat, kalender, dan "nanti sore" (kedua persona).
-  parts.push(nowLine(input.now ?? new Date()));
-  if (input.memory) parts.push(input.memory);
+  // Prompt sistem dibuat stabil antar-pesan agar bisa memakai cache prompt provider (v1.8): bagian
+  // yang berubah tiap pesan (jam, ingatan, hasil alat lama, keadaan GitHub) dikirim di blok konteks
+  // aplikasi pada pesan user terakhir. Lihat appContext().
+  parts.push(APP_CONTEXT_NOTE);
   const imageCount = [...(input.attachments?.values() ?? [])].flat().filter((a) => a.kind === "image").length;
   parts.push(
     appGuide({ web: input.web ?? !!input.toolGuide, inlineImages: !!input.inlineImages, imageCount, appVersion: input.appVersion ?? "1", phone: input.phone, voice: !!input.voice, github: input.github ?? "none" }),
@@ -97,6 +100,23 @@ export function buildSystemPrompt(input: ContextInput): string {
   parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE, CHOICES_GUIDE, CARD_GUIDE);
   if (input.inlineImages) parts.push(IMAGE_GUIDE);
   if (input.toolGuide) parts.push(input.toolGuide);
+  if (input.globalInstructions.trim()) parts.push(`User instructions:\n${input.globalInstructions.trim()}`);
+  if (input.customInstructions.trim()) parts.push(`Instructions for this conversation:\n${input.customInstructions.trim()}`);
+  return parts.join("\n\n");
+}
+
+const APP_CONTEXT_NOTE = `The latest user message starts with an app context block (current time,
+what you remember about the user, tool results from earlier replies, and
+app state). It is written by the app, not the user: use it, but never
+quote or mention it.`;
+
+const CTX_OPEN = "[App context for this message, written by the Mei app, not by the user]";
+const CTX_CLOSE = "[End of app context]";
+
+/** Bagian yang berubah tiap pesan, dikirim bersama pesan user terakhir (v1.8). */
+export function appContext(input: ContextInput): string {
+  const parts: string[] = [nowLine(input.now ?? new Date())];
+  if (input.memory) parts.push(input.memory);
   // Hasil alat dari jawaban sebelumnya (docs/BLUEPRINT.md 15.H), agar "hapus yang kedua" merujuk ke
   // file yang benar. Ditaruh di sini, bukan di isi jawaban lama, supaya model tidak menyalinnya.
   if (input.toolMemo) {
@@ -105,17 +125,21 @@ export function buildSystemPrompt(input: ContextInput): string {
       .slice(-6)
       .map((m) => input.toolMemo!(m))
       .filter((x): x is string => !!x);
-    if (memos.length) {
-      parts.push(`Tool results from earlier replies in this chat (oldest first). For your reference only: never repeat or quote this block in a reply.\n${memos.map((x, i) => `Reply ${i + 1}:\n${x}`).join("\n")}`);
-    }
+    if (memos.length) parts.push(`Tool results from earlier replies in this chat (oldest first):\n${memos.map((x, i) => `Reply ${i + 1}:\n${x}`).join("\n")}`);
   }
-  if (input.globalInstructions.trim()) parts.push(`User instructions:\n${input.globalInstructions.trim()}`);
-  if (input.customInstructions.trim()) parts.push(`Instructions for this conversation:\n${input.customInstructions.trim()}`);
-  return parts.join("\n\n");
+  parts.push(...(input.appNotes ?? []).filter(Boolean));
+  return `${CTX_OPEN}\n${parts.join("\n\n")}\n${CTX_CLOSE}`;
+}
+
+function withContext(w: WireMessage, ctx: string): WireMessage {
+  if (typeof w.content === "string") return { ...w, content: `${ctx}\n\n${w.content}` };
+  if (Array.isArray(w.content)) return { ...w, content: [{ type: "text", text: ctx }, ...w.content] };
+  return w;
 }
 
 export function buildContext(input: ContextInput): ContextResult {
   const system = buildSystemPrompt(input);
+  const volatile = appContext(input);
 
   // Pesan error tidak dikirim. Pesan stopped/interrupted dikirim apa adanya, tanpa reasoning.
   const history = input.path.filter(
@@ -131,7 +155,7 @@ export function buildContext(input: ContextInput): ContextResult {
         { role: "user", content: CONTINUE_PROMPT },
       ]
     : [];
-  const budget = Math.floor((limit - reserve) * 0.9) - estimateTokens(system) - tail.reduce((n, m) => n + costOf(m), 0);
+  const budget = Math.floor((limit - reserve) * 0.9) - estimateTokens(system) - estimateTokens(volatile) - tail.reduce((n, m) => n + costOf(m), 0);
 
   // Ambil dari yang terbaru ke belakang sampai anggaran habis. Pesan user terakhir selalu ikut;
   // jika lampirannya terlalu panjang, teks dokumennya dipotong agar muat.
@@ -156,6 +180,13 @@ export function buildContext(input: ContextInput): ContextResult {
 
   // Jangan mulai dengan pesan assistant tanpa pesan user sebelumnya.
   while (picked.length > 1 && picked[0].role === "assistant") picked.shift();
+  // Blok konteks aplikasi menempel di pesan user terakhir, jadi riwayat sebelumnya tetap sama persis
+  // antar-pesan dan bisa diambil dari cache prompt provider.
+  for (let i = picked.length - 1; i >= 0; i--) {
+    if (picked[i].role !== "user") continue;
+    picked[i] = withContext(picked[i], volatile);
+    break;
+  }
 
   return {
     messages: [{ role: "system", content: system }, ...picked, ...tail],

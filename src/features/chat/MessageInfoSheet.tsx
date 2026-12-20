@@ -28,6 +28,10 @@ export function MessageInfoSheet() {
         ["Waktu", new Date(m.createdAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })],
         ...(m.reasoningMs ? ([["Berpikir", `${(m.reasoningMs / 1000).toFixed(1)} detik`]] as [string, string][]) : []),
         ...(m.usage?.promptTokens !== undefined ? ([["Token masuk", m.usage.promptTokens.toLocaleString("id-ID")]] as [string, string][]) : []),
+        ...(m.usage?.cachedTokens !== undefined && m.usage.promptTokens
+          ? ([["Dari cache", `${m.usage.cachedTokens.toLocaleString("id-ID")} (${Math.round((m.usage.cachedTokens / m.usage.promptTokens) * 100)}%)`]] as [string, string][])
+          : []),
+        ...(m.usage?.requests ? ([["Permintaan ke model", String(m.usage.requests)]] as [string, string][]) : []),
         ...(m.usage?.completionTokens !== undefined ? ([["Token keluar", m.usage.completionTokens.toLocaleString("id-ID")]] as [string, string][]) : []),
         ...(m.finishReason ? ([["Berhenti karena", FINISH[m.finishReason] ?? m.finishReason]] as [string, string][]) : []),
         ["Panjang", `${m.content.length.toLocaleString("id-ID")} karakter`],

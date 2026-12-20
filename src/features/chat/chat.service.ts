@@ -17,7 +17,7 @@ import { REMINDER_GUIDE, reminderToolDefinitions } from "../tools/reminder-tools
 import { batchToolDefinitions } from "../tools/batch-tools";
 import { contentSearchDefinitions } from "../tools/content-search";
 import { PLAN_GUIDE, planToolDefinitions } from "../tools/plan-tools";
-import { GITHUB_GUIDE, githubToolDefinitions } from "../github/tools";
+import { GITHUB_GUIDE, githubContextNote, githubToolDefinitions } from "../github/tools";
 import { githubReady, useGitHub } from "../github/auth";
 import { parseLeakedCalls } from "./leaked-calls";
 import { memoriesForPrompt, memoryBlock } from "../memory/memory";
@@ -477,13 +477,15 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     const toolNames = new Set(allTools.map((t) => t.function.name));
     const guides = [
       allTools.length ? WORK_GUIDE : "",
-      webTools.length ? (forceWeb ? `${TOOL_GUIDE}\n\n${FORCE_WEB_NOTE}` : TOOL_GUIDE) : "",
+      webTools.length ? TOOL_GUIDE : "",
       phoneTools.length ? `${phoneGuide(phone)}${phone.files === "on" ? `\n${WRITE_GUIDE}` : ""}` : "",
       memoryTools.length ? memoryGuide(settings.memoryAuto) : "",
       githubTools.length ? GITHUB_GUIDE : "",
       reminderTools.length || planTools.length ? `More tools:\n${[reminderTools.length ? REMINDER_GUIDE : "", planTools.length ? PLAN_GUIDE : ""].filter(Boolean).join("\n")}` : "",
     ].filter(Boolean);
     const memory = memoryBlock(await memoriesForPrompt(userMsg?.role === "user" ? userMsg.content : ""));
+    // Catatan yang berubah per pesan ikut blok konteks aplikasi, bukan prompt sistem (cache prompt).
+    const appNotes = [webTools.length && forceWeb ? FORCE_WEB_NOTE : "", githubTools.length ? await githubContextNote(conv.id) : ""].filter(Boolean);
     const ctx = buildContext({
       attachments,
       appVersion: __APP_VERSION__,
@@ -493,6 +495,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       memory,
       voice: isNative,
       github: ghAvail,
+      appNotes,
       toolMemo: phoneMemo,
       inlineImages: settings.inlineImages,
       path,
@@ -856,6 +859,8 @@ function addUsage(a: TokenUsage | null, b: TokenUsage | null): TokenUsage | null
     promptTokens: sum(a.promptTokens, b.promptTokens),
     completionTokens: sum(a.completionTokens, b.completionTokens),
     totalTokens: sum(a.totalTokens, b.totalTokens),
+    cachedTokens: sum(a.cachedTokens, b.cachedTokens),
+    requests: sum(a.requests, b.requests),
   };
 }
 

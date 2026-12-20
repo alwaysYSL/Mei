@@ -49,7 +49,7 @@ export function memoryToolDefinitions(): WireTool[] {
 
 export function memoryGuide(auto: boolean): string {
   return `Memory: you remember facts about the user across chats (see "What you
-remember" above). Use remember/forget/recall.
+remember" in the app context block). Use remember/forget/recall.
 - ${auto ? `Save on your own when the user states a lasting preference, a
   project, a person, or a routine that will help in later chats. Do not
   save small talk, one-off requests, or things already remembered.` : `Save only when the user asks you to remember something.`}

@@ -77,13 +77,12 @@ export function githubToolDefinitions(): WireTool[] {
       "gh_commit",
       `Commit all workspace changes. First commit: a new branch "${BRANCH_PREFIX}…" and a pull request to the default branch. Later commits in this chat go to the same pull request. The user approves on a card and can edit the names.`,
       {
-        message: s("Commit message: a short summary line, optionally a blank line and details. Follow the repo's commit style."),
+        message: s("Commit message: a short summary line, optionally a blank line and details. Follow the repo's commit style. If omitted, the app suggests one and the user can edit it on the card."),
         branch: s(`Branch name for a new pull request, e.g. "fix-stop-button" (the app adds ${BRANCH_PREFIX}). Optional.`),
         pr_title: s("Pull request title. Optional: the first line of the message."),
         pr_body: s("Pull request description: what changed and why. Optional."),
         ignore_conflicts: { type: "boolean", description: "Commit even though the base branch changed the same files (only if the user chose it)." },
       },
-      ["message"],
     ),
     fn("gh_pr", "Read a pull request (state, checks, changed files, review comments), or list open pull requests without number.", { repo: repoArg, number: n("Pull request number. Optional.") }),
     fn("gh_merge", "Merge a pull request after its checks pass. The user approves on a card.", { repo: repoArg, number: n("Pull request number."), method: { type: "string", enum: ["squash", "merge", "rebase"], description: "Optional: the repo's preferred method." } }, ["number"]),
@@ -98,7 +97,29 @@ export function githubToolDefinitions(): WireTool[] {
   ];
 }
 
+/**
+ * Keadaan GitHub untuk blok konteks aplikasi (v1.8): repo yang diizinkan dan workspace chat ini, agar
+ * Mei tidak perlu memanggil gh_repos/gh_workspace dulu. Tidak pernah melempar; tanpa jaringan hanya
+ * memakai data yang sudah ada.
+ */
+export async function githubContextNote(conversationId: string): Promise<string> {
+  const lines: string[] = [];
+  const repos = await Promise.race([listRepos().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+  if (repos) lines.push(repos.length ? `GitHub repositories you may open: ${repos.map((r) => `${r.fullName} (default ${r.defaultBranch})`).join(", ")}.` : "GitHub: no repository is allowed yet.");
+  const ws = await getWorkspace(conversationId).catch(() => null);
+  if (ws) {
+    const files = Object.entries(ws.files);
+    lines.push(
+      `This chat's GitHub workspace: ${ws.repo}, based on ${ws.base} at ${sha7(ws.baseSha)}${ws.prNumber ? `, pull request #${ws.prNumber} (${ws.branch})` : ""}. ${
+        files.length ? `Uncommitted changes: ${files.map(([p, c]) => `${c.status} ${p}`).join(", ")}.` : "No uncommitted changes."
+      }`,
+    );
+  }
+  return lines.join("\n");
+}
+
 export const GITHUB_GUIDE = `GitHub tools: you can read and change code in the user's GitHub repositories (only those the user allowed).
+- The app context block lists the allowed repositories and this chat's workspace; you do not need gh_repos or gh_workspace just to learn them.
 - Changes go to this chat's workspace first (nothing changes on GitHub). gh_commit makes one commit on a new branch "${BRANCH_PREFIX}…" and opens a pull request; later commits in this chat go to that pull request. You never push to the default branch.
 - Always gh_read a file before gh_edit. Keep edits small and exact; copy old_text from gh_read without the line-number prefix. Use gh_search to find code.
 - After editing, briefly say what changed; the app shows the diff. Commit only when the user asks for it or agrees (then call gh_commit; the user approves on a card).
@@ -469,6 +490,13 @@ async function run(name: string, a: Record<string, unknown>, ctx: ToolContext): 
   throw new ToolErr(`Unknown tool ${name}.`);
 }
 
+function defaultMessage(files: { path: string; status: string }[]): string {
+  const verb = (s: string) => (s === "added" ? "Tambah" : s === "deleted" ? "Hapus" : "Ubah");
+  if (files.length === 1) return `${verb(files[0].status)} ${files[0].path}`;
+  const kinds = new Set(files.map((f) => f.status));
+  return `${kinds.size === 1 ? verb(files[0].status) : "Ubah"} ${files.length} file`;
+}
+
 async function commitTool(a: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
   const saved = await getWorkspace(ctx.conversationId!);
   if (!saved || !pendingCount(saved)) throw new ToolErr("There are no uncommitted changes in this chat.");
@@ -490,8 +518,8 @@ async function commitTool(a: Record<string, unknown>, ctx: ToolContext): Promise
       step: { status: "done", summary: `${pf.conflicts.length} file bentrok`, output: { type: "gh-conflict", repo: ws.repo, base: ws.base, paths: pf.conflicts } },
     };
   }
-  const message = String(a.message ?? "").trim();
-  if (!message) throw new ToolErr("message is empty.");
+  // Tanpa pesan (misalnya dipaksa tombol Commit): usulan dari daftar file; pengguna bisa mengubahnya.
+  const message = String(a.message ?? "").trim() || defaultMessage(pf.files);
   const existing = !!(ws.branch && ws.prNumber);
   const fields: NonNullable<Approval["gh"]>["fields"] = existing
     ? [{ key: "message", label: "Commit", value: message, multiline: true }]

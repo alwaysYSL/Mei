@@ -105,6 +105,10 @@ export interface TokenUsage {
   promptTokens?: number;
   completionTokens?: number;
   totalTokens?: number;
+  /** Token masuk yang diambil dari cache prompt provider (v1.8), jika dilaporkan. */
+  cachedTokens?: number;
+  /** Jumlah permintaan ke model untuk jawaban ini (v1.8). */
+  requests?: number;
 }
 
 export interface MessageError {

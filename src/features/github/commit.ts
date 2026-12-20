@@ -80,15 +80,15 @@ export async function preflight(ws: GhWorkspace): Promise<Preflight> {
   return { latestSha, conflicts, secrets: [...new Set(secrets)], files };
 }
 
-/** Nama branch yang aman: awalan mei/, huruf kecil, angka, tanda hubung, garis miring. */
+/** Nama branch yang aman: awalan mei/, lalu huruf kecil, angka, dan tanda hubung. */
 export function branchName(raw: string): string {
   let s = raw.trim().toLowerCase();
   if (s.startsWith(BRANCH_PREFIX)) s = s.slice(BRANCH_PREFIX.length);
   s = s
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9/_-]+/g, "-")
-    .replace(/\/{2,}/g, "/")
+    // Tanpa garis miring: nama dari pesan commit sering berisi path file.
+    .replace(/[^a-z0-9_-]+/g, "-")
     .replace(/-{2,}/g, "-")
     .replace(/(^[-/.]+|[-/.]+$)/g, "")
     .replace(/\.lock$/, "")
