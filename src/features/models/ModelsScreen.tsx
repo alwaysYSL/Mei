@@ -142,7 +142,7 @@ function ModelRow({ m, isDefault, providerLabel, now }: { m: Model; isDefault: b
         </button>
       ) : (
         <>
-          {isDefault && <span className="mr-1 shrink-0 rounded-full bg-fg px-2 py-0.5 text-[11.5px] font-semibold text-on-accent">Default</span>}
+          {isDefault && <span className="mr-1 shrink-0 rounded-full bg-ac-model px-2 py-0.5 text-[11.5px] font-semibold text-on-ac-model">Default</span>}
           <button
             type="button"
             aria-label={m.favorite ? "Hapus dari favorit" : "Jadikan favorit"}
@@ -153,7 +153,7 @@ function ModelRow({ m, isDefault, providerLabel, now }: { m: Model; isDefault: b
             }}
             className="ripple grid w-14 shrink-0 place-items-center self-stretch"
           >
-            <Star size={19} className={m.favorite ? "fill-warn text-warn" : "text-muted"} />
+            <Star size={19} className={m.favorite ? "fill-ac-star text-ac-star" : "text-muted"} />
           </button>
         </>
       )}

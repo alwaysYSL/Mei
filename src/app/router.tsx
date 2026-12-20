@@ -16,6 +16,7 @@ export const router = createBrowserRouter([
       { path: "c/:id", lazy: () => loadChat().then((m) => ({ Component: m.ChatRoute })) },
       { path: "settings", lazy: () => import("../features/settings/SettingsScreen").then((m) => ({ Component: m.SettingsScreen })) },
       { path: "settings/appearance", lazy: () => import("../features/settings/PreferenceScreens").then((m) => ({ Component: m.AppearanceScreen })) },
+      { path: "settings/appearance/accent", lazy: () => import("../features/settings/AccentScreens").then((m) => ({ Component: m.AccentPartsScreen })) },
       { path: "settings/chat", lazy: () => import("../features/settings/PreferenceScreens").then((m) => ({ Component: m.ChatPrefsScreen })) },
       { path: "settings/personal", lazy: () => import("../features/settings/PreferenceScreens").then((m) => ({ Component: m.PersonalScreen })) },
       { path: "settings/about", lazy: () => import("../features/settings/PreferenceScreens").then((m) => ({ Component: m.AboutScreen })) },

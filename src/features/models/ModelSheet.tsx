@@ -130,7 +130,7 @@ export function ModelSheet() {
                   {soon && <span className="text-warn"> · berakhir {formatSunset(soon)}</span>}
                 </span>
               </span>
-              {on && <Check size={19} className="shrink-0" />}
+              {on && <Check size={19} className="shrink-0 text-ac-model" />}
             </button>
           );
         })}

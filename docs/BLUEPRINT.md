@@ -1097,7 +1097,7 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 | v1.6 | Mei membaca foto: teks di foto (OCR) dan label objek di HP untuk pencarian galeri (15.O). Pemantauan, jadwal, dan ringkasan pagi dipindah ke Opsional (15.K) |
 | v1.7 | Alur respon baru: blok Aktivitas, jawaban akhir terpisah, batas per putaran dan Lanjutkan, `find_files` dengan total, kartu visual, sumber sebagai ikon situs dan bottom sheet (15.R). |
 | v1.8 | GitHub: masuk dengan GitHub App, membaca dan mencari kode, workspace per chat, commit ke branch baru + PR, CI, merge, issue (15.S) |
-| v1.9 | Tampilan baru: pengaturan gaya bersih, pemilih model per provider, layar utama "hari ini" (15.T) |
+| v1.9 | Tampilan baru: pengaturan gaya bersih, pemilih model per provider, layar utama "hari ini", warna aksen (15.T) |
 | v1.10 | Komputer Mei: VPS milik pengguna dengan agen `mei-agent` (15.Q, ditunda dari v1.7) |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
 
@@ -1464,6 +1464,7 @@ Dari mockup "Pengaturan baru" (`mockups-setelan`, 26 layar + 4 pilihan layar uta
 2. **Sheet dan dialog.** Satu jarak tepi 20 px untuk semua sheet; baris aksi selebar penuh. Dialog tepat di tengah layar.
 3. **Model per provider.** Layar Model: chip provider dengan jumlah model (pilihan terakhir diingat di HP ini, `modelsProvider`) dan segmen Semua · Favorit · Gratis · Tersembunyi; tekan lama untuk menyembunyikan. Sheet pilih model: chip Favorit · Terakhir · per provider, dibuka di Favorit; cari selalu ke semua provider. "Terakhir" = 5 model terakhir yang dipilih (`recentModels`, hanya di HP ini).
 4. **Layar utama.** Empat kartu saran diganti: maksimal 2 ubin hari ini (pengingat, kalender, PR milik Mei, Sampah) dan 2 chat terakhir. Ubin hanya dari data di HP dan hanya tampil jika ada isinya; tidak ada request ke model sampai ubin diketuk. Ubin PR membuka chat PR-nya (tombol Merge ada di kartu PR), bukan langsung me-merge. Pilihan lain yang ditolak: hanya chat terakhir, hanya ubin, chip pintasan sendiri.
+5. **Warna aksen** (mockup `mockups-aksen`, 9 layar). Netral (bawaan), 7 warna palet, atau warna sendiri lewat bar Warna dan Kepekatan atau kode hex. Warna disesuaikan otomatis per tema agar terbaca. Aksen bisa dimatikan per bagian (10 bagian dalam 4 kelompok, halaman Bagian berwarna). Warna yang punya arti (hapus, sukses, peringatan) dan ikon aplikasi tidak berubah. Pengaturan `accent` dan `accentOff` ikut cadangan. Rincian di docs/DESIGN.md 2.
 
 ### K. Opsional (tidak dijadwalkan)
 

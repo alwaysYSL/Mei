@@ -101,7 +101,7 @@ export function ChoiceTiles<T extends string | number>({
           >
             <span
               className={`grid w-full place-items-center ${tall ? "h-[92px]" : "h-[76px]"} ${
-                on ? "rounded-[40px] bg-fg text-on-accent" : "rounded-[20px] bg-surface text-muted"
+                on ? "rounded-[40px] bg-ac-ctrl text-on-ac-ctrl" : "rounded-[20px] bg-surface text-muted"
               }`}
             >
               {o.icon}
@@ -148,7 +148,7 @@ export function StatusTile({ icon, label, sub, control, warn = false }: { icon: 
 export function Progress({ value, className = "" }: { value: number; className?: string }) {
   return (
     <div className={`h-1.5 overflow-hidden rounded-[3px] bg-surface-2 ${className}`}>
-      <i className="block h-full origin-left rounded-[3px] bg-fg transition-transform duration-500" style={{ transform: `scaleX(${Math.max(0, Math.min(1, value))})` }} />
+      <i className="block h-full origin-left rounded-[3px] bg-ac-ctrl transition-transform duration-500" style={{ transform: `scaleX(${Math.max(0, Math.min(1, value))})` }} />
     </div>
   );
 }
@@ -181,7 +181,7 @@ export function Chips<T extends string>({
               haptic.tap();
               onChange(o.value);
             }}
-            className={`shrink-0 rounded-full px-3.5 py-2 text-[14px] whitespace-nowrap ${on ? "bg-fg font-semibold text-on-accent" : "bg-surface text-muted"}`}
+            className={`shrink-0 rounded-full px-3.5 py-2 text-[14px] whitespace-nowrap ${on ? "bg-ac-ctrl font-semibold text-on-ac-ctrl" : "bg-surface text-muted"}`}
           >
             {o.label}
           </button>

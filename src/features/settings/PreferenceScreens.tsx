@@ -1,5 +1,6 @@
 import { App } from "@capacitor/app";
 import { SCALES, updateSub, useAppVersion, useUpdateCheck } from "./settings-shared";
+import { AccentPalette } from "./AccentScreens";
 import { BatteryCharging, Code, FileText, Heading, Image, ListOrdered, Moon, MonitorSmartphone, PenLine, RefreshCw, ShieldCheck, Sparkles, Sun, User, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
@@ -59,11 +60,11 @@ function ScaleSlider({ value, onChange }: { value: TextScale; onChange: (v: Text
         className="relative h-9 touch-none select-none"
       >
         <div className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2 overflow-hidden rounded-md bg-surface-2">
-          <i className="block h-full origin-left bg-fg transition-transform duration-200" style={{ transform: `scaleX(${pct / 100})` }} />
+          <i className="block h-full origin-left bg-ac-ctrl transition-transform duration-200" style={{ transform: `scaleX(${pct / 100})` }} />
         </div>
         {/* Penanda digeser dengan transform: persen translateX mengacu ke lebar pembungkus = lebar slider. */}
         <span className="pointer-events-none absolute inset-0 transition-transform duration-200" style={{ transform: `translateX(${pct}%)` }}>
-          <span className="absolute top-1/2 left-0 h-7 w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-[3px] bg-fg" />
+          <span className="absolute top-1/2 left-0 h-7 w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-[3px] bg-ac-ctrl" />
         </span>
       </div>
       <div className="mt-1 flex justify-between text-[12px] text-muted">
@@ -94,6 +95,7 @@ export function AppearanceScreen() {
             ]}
           />
         </Section>
+        <AccentPalette />
         <Section label="Ukuran teks">
           <div className="rounded-[20px] bg-surface p-[18px]">
             <ScaleSlider value={settings.textScale} onChange={set("textScale")} />

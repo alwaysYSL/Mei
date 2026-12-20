@@ -63,7 +63,7 @@
 }
 .mei-md input[type="checkbox"] {
   margin-right: 0.4em;
-  accent-color: var(--fg);
+  accent-color: var(--ac-ctrl);
 }
 
 .mei-md hr {
@@ -179,7 +179,7 @@
   height: 16px;
   margin-left: 3px;
   border-radius: 2px;
-  background: var(--fg);
+  background: var(--ac-link);
   vertical-align: -3px;
   animation: mei-caret 1s steps(1) infinite;
 }
@@ -194,6 +194,14 @@
   }
 }
 
+/* Link di jawaban memakai warna aksen (v1.9); garis bawahnya warna aksen yang lebih redup. */
+.mei-md [data-streamdown="link"] {
+  color: var(--ac-link);
+}
+:root[data-accent]:not([data-ac-off~="link"]) .mei-link {
+  text-decoration-color: var(--ac-soft);
+}
+
 /* Sitasi [n] ke sumber internet (docs/BLUEPRINT.md 15.E). */
 .mei-md a.mei-cite {
   display: inline-grid;
@@ -203,8 +211,8 @@
   margin-left: 2px;
   padding: 0 4px;
   border-radius: 6px;
-  background: var(--surface-2);
-  color: var(--fg);
+  background: var(--ac-link-soft);
+  color: var(--ac-link);
   font-size: 10.5px;
   font-weight: 600;
   line-height: 1;

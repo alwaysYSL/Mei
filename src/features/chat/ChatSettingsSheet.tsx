@@ -71,7 +71,7 @@ function ChatSettingsForm({ conversation, model, onDone }: { conversation: Conve
                   key={o.value || "default"}
                   type="button"
                   onClick={() => setEffort(o.value)}
-                  className={`rounded-full px-3.5 py-2 text-[13.5px] ${effort === o.value ? "bg-fg font-semibold text-on-accent" : "bg-surface text-muted"}`}
+                  className={`rounded-full px-3.5 py-2 text-[13.5px] ${effort === o.value ? "bg-ac-ctrl font-semibold text-on-ac-ctrl" : "bg-surface text-muted"}`}
                 >
                   {o.label}
                 </button>

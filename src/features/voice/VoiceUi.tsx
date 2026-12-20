@@ -87,7 +87,7 @@ export function HoldMic({ state }: { state: VoiceState }) {
         <ChevronUp size={16} />
       </div>
       <div
-        className="anim-pop pointer-events-none absolute right-[-8px] bottom-[-8px] grid size-[72px] place-items-center rounded-full bg-fg text-on-accent shadow-[0_0_0_10px_rgb(237_237_237/0.08),0_0_0_22px_rgb(237_237_237/0.04)]"
+        className="anim-pop pointer-events-none absolute right-[-8px] bottom-[-8px] grid size-[72px] place-items-center rounded-full bg-ac-send text-on-ac-send shadow-[0_0_0_10px_rgb(237_237_237/0.08),0_0_0_22px_rgb(237_237_237/0.04)]"
         style={{ transform: `translate(${-left * 0.5}px, ${-up * 0.5}px)` }}
       >
         <Mic size={28} strokeWidth={2} />
@@ -110,7 +110,7 @@ export function LockedBar({ state, onCancel, onDone, onSend }: { state: VoiceSta
       <button type="button" onClick={onDone} className="ripple flex h-9 shrink-0 items-center gap-1.5 rounded-pill border border-line px-3.5 text-[13px]">
         <Check size={15} /> Selesai
       </button>
-      <button type="button" aria-label="Kirim" onClick={onSend} className="press grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent">
+      <button type="button" aria-label="Kirim" onClick={onSend} className="press grid size-10 shrink-0 place-items-center rounded-full bg-ac-send text-on-ac-send">
         <ArrowUp size={20} strokeWidth={2.2} />
       </button>
     </div>

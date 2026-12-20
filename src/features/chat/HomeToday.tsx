@@ -173,7 +173,7 @@ export function HomeToday() {
               onClick={t.onTap}
               className="ripple press flex min-h-[92px] flex-col justify-between gap-2.5 rounded-[20px] bg-surface px-3.5 pt-3.5 pb-3 text-left"
             >
-              <span className={t.ok ? "text-ok" : t.warn ? "text-warn" : "text-muted"}>{t.icon}</span>
+              <span className={t.warn ? "text-warn" : t.ok ? "text-ac-home-ok" : "text-ac-home"}>{t.icon}</span>
               <span className="min-w-0">
                 <span className="block truncate text-[14.5px] font-semibold">{t.label}</span>
                 <span className="block truncate text-[12.5px] text-muted">{t.sub}</span>

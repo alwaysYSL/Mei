@@ -59,6 +59,26 @@ Versi 1.0 · 15 Desember 2026
 | `--ok` | `#2DA44E` |
 | `--scrim` | `rgba(0,0,0,.35)` |
 
+### Warna aksen (v1.9)
+
+Bawaannya **Netral**: semua yang "aktif" atau "terpilih" memakai `--fg` seperti sebelumnya. Di Pengaturan → Tampilan pengguna bisa memilih 7 warna palet atau warna sendiri (`src/core/theme/accent.ts`).
+
+| Palet | Gelap | Terang |
+|---|---|---|
+| Biru | `#4C8DFF` | `#2563EB` |
+| Ungu | `#A48BFF` | `#6D4AE8` |
+| Merah muda | `#FF7AA8` | `#C92A65` |
+| Oranye | `#FF8F40` | `#B4500B` |
+| Kuning | `#F5C542` | `#8A5A00` |
+| Hijau | `#4CD483` | `#15803D` |
+| Toska | `#33C9C9` | `#0E7C7C` |
+
+- Merah tidak ada di palet (dipakai untuk hapus dan error). Warna sendiri yang mirip merah mendapat catatan.
+- Warna sendiri: bar Warna (hue OKLCH) dan Kepekatan, atau kode hex. Untuk setiap tema, kecerahan digeser di OKLCH sampai kontrasnya dengan latar minimal 4,5 : 1; teks di atas aksen hitam (`#141414`) atau putih, mana yang lebih kontras.
+- Token: `--ac`, `--on-ac`, `--ac-soft` (latar tipis: sitasi, teks terpilih, garis bawah link), `--ac-bubble` (gelembung pengguna). Setiap bagian punya variabel sendiri (`--ac-send`, `--ac-mark`, `--ac-link`, `--ac-chart`, `--ac-card`, `--ac-ctrl`, `--ac-model`, `--ac-star`, `--ac-home`) yang kembali netral jika namanya ada di `data-ac-off` pada `<html>`.
+- Bagian berwarna (bisa dimatikan satu per satu): tombol kirim, mic, dan Internet; tanda Mei (titik tengah saat hidup) dan kilau; link, sitasi, dan kursor stream; grafik kartu visual; tombol, centang, dan progres di kartu aksi; sakelar, segmen, chip, ubin pilihan, dan bilah; bintang, centang, dan badge model; gelembung pesan pengguna; ikon ubin layar utama; kursor ketik dan teks terpilih.
+- Tetap: `--danger`, `--ok`, `--warn` dan kartu persetujuan kuning, teks isi, header, ikon baris pengaturan, warna jenis file, inisial provider, ikon situs, toast. Ikon aplikasi tidak berubah.
+
 ### Kontras
 
 | Pasangan | Rasio | WCAG |
@@ -157,7 +177,7 @@ Tema Shiki: `github-dark-default` untuk mode gelap dan `github-light-default` un
 | Layar Model (v1.9) | Cari, chip provider dengan jumlah model ("Kenari · 95", provider terakhir diingat), segmen Semua · Favorit · Gratis · Tersembunyi. Ketuk = model default, bintang = favorit, tekan lama = sembunyikan atau tampilkan lagi |
 | Sheet (v1.9) | Jarak tepi 20 px yang sama untuk judul dan isi; baris aksi selebar penuh (ikon + judul + keterangan) |
 | Dialog (v1.9) | Tepat di tengah layar (di atas keyboard jika muncul), sudut 28 px, lebar maks. 380 px |
-| Toggle | 44 × 26 px. Aktif: latar `--fg`, kenop `--bg` |
+| Toggle | 44 × 26 px. Aktif: latar `--ac-ctrl` (Netral: `--fg`), kenop `--on-ac-ctrl` |
 | Badge Gratis | Latar `--fg`, teks `--bg`. Badge lain (PIKIR, VISI): latar `--surface-2`, teks `--muted` |
 
 ### Tanda Mei

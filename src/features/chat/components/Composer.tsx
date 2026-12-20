@@ -255,7 +255,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
                 aria-pressed={webOn}
                 onClick={() => void toggleWeb()}
                 className={`ripple flex h-[34px] items-center gap-1.5 rounded-pill border pr-3 pl-2.5 text-[13px] transition-colors duration-200 ${
-                  webOn ? "border-transparent bg-fg font-semibold text-on-accent" : `border-line text-muted ${toolCapable ? "" : "opacity-50"}`
+                  webOn ? "border-transparent bg-ac-send font-semibold text-on-ac-send" : `border-line text-muted ${toolCapable ? "" : "opacity-50"}`
                 }`}
               >
                 <Globe size={16} strokeWidth={1.9} />
@@ -278,7 +278,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
                 haptic.tap();
                 void stopConversation(conversationId);
               }}
-              className="press anim-pop grid size-10 shrink-0 place-items-center rounded-full bg-fg text-on-accent"
+              className="press anim-pop grid size-10 shrink-0 place-items-center rounded-full bg-ac-send text-on-ac-send"
             >
               <Square size={14} fill="currentColor" />
             </button>
@@ -291,7 +291,7 @@ export function Composer({ conversationId }: { conversationId: string | null }) 
               {...(voiceOn ? voice.handlers : {})}
               disabled={!canSend && !micMode}
               className={`press grid size-10 shrink-0 touch-none place-items-center rounded-full transition-[opacity,transform] duration-200 select-none disabled:opacity-30 ${
-                micMode || listening ? "bg-surface-2 text-fg" : "bg-fg text-on-accent"
+                micMode || listening ? "bg-surface-2 text-fg" : "bg-ac-send text-on-ac-send"
               } ${canSend || micMode || listening ? "scale-100" : "scale-90"} ${listening ? "opacity-0" : ""}`}
             >
               {micMode ? <Mic size={20} strokeWidth={2} /> : <ArrowUp size={20} strokeWidth={2.2} />}

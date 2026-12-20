@@ -76,6 +76,44 @@
   color-scheme: dark;
 }
 
+/* Warna aksen (v1.9, docs/DESIGN.md 2). --ac, --on-ac, --ac-soft, dan --ac-bubble diisi dari
+   useApplyTheme (src/core/theme/accent.ts); tanpa aksen (Netral) semuanya sama dengan sebelumnya.
+   Setiap bagian punya variabelnya sendiri, dan kembali netral jika namanya ada di data-ac-off. */
+:root {
+  --ac: var(--fg);
+  --on-ac: var(--on-accent);
+  --ac-soft: var(--surface-2);
+  --ac-send: var(--ac);
+  --on-ac-send: var(--on-ac);
+  --ac-mark: var(--ac);
+  --ac-link: var(--ac);
+  --ac-link-soft: var(--ac-soft);
+  --ac-chart: var(--ac);
+  --on-ac-chart: var(--on-ac);
+  --ac-card: var(--ac);
+  --on-ac-card: var(--on-ac);
+  --ac-ctrl: var(--ac);
+  --on-ac-ctrl: var(--on-ac);
+  --ac-model: var(--ac);
+  --on-ac-model: var(--on-ac);
+  /* Tanpa aksen, bintang favorit tetap kuning dan ikon ubin layar utama tetap abu-abu/hijau. */
+  --ac-star: var(--warn);
+  --ac-home: var(--muted);
+  --ac-home-ok: var(--ok);
+}
+:root[data-ac-off~="send"] { --ac-send: var(--fg); --on-ac-send: var(--on-accent); }
+:root[data-ac-off~="mark"] { --ac-mark: var(--fg); }
+:root[data-ac-off~="link"] { --ac-link: var(--fg); --ac-link-soft: var(--surface-2); }
+:root[data-ac-off~="chart"] { --ac-chart: var(--fg); --on-ac-chart: var(--on-accent); }
+:root[data-ac-off~="card"] { --ac-card: var(--fg); --on-ac-card: var(--on-accent); }
+:root[data-ac-off~="ctrl"] { --ac-ctrl: var(--fg); --on-ac-ctrl: var(--on-accent); }
+:root[data-ac-off~="model"] { --ac-model: var(--fg); --on-ac-model: var(--on-accent); }
+:root[data-accent]:not([data-ac-off~="model"]) { --ac-star: var(--ac); }
+:root[data-accent]:not([data-ac-off~="home"]) { --ac-home: var(--ac); --ac-home-ok: var(--ac); }
+:root[data-accent]:not([data-ac-off~="bubble"]) { --user-bg: var(--ac-bubble); }
+:root[data-accent]:not([data-ac-off~="caret"]) { caret-color: var(--ac); }
+:root[data-accent]:not([data-ac-off~="caret"]) ::selection { background: var(--ac-soft); }
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-enter: 1ms;
@@ -101,6 +139,21 @@
   --color-danger: var(--danger);
   --color-ok: var(--ok);
   --color-scrim: var(--scrim);
+  --color-ac-send: var(--ac-send);
+  --color-on-ac-send: var(--on-ac-send);
+  --color-ac-mark: var(--ac-mark);
+  --color-ac-link: var(--ac-link);
+  --color-ac-chart: var(--ac-chart);
+  --color-on-ac-chart: var(--on-ac-chart);
+  --color-ac-card: var(--ac-card);
+  --color-on-ac-card: var(--on-ac-card);
+  --color-ac-ctrl: var(--ac-ctrl);
+  --color-on-ac-ctrl: var(--on-ac-ctrl);
+  --color-ac-model: var(--ac-model);
+  --color-on-ac-model: var(--on-ac-model);
+  --color-ac-star: var(--ac-star);
+  --color-ac-home: var(--ac-home);
+  --color-ac-home-ok: var(--ac-home-ok);
 
   --radius-pill: var(--r-pill);
   --radius-lg: var(--r-lg);
@@ -234,7 +287,7 @@ pre {
 
 /* Kalimat berkilau saat Mei belum menulis (mockup v1.2 nomor 22). Hanya posisi gradien yang bergerak. */
 .mei-shimmer {
-  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 38%, var(--fg) 50%, var(--muted) 62%, var(--muted) 100%);
+  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 38%, var(--ac-mark) 50%, var(--muted) 62%, var(--muted) 100%);
   background-size: 250% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -264,7 +317,7 @@ pre {
   top: 0;
   bottom: 0;
   width: 40%;
-  background: linear-gradient(90deg, transparent, var(--fg), transparent);
+  background: linear-gradient(90deg, transparent, var(--ac-mark), transparent);
   animation: composer-glow 1.8s var(--ease-standard) infinite alternate;
 }
 @keyframes composer-glow {

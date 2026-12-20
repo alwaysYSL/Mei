@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { db } from "../../core/db/db";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { Group, Row } from "../../components/ui/list";
+import { accentLabel } from "../../core/theme/accent";
 import { MeiMark } from "../../components/ui/MeiMark";
 import { removeSampleConversations, seedSampleConversations } from "../../core/db/repositories/conversations";
 import { useModel, useProviders } from "../../core/db/repositories/providers";
@@ -69,7 +70,7 @@ export function SettingsScreen() {
 
       <main className="pb-safe min-h-0 flex-1 overflow-y-auto pb-8">
         <Group label="Aplikasi" className="[&>h2]:mt-1.5">
-          <Row icon={<SunMoon size={20} />} label="Tampilan" sub={`${THEME_LABEL[settings.theme]} · teks ${scaleLabel(settings.textScale).toLowerCase()}`} onClick={() => navigate("/settings/appearance")} />
+          <Row icon={<SunMoon size={20} />} label="Tampilan" sub={[THEME_LABEL[settings.theme], settings.accent ? accentLabel(settings.accent).toLowerCase() : "", `teks ${scaleLabel(settings.textScale).toLowerCase()}`].filter(Boolean).join(" · ")} onClick={() => navigate("/settings/appearance")} />
           <Row icon={<MessageSquare size={20} />} label="Chat" sub={chatSummary(settings)} onClick={() => navigate("/settings/chat")} />
         </Group>
 
