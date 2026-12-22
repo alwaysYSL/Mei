@@ -15,6 +15,9 @@ import { ListSheetHost } from "../features/sources/SourcesSheet";
 import { ModelSheet } from "../features/models/ModelSheet";
 import { COPY } from "../features/persona/microcopy";
 import { checkForUpdate } from "../features/updates/updates";
+import { installUpdaterBridge, refreshUpdater } from "../features/updates/in-app";
+import { updater } from "../core/platform/updater";
+import type { UpdateInfo } from "../core/db/repositories/settings";
 import { preloadInBackground } from "./preload";
 import { installShareIntake } from "../features/phone/share-intake";
 import { purgeOldTrash } from "../features/phone/trash";
@@ -66,6 +69,18 @@ export function AppShell() {
     return () => clearTimeout(t);
   }, []);
   useEffect(() => installAutoRetry(), []);
+  // Update dari dalam aplikasi (docs/BLUEPRINT.md 15.V).
+  const update = useRef<UpdateInfo | null>(null);
+  const available = settings?.availableUpdate ?? null;
+  useEffect(() => {
+    update.current = available;
+    void refreshUpdater(available);
+  }, [available]);
+  useEffect(() => installUpdaterBridge(() => update.current), []);
+  const autoUpdate = settings ? settings.checkUpdates && settings.autoUpdate : null;
+  useEffect(() => {
+    if (autoUpdate !== null) void updater.policy(autoUpdate).catch(() => {});
+  }, [autoUpdate]);
   useEffect(() => installBackgroundWork((id) => navigate(`/c/${id}`), () => void offerBatteryException()), [navigate]);
 
   // Layar chat, KaTeX, dan highlighter kode dimuat setelah intro selesai dan aplikasi tenang,

@@ -48,6 +48,12 @@
 
         <!-- v1.6: model ML Kit (teks dan label foto) diunduh Play Services saat aplikasi dipasang. -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr,ica" />
+        <!-- Update dari dalam aplikasi (docs/BLUEPRINT.md 15.V): hasil pemasangan dan selesainya update. -->
+        <receiver android:name=".UpdateReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -60,6 +66,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Memasang update Mei sendiri (v1.10). Android meminta pengguna mengizinkannya sekali. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Update tanpa dialog di Android 12+ jika Mei yang memasang versi sebelumnya. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Tetap berjalan saat Mei menjawab di latar belakang. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

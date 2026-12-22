@@ -1,7 +1,7 @@
 import { App } from "@capacitor/app";
 import { SCALES, updateSub, useAppVersion, useUpdateCheck } from "./settings-shared";
 import { AccentPalette } from "./AccentScreens";
-import { BatteryCharging, Code, FileText, Heading, Image, ListOrdered, Moon, MonitorSmartphone, PenLine, RefreshCw, ShieldCheck, Sparkles, Sun, User, Zap } from "lucide-react";
+import { BatteryCharging, Code, Download, FileText, Heading, Image, ListOrdered, Moon, MonitorSmartphone, PenLine, RefreshCw, ShieldCheck, Sparkles, Sun, User, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ScreenHeader } from "../../components/layout/ScreenHeader";
 import { inputClass } from "../../components/ui/classes";
@@ -14,6 +14,8 @@ import type { Persona } from "../../core/db/types";
 import { isNative } from "../../core/platform";
 import { haptic, openExternal } from "../../core/platform/native";
 import { isIgnoringBatteryOptimizations, openAppSettings, requestIgnoreBatteryOptimizations } from "../../core/platform/mei-system";
+import { updater, updaterAvailable } from "../../core/platform/updater";
+import { refreshUpdater, useUpdater } from "../updates/in-app";
 
 // Halaman pengaturan yang dipisah dari Pengaturan utama (v1.9, mockup "Pengaturan baru" nomor 3, 4, 5,
 // 20): Tampilan, Chat, Kamu dan Mei, Tentang Mei.
@@ -301,6 +303,14 @@ export function AboutScreen() {
   const version = useAppVersion();
   const update = useUpdateCheck();
   const [privacy, setPrivacy] = useState(false);
+  const info = useUpdater((s) => s.info);
+  // Izin pasang bisa berubah di pengaturan Android; baca ulang saat halaman dibuka dan saat kembali.
+  const available = settings?.availableUpdate ?? null;
+  useEffect(() => {
+    void refreshUpdater(available);
+    const h = App.addListener("resume", () => void refreshUpdater(available));
+    return () => void h.then((x) => x.remove());
+  }, [available]);
   if (!settings) return null;
   return (
     <div className="flex h-full flex-col">
@@ -318,6 +328,23 @@ export function AboutScreen() {
           <Row icon={<RefreshCw size={20} />} label="Cek otomatis" sub="Sekali sehari saat aplikasi dibuka">
             <Toggle label="Cek update otomatis" checked={settings.checkUpdates} onChange={set("checkUpdates")} />
           </Row>
+          {updaterAvailable && settings.checkUpdates && (
+            <Row
+              icon={<Download size={20} />}
+              label="Unduh otomatis"
+              sub={info?.silent ? "Lewat Wi-Fi, lalu dipasang saat Mei tidak dipakai" : "Lewat Wi-Fi, lalu tinggal ketuk Pasang"}
+            >
+              <Toggle label="Unduh update otomatis" checked={settings.autoUpdate} onChange={set("autoUpdate")} />
+            </Row>
+          )}
+          {updaterAvailable && (
+            <Row
+              icon={<ShieldCheck size={20} />}
+              label="Izin pasang update"
+              sub={!info ? "Memeriksa…" : info.canInstall ? (info.silent ? "Diizinkan · update tanpa dialog" : "Diizinkan") : "Belum diizinkan · ketuk untuk mengizinkan"}
+              onClick={() => void updater.openPermission().catch(() => {})}
+            />
+          )}
         </Group>
         <Group>
           <Row icon={<ShieldCheck size={20} />} label="Privasi" onClick={() => setPrivacy(true)} />

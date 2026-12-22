@@ -18,4 +18,18 @@ public class MainActivity extends BridgeActivity {
             getBridge().getWebView().setHorizontalScrollBarEnabled(false);
         }
     }
+
+    // Update dari dalam aplikasi: dialog pemasang hanya boleh dibuka saat Mei tampil, dan update tanpa
+    // dialog hanya dipasang saat Mei tidak tampil.
+    @Override
+    public void onResume() {
+        AppUpdater.foreground = true;
+        super.onResume();
+    }
+
+    @Override
+    public void onPause() {
+        AppUpdater.foreground = false;
+        super.onPause();
+    }
 }
