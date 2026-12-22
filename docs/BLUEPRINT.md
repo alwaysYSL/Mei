@@ -1081,8 +1081,9 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 
 ### Penomoran versi
 
-- `v1.x.0` untuk fitur baru, `v1.x.y` untuk perbaikan bug. Semua terpasang sebagai update di atas v1.0.0.
-- `v2.0.0` hanya untuk perubahan yang tidak cocok dengan versi lama, misalnya format cadangan atau database yang tidak bisa dibaca versi sebelumnya, atau tampilan yang dirombak total.
+- `v1.x.0` untuk fitur baru. Perbaikan bug menaikkan angka terakhir: `v1.x.1`, `v1.x.2`, dan seterusnya. Semua terpasang sebagai update di atas v1.0.0.
+- `v2.0.0` hanya untuk perubahan yang tidak cocok dengan versi lama: versi baru tidak bisa membaca data atau cadangan versi sebelumnya, aplikasi harus dipasang ulang (misalnya kunci signing atau application ID berubah), atau tampilan yang dirombak total. Menambah tabel database atau isi cadangan tidak termasuk; cadangan dari versi lebih baru memang ditolak versi lama.
+- Versi cadangan (`BACKUP_SCHEMA_VERSION`) terpisah dari versi database dan hanya naik jika isi cadangan berubah.
 - "v2" tidak lagi dipakai sebagai label perencanaan.
 
 ### Urutan implementasi
@@ -1473,7 +1474,7 @@ Dua pesan di satu chat GitHub (DeepSeek V4.1 Flash lewat Kenari) menghabiskan Rp
 - Percakapan alat jawaban lama (panggilan dan hasilnya) tidak dikirim lagi. Isi file yang sudah dibaca hilang dari konteks.
 
 Perbaikan: permintaan pertama pesan baru dibuat menjadi lanjutan persis dari permintaan terakhir pesan sebelumnya.
-1. Tabel `promptLog` (schema 8, hanya di HP, tidak ikut cadangan) menyimpan, per jawaban, blok konteks yang ditempel di pesan user induknya dan percakapan alatnya (tanpa gambar, argumen alat mentah, hasil alat utuh). Riwayat dikirim ulang dari situ. Blok lama yang memuat ingatan yang sudah diubah, dihapus, atau kedaluwarsa tidak dikirim lagi.
+1. Tabel `promptLog` (database versi 8, hanya di HP, tidak ikut cadangan; versi cadangan tetap 7, jadi cadangan dari 1.9.1 masih bisa diimpor ke 1.9.0) menyimpan, per jawaban, blok konteks yang ditempel di pesan user induknya dan percakapan alatnya (tanpa gambar, argumen alat mentah, hasil alat utuh). Riwayat dikirim ulang dari situ. Blok lama yang memuat ingatan yang sudah diubah, dihapus, atau kedaluwarsa tidak dikirim lagi.
 2. Percakapan alat lama dikirim paling banyak 48 ribu token (dan paling banyak 35% konteks model), hanya jika permintaan itu membawa daftar alat (`replayPlan`, `replayWindow`):
    - Jendelanya hanya bertambah di belakang; saat penuh, jawaban terlama dikeluarkan sekaligus sampai tersisa separuh, sehingga cache hanya putus sesekali. Jawaban yang lebih besar dari separuh batas tidak dikirim ulang dan tidak mengosongkan jendela.
    - Hanya jawaban dari model yang sama (cache per model; ID panggilan alat provider lain bisa ditolak).

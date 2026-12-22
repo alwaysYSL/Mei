@@ -4,7 +4,8 @@ import type { ActionLogEntry, AppSetting, Attachment, ContentIndexEntry, Convers
 // Schema database lokal (docs/BLUEPRINT.md 7). API key TIDAK disimpan di sini,
 // melainkan di secure storage lewat core/platform/secrets.ts.
 //
-// Setiap perubahan schema wajib menaikkan versi dengan this.version(n).
+// Setiap perubahan schema wajib menaikkan versi dengan this.version(n). Versi cadangan terpisah
+// (BACKUP_SCHEMA_VERSION di backup.ts) dan hanya naik jika isi cadangan berubah.
 
 export class MeiDatabase extends Dexie {
   providers!: EntityTable<Provider, "id">;
@@ -70,7 +71,6 @@ export class MeiDatabase extends Dexie {
 
 export const db = new MeiDatabase();
 
-export const SCHEMA_VERSION = 8;
 
 /** UUID v4. randomUUID hanya ada di secure context, jadi ada cadangan lewat getRandomValues. */
 export function newId(): string {

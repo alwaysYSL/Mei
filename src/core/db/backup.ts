@@ -1,4 +1,4 @@
-import { db, SCHEMA_VERSION } from "./db";
+import { db } from "./db";
 import { markStaleStreamsInterrupted } from "./repositories/conversations";
 import { DEVICE_SETTING_KEYS } from "./repositories/settings";
 import type { AppSetting, Attachment, Conversation, GhWorkspace, Memory, Message, Model, Provider } from "./types";
@@ -9,6 +9,13 @@ import type { AppSetting, Attachment, Conversation, GhWorkspace, Memory, Message
 
 export const BACKUP_APP = "mei";
 export const BACKUP_FORMAT = 1;
+/**
+ * Versi isi cadangan. Hanya naik jika isi cadangan berubah (tabel atau field baru yang ikut cadangan),
+ * bukan untuk setiap versi database: cadangan dengan versi lebih tinggi ditolak oleh Mei versi lama.
+ * 7 = v1.8 (ghWorkspaces). Tabel yang hanya di HP (contentIndex, favicons, ghBlobs, promptLog) tidak
+ * mengubahnya.
+ */
+export const BACKUP_SCHEMA_VERSION = 7;
 
 export interface BackupData {
   providers: Provider[];
@@ -72,7 +79,7 @@ export async function buildBackup(appVersion: string, now = Date.now(), opts: { 
   return {
     app: BACKUP_APP,
     format: BACKUP_FORMAT,
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: now,
     appVersion,
     // Waktu export terakhir dan status update milik perangkat ini, bukan bagian dari cadangan.
@@ -112,7 +119,7 @@ export function parseBackup(text: string): Backup {
   }
   if (!isObj(raw) || raw.app !== BACKUP_APP) throw new BackupError("File ini bukan cadangan Mei.");
   if (raw.format !== BACKUP_FORMAT) throw new BackupError("Format cadangan ini tidak dikenal. Perbarui Mei lalu coba lagi.");
-  if (typeof raw.schemaVersion !== "number" || raw.schemaVersion > SCHEMA_VERSION) {
+  if (typeof raw.schemaVersion !== "number" || raw.schemaVersion > BACKUP_SCHEMA_VERSION) {
     throw new BackupError("Cadangan ini dibuat oleh Mei versi lebih baru. Perbarui Mei lalu coba lagi.");
   }
   const d = isObj(raw.data) ? raw.data : null;
