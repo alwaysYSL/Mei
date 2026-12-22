@@ -1479,8 +1479,9 @@ Perbaikan: permintaan pertama pesan baru dibuat menjadi lanjutan persis dari per
 4. Lanjutkan (batas putaran) memakai percakapan alat yang tersimpan persis; Continue dan Lanjutkan memakai blok konteks yang sama dengan permintaan sebelumnya.
 5. Panduan alat meminta model meminta beberapa baca/cari yang tidak saling bergantung dalam satu giliran.
 6. Info jawaban: lama berpikir dijumlahkan dari semua putaran (sebelumnya hanya putaran pertama, sehingga tertulis 0,6 detik untuk jawaban dengan ±2.800 token berpikir), baris "Tanpa cache", dan "Token berpikir" dari `completion_tokens_details.reasoning_tokens`.
+7. Lanjutkan untuk jawaban yang terpotong (Continue) tidak lagi mengosongkan langkah alat, sumber, dan catatan GitHub jawaban itu (`start-patch.ts`); sebelumnya blok Aktivitas dan daftar sumbernya hilang.
 
-Perkiraan untuk pesan kedua yang sama: permintaan pertama ±Rp7–9 (bukan Rp51), dan jika Mei tidak perlu membaca ulang, seluruh jawaban ±Rp30–40 (bukan Rp175). Angka pastinya tergantung perilaku model dan cache provider.
+Perkiraan untuk pesan kedua yang sama: permintaan pertama ±Rp7–9 (bukan Rp51), dan jika Mei tidak perlu membaca ulang, seluruh jawaban ±Rp30–40 (bukan Rp175). Angka pastinya tergantung perilaku model dan cache provider. Checklist uji di HP: docs/device-test-v1.9.1.md.
 
 ### K. Opsional (tidak dijadwalkan)
 

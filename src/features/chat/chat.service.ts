@@ -20,6 +20,7 @@ import { PLAN_GUIDE, planToolDefinitions } from "../tools/plan-tools";
 import { GITHUB_GUIDE, githubContextNote, githubToolDefinitions } from "../github/tools";
 import { githubReady, useGitHub } from "../github/auth";
 import { parseLeakedCalls } from "./leaked-calls";
+import { startPatch } from "./start-patch";
 import { isExpired, memoriesForPrompt, memoryBlock } from "../memory/memory";
 import { isNative } from "../../core/platform";
 import { phoneMemo } from "../phone/memo";
@@ -573,7 +574,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     if (!reusedContext && userMsg?.role === "user") {
       await db.promptLog.put({ messageId: userMsg.id, conversationId: conv.id, context: ctx.appContext, memoryIds: memList.map((x) => x.id), at: Date.now() });
     }
-    await update(job.resume ? { contextTrimmed: ctx.trimmed, workStop: null } : { contextTrimmed: ctx.trimmed, toolSteps: [], sources: [], workStop: null, ghNote: ghWanted ? ghAvail : null });
+    await update(startPatch(job.resume ? "resume" : base ? "continue" : "fresh", ctx.trimmed, ghWanted ? ghAvail : null));
     if (await stoppedEarly()) return;
 
     if (settings.keepAwake) {
