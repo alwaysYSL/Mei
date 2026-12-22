@@ -105,7 +105,17 @@ function usageOf(u: unknown): TokenUsage | null {
   // API DeepSeek langsung memakai prompt_cache_hit_tokens.
   const details = (o.prompt_tokens_details ?? {}) as Record<string, unknown>;
   const cached = n(details.cached_tokens) ?? n(o.prompt_cache_hit_tokens) ?? n(o.cached_tokens);
-  return { promptTokens: n(o.prompt_tokens), completionTokens: n(o.completion_tokens), totalTokens: n(o.total_tokens), ...(cached !== undefined ? { cachedTokens: cached } : {}), requests: 1 };
+  // Token berpikir termasuk dalam completion_tokens (v1.9.1).
+  const out = (o.completion_tokens_details ?? {}) as Record<string, unknown>;
+  const reasoning = n(out.reasoning_tokens) ?? n(o.reasoning_tokens);
+  return {
+    promptTokens: n(o.prompt_tokens),
+    completionTokens: n(o.completion_tokens),
+    totalTokens: n(o.total_tokens),
+    ...(cached !== undefined ? { cachedTokens: cached } : {}),
+    ...(reasoning !== undefined ? { reasoningTokens: reasoning } : {}),
+    requests: 1,
+  };
 }
 
 export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEvent> {

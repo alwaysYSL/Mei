@@ -180,10 +180,11 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
   let added: Provider[] = [];
 
   const attachments: Attachment[] = (data.attachments ?? []).map(({ data: b64, ...a }) => ({ ...a, blob: base64ToBlob(b64, a.mimeType) }));
-  await db.transaction("rw", [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.memories, db.ghWorkspaces], async () => {
+  await db.transaction("rw", [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.memories, db.ghWorkspaces, db.promptLog], async () => {
     if (mode === "replace") {
       await db.memories.clear();
       await db.ghWorkspaces.clear();
+      await db.promptLog.clear();
       const device = (await db.settings.bulkGet(DEVICE_SETTING_KEYS)).filter((x) => x !== undefined);
       await Promise.all([db.providers.clear(), db.models.clear(), db.conversations.clear(), db.messages.clear(), db.settings.clear(), db.attachments.clear()]);
       await db.providers.bulkAdd(data.providers);
@@ -222,7 +223,7 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
  * dikembalikan dan tidak pernah dibersihkan otomatis.
  */
 export async function wipeDatabase() {
-  const tables = [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.imageCache, db.actions, db.memories, db.reminders, db.contentIndex, db.favicons, db.ghWorkspaces, db.ghBlobs];
+  const tables = [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.imageCache, db.actions, db.memories, db.reminders, db.contentIndex, db.favicons, db.ghWorkspaces, db.ghBlobs, db.promptLog];
   await db.transaction("rw", tables, async () => {
     await Promise.all(tables.map((t) => t.clear()));
   });

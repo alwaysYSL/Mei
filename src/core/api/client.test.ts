@@ -48,6 +48,12 @@ describe("streamChat", () => {
     expect(onRate).toHaveBeenCalledWith({ limit: 5, remaining: 4, resetAt: 1797341720 * 1000 });
   });
 
+  it("token berpikir dan cache dibaca dari usage", async () => {
+    const usage = { prompt_tokens: 100, completion_tokens: 40, total_tokens: 140, prompt_tokens_details: { cached_tokens: 80 }, completion_tokens_details: { reasoning_tokens: 30 } };
+    const events = await run(sseResponse([chunk({ content: "Hai" }), `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop", index: 0 }], usage })}\n\n`, "data: [DONE]\n\n"]));
+    expect(events).toContainEqual({ type: "usage", usage: { promptTokens: 100, completionTokens: 40, totalTokens: 140, cachedTokens: 80, reasoningTokens: 30, requests: 1 } });
+  });
+
   it("koneksi ditutup tanpa finish dan tanpa [DONE] → interrupted", async () => {
     await expect(run(sseResponse([chunk({ content: "setengah" })]))).rejects.toMatchObject({ error: { code: "interrupted" } });
   });

@@ -1,3 +1,4 @@
+import type { WireMessage } from "../api/request-builder";
 // Tipe data lokal. Sumber: docs/BLUEPRINT.md bagian 7.
 
 /** Id preset di features/providers/presets.ts ("kenari", "custom", …). */
@@ -109,6 +110,8 @@ export interface TokenUsage {
   cachedTokens?: number;
   /** Jumlah permintaan ke model untuk jawaban ini (v1.8). */
   requests?: number;
+  /** Bagian token keluar yang dipakai model untuk berpikir (v1.9.1), jika dilaporkan. */
+  reasoningTokens?: number;
 }
 
 export interface MessageError {
@@ -444,6 +447,28 @@ export interface GhWorkspace {
 }
 
 /** Cache isi blob GitHub per SHA (v1.8). Tidak ikut cadangan. */
+/**
+ * Isi yang persis dikirim ke model untuk satu pesan (v1.9.1), agar pesan berikutnya bisa mengirim
+ * riwayat yang sama byte demi byte dan memakai cache prompt provider. Hanya di HP, tidak ikut cadangan.
+ * - Pesan user: blok konteks aplikasi yang ditempel saat pesan itu dikirim, dan ingatan di dalamnya.
+ * - Jawaban: percakapan alat (panggilan dan hasilnya) dari permintaan terakhir jawaban itu.
+ */
+export interface PromptLogEntry {
+  messageId: string;
+  conversationId: string;
+  /** Pesan user: blok konteks aplikasi yang dikirim bersama pesan ini. */
+  context?: string;
+  /** Pesan user: ingatan di blok itu; blok tidak dikirim ulang jika salah satunya diubah atau dihapus. */
+  memoryIds?: string[];
+  /** Jawaban: pesan alat yang dikirim, tanpa gambar. */
+  work?: WireMessage[];
+  /** Jawaban: posisi di `content` tempat jawaban akhir (keluaran permintaan terakhir) dimulai. */
+  answerFrom?: number;
+  /** Jawaban: perkiraan token `work`. */
+  tokens?: number;
+  at: number;
+}
+
 export interface GhBlobEntry {
   sha: string;
   data: ArrayBuffer;
@@ -492,7 +517,7 @@ export interface Message {
   providerId: string | null;
   modelId: string | null;
   usage: TokenUsage | null;
-  /** Lama model berpikir sebelum teks jawaban pertama, dalam ms. */
+  /** Lama model berpikir, dijumlahkan dari semua putaran jawaban ini (v1.9.1), dalam ms. */
   reasoningMs?: number | null;
   /** Pesan user: ikon internet dinyalakan untuk pesan ini (docs/BLUEPRINT.md 15.E). */
   web?: boolean;

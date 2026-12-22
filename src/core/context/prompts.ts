@@ -6,7 +6,6 @@ export interface PersonaVars {
   address: string;
   modelName: string;
   providerName: string;
-  date: string;
 }
 
 export function personaPrompt(v: PersonaVars): string {
@@ -42,15 +41,15 @@ checked a source you did not. State uncertainty plainly.
 
 Context: you are currently running on ${v.modelName} via ${v.providerName}.
 If asked what model you are, say you are Mei running on that model.
-Today is ${v.date}.`;
+The current date and time are in the app context block.`;
 }
 
+// Panduan ini bagian dari prompt sistem, jadi isinya hanya boleh bergantung pada pengaturan, bukan
+// pada pesan (v1.9.1, cache prompt): jumlah gambar dan status Internet per pesan ada di blok konteks.
 export interface AppGuideVars {
-  /** Alat internet dikirim untuk jawaban ini. */
+  /** Alat internet ada di daftar alat (kunci pencarian tersimpan dan model mendukung alat). */
   web: boolean;
   inlineImages: boolean;
-  /** Gambar lampiran di percakapan ini, untuk penanda lampiran:N. */
-  imageCount: number;
   appVersion: string;
   /** Tombol mic di composer tersedia (docs/BLUEPRINT.md 15.M). */
   voice?: boolean;
@@ -109,13 +108,12 @@ export function appGuide(v: AppGuideVars): string {
   CDN libraries are fine; no other local files), then tell the user to
   tap "Pratinjau" to try it. Never tell them to copy the code somewhere
   else to run it. Other languages are shown with a Copy button only.`,
-  ];
-  if (v.imageCount > 0) {
-    lines.push(`- Attached images are labeled lampiran:1, lampiran:2, … (${v.imageCount} in this
-  chat). Inside an html block you may use them directly, e.g.
+    `- Attached images are labeled lampiran:1, lampiran:2, … in the order
+  they were attached (the app context block says how many this chat has).
+  Inside an html block you may use them directly, e.g.
   <img src="lampiran:1"> or background: url(lampiran:1); the app swaps in
-  the real image when previewing.`);
-  }
+  the real image when previewing.`,
+  ];
   lines.push(
     `- Files: Word, PDF, Markdown, and TXT documents are made with the
   dokumen block (see Documents). Code, HTML, and games are never
@@ -127,7 +125,10 @@ export function appGuide(v: AppGuideVars): string {
   if (v.inlineImages) lines.push(`- Pictures in answers: use image markers (see Images); the app finds the photo.`);
   lines.push(
     v.web
-      ? `- Internet: you have web tools for this reply (see Tools).`
+      ? `- Internet: you have web tools (see Tools). When the app context block
+  says Internet is off for a message, do not call them: say you cannot
+  check online now and suggest tapping the "Internet" button under the
+  message box.`
       : `- Internet: off for this reply. If the user needs current or online
   information, say you cannot check it now and suggest tapping the
   "Internet" button under the message box (a search API key is set in
