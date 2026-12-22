@@ -54,16 +54,154 @@ public class MeiSystemPlugin extends Plugin {
     private static final long MAX_READ_BYTES = 25L * 1024 * 1024;
     private final List<JSObject> sharedItems = new ArrayList<>();
 
+    /** Dibuka dari notifikasi "Update siap dipasang": pasang saat Mei tampil (handleOnResume). */
+    private volatile boolean installOnResume = false;
+
     @Override
     public void load() {
         Intent i = getActivity().getIntent();
-        if (i != null) collectShare(i);
+        if (i != null) {
+            collectShare(i);
+            takeUpdateIntent(i);
+        }
+        AppUpdater.listener = (state, message) -> {
+            JSObject o = new JSObject();
+            o.put("state", state);
+            if (message != null) o.put("message", message);
+            notifyListeners("updateState", o);
+        };
     }
 
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
         if (collectShare(intent)) notifyListeners("shareReceived", new JSObject());
+        takeUpdateIntent(intent);
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (!installOnResume) return;
+        installOnResume = false;
+        // Tidak dipasang saat Mei sedang menjawab; banner tetap menawarkan Pasang.
+        if (AppUpdater.busy) return;
+        new Thread(() -> {
+            try {
+                File apk = AppUpdater.ready(getContext());
+                if (apk != null && AppUpdater.canInstall(getContext())) AppUpdater.install(getContext(), apk);
+            } catch (Exception e) {
+                AppUpdater.emit("failed", e.getMessage());
+            }
+        }).start();
+    }
+
+    private void takeUpdateIntent(Intent intent) {
+        if ("install".equals(intent.getStringExtra(AppUpdater.EXTRA_OPEN))) {
+            intent.removeExtra(AppUpdater.EXTRA_OPEN);
+            installOnResume = true;
+        }
+    }
+
+    // ---- Update dari dalam aplikasi (docs/BLUEPRINT.md 15.V) ----
+
+    @PluginMethod
+    public void updateInfo(PluginCall call) {
+        Context ctx = getContext();
+        JSObject o = new JSObject();
+        o.put("canInstall", AppUpdater.canInstall(ctx));
+        o.put("silent", AppUpdater.canSilent(ctx));
+        o.put("installedCode", AppUpdater.installedCode(ctx));
+        o.put("readyCode", AppUpdater.readyCode(ctx));
+        o.put("downloading", AppUpdater.downloading);
+        String err = AppUpdater.prefs(ctx).getString("lastError", null);
+        if (err != null) o.put("lastError", err);
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void updateDownload(PluginCall call) {
+        String url = call.getString("url");
+        String sha = call.getString("sha256");
+        long code = num(call, "versionCode", 0);
+        String label = call.getString("label", "Mei");
+        if (url == null || code <= 0) {
+            call.reject("Info update tidak lengkap.");
+            return;
+        }
+        background(call, () -> {
+            try {
+                AppUpdater.prefs(getContext()).edit().remove("lastError").apply();
+                AppUpdater.download(getContext(), url, sha, code, label, (received, total) -> {
+                    JSObject p = new JSObject();
+                    p.put("received", received);
+                    p.put("total", total);
+                    notifyListeners("updateProgress", p);
+                });
+                JSObject o = new JSObject();
+                o.put("readyCode", AppUpdater.readyCode(getContext()));
+                call.resolve(o);
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Unduhan gagal.");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void updateCancel(PluginCall call) {
+        AppUpdater.cancelDownload = true;
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void updateInstall(PluginCall call) {
+        background(call, () -> {
+            try {
+                File apk = AppUpdater.ready(getContext());
+                if (apk == null) {
+                    call.reject("Belum ada update yang siap dipasang.");
+                    return;
+                }
+                if (!AppUpdater.canInstall(getContext())) {
+                    call.reject("permission");
+                    return;
+                }
+                AppUpdater.prefs(getContext()).edit().remove("lastError").apply();
+                AppUpdater.install(getContext(), apk);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Pemasangan gagal.");
+            }
+        });
+    }
+
+    /** Halaman Android "Instal aplikasi tidak dikenal" untuk Mei. */
+    @PluginMethod
+    public void updateOpenPermission(PluginCall call) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Pengaturan izin pemasangan tidak bisa dibuka.");
+        }
+    }
+
+    /** Unduh otomatis di latar belakang (Wi-Fi). Dipanggil saat aplikasi dibuka dan saat pengaturan berubah. */
+    @PluginMethod
+    public void updatePolicy(PluginCall call) {
+        boolean auto = Boolean.TRUE.equals(call.getBoolean("auto", false));
+        AppUpdater.prefs(getContext()).edit().putBoolean("auto", auto).apply();
+        UpdateWorker.schedule(getContext(), auto);
+        call.resolve();
+    }
+
+    /** Mei sedang menjawab: update tidak dipasang diam-diam. */
+    @PluginMethod
+    public void setBusy(PluginCall call) {
+        AppUpdater.busy = Boolean.TRUE.equals(call.getBoolean("busy", false));
+        call.resolve();
     }
 
     private void background(PluginCall call, Runnable r) {
@@ -828,6 +966,7 @@ public class MeiSystemPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        AppUpdater.listener = null;
         if (recognizer != null) {
             recognizer.destroy();
             recognizer = null;

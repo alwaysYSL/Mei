@@ -46,6 +46,16 @@ export function shortNotes(body: string): string {
 interface GhAsset {
   name: string;
   browser_download_url: string;
+  /** "sha256:<hex>" (GitHub mengisinya untuk aset rilis). */
+  digest?: string | null;
+}
+
+const sha256Of = (a: GhAsset) => (a.digest?.startsWith("sha256:") ? a.digest.slice(7).toLowerCase() : null);
+
+/** versionCode rilis, sama dengan workflow: MAJOR*1000000 + MINOR*1000 + PATCH. */
+export function releaseCode(version: string): number | null {
+  const v = parseVersion(version);
+  return v ? v[0] * 1_000_000 + v[1] * 1_000 + v[2] : null;
 }
 interface GhRelease {
   tag_name: string;
@@ -73,22 +83,30 @@ export async function fetchLatest(channel = __CHANNEL__): Promise<UpdateInfo | n
   if (channel === "dev") {
     const list = await getJson<GhRelease[]>("/releases?per_page=50");
     if (!list) return null;
-    let best: { n: number; url: string; page: string } | null = null;
+    let best: { n: number; url: string; page: string; sha256: string | null } | null = null;
     for (const r of list) {
       if (!r.prerelease || !(r.tag_name === "dev" || r.tag_name.startsWith("dev-build-"))) continue;
       for (const a of r.assets) {
         const m = a.name.match(/^mei-dev-build-(\d+)\.apk$/);
-        if (m && (!best || Number(m[1]) > best.n)) best = { n: Number(m[1]), url: a.browser_download_url, page: r.html_url };
+        if (m && (!best || Number(m[1]) > best.n)) best = { n: Number(m[1]), url: a.browser_download_url, page: r.html_url, sha256: sha256Of(a) };
       }
     }
     if (!best) return null;
-    return { version: String(best.n), label: `Mei Dev build ${best.n}`, notes: "", apkUrl: best.url, pageUrl: best.page };
+    return { version: String(best.n), label: `Mei Dev build ${best.n}`, notes: "", apkUrl: best.url, pageUrl: best.page, sha256: best.sha256, versionCode: best.n };
   }
   const r = await getJson<GhRelease>("/releases/latest");
   if (!r || !parseVersion(r.tag_name)) return null;
   const apk = r.assets.find((a) => a.name.endsWith(".apk"));
   const version = r.tag_name.replace(/^v/i, "");
-  return { version, label: `Mei ${version}`, notes: shortNotes(r.body ?? ""), apkUrl: apk?.browser_download_url ?? null, pageUrl: r.html_url };
+  return {
+    version,
+    label: `Mei ${version}`,
+    notes: shortNotes(r.body ?? ""),
+    apkUrl: apk?.browser_download_url ?? null,
+    pageUrl: r.html_url,
+    sha256: apk ? sha256Of(apk) : null,
+    versionCode: releaseCode(version),
+  };
 }
 
 /**
