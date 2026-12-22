@@ -145,6 +145,36 @@ describe("buildContext", () => {
     expect(late.keep.size).toBe(0);
   });
 
+  it("riwayat panjang dipangkas sekaligus, sehingga titik potongnya jarang berubah (cache prompt)", () => {
+    const path: Message[] = [];
+    const firsts: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      path.push(msg(i % 2 ? "assistant" : "user", `m${i} ${"x".repeat(3500)}`));
+      if (i % 2) continue;
+      const { messages, trimmed, sentIds } = buildContext({ ...base, contextLength: 20_000, path: [...path] });
+      firsts.push(String(messages[1].content).split(" ")[0]);
+      const total = messages.reduce((n, m) => n + estimateTokens(String(m.content)), 0);
+      expect(total).toBeLessThan(20_000);
+      expect(sentIds.has(path[path.length - 1].id)).toBe(true);
+      if (i > 30) expect(trimmed).toBe(true);
+    }
+    // Permintaan pertama diawali blok konteks, bukan riwayat; dilewati.
+    const cuts = firsts.slice(1);
+    // Dulu titik potong bergeser di setiap permintaan setelah anggaran penuh. Sekarang setiap titik
+    // potong bertahan paling sedikit 2 permintaan berturut-turut (di sini anggarannya hanya ±11 pesan).
+    const runs: number[] = [];
+    let run = 1;
+    for (let k = 1; k < cuts.length; k++) {
+      if (cuts[k] === cuts[k - 1]) run++;
+      else {
+        runs.push(run);
+        run = 1;
+      }
+    }
+    expect(runs.length).toBeGreaterThan(2);
+    expect(Math.min(...runs)).toBeGreaterThanOrEqual(2);
+  });
+
   it("tidak dipangkas jika muat", () => {
     expect(buildContext({ ...base, path: [msg("user", "a"), msg("assistant", "b"), msg("user", "c")] }).trimmed).toBe(false);
   });

@@ -199,6 +199,8 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
       await db.providers.bulkAdd(added);
       await db.models.bulkPut(data.models.filter((m) => addedIds.has(m.providerId)));
     }
+    // Impor gabung menimpa pesan dengan id yang sama; catatan kiriman lamanya (v1.9.1) tidak cocok lagi.
+    if (mode !== "replace") await db.promptLog.where("conversationId").anyOf(data.conversations.map((c) => c.id)).delete();
     await db.conversations.bulkPut(data.conversations);
     await db.messages.bulkPut(data.messages);
     if (attachments.length) await db.attachments.bulkPut(attachments);

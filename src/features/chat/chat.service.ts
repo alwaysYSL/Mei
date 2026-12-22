@@ -496,6 +496,7 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       reminderTools.length || planTools.length ? `More tools:\n${[reminderTools.length ? REMINDER_GUIDE : "", planTools.length ? PLAN_GUIDE : ""].filter(Boolean).join("\n")}` : "",
     ].filter(Boolean);
     const memList = await memoriesForPrompt(userMsg?.role === "user" ? userMsg.content : "");
+    const memIds = memList.map((x) => x.id);
     const memory = memoryBlock(memList);
     // Catatan yang berubah per pesan ikut blok konteks aplikasi, bukan prompt sistem (cache prompt).
     const appNotes = [
@@ -503,20 +504,27 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       webTools.length && !webAllowed ? WEB_OFF_NOTE : "",
       githubTools.length ? await githubContextNote(conv.id) : "",
     ].filter(Boolean);
-    // Riwayat persis seperti yang dulu dikirim (v1.9.1, cache prompt antar-pesan).
-    // Hanya catatan pesan di jalur ini dan jawaban ini sendiri yang dibaca, bukan seluruh chat.
+    // Riwayat persis seperti yang dulu dikirim (v1.9.1, cache prompt antar-pesan). Catatannya per
+    // jawaban: blok konteks yang ditempel di pesan user induknya, dan percakapan alatnya. Hanya catatan
+    // jawaban di jalur ini dan jawaban ini sendiri yang dibaca, bukan seluruh chat.
     const logs = new Map((await db.promptLog.bulkGet([...path.map((m) => m.id), id])).filter((l): l is PromptLogEntry => !!l).map((l) => [l.messageId, l]));
     const memNow = new Map((await db.memories.toArray()).map((x) => [x.id, x]));
     // Blok lama yang memuat ingatan yang sudah diubah, dihapus, atau kedaluwarsa tidak dikirim lagi.
     const ctxStillValid = (l: PromptLogEntry) =>
+      !!l.context &&
       (l.memoryIds ?? []).every((mid) => {
         const x = memNow.get(mid);
-        return !!x && x.updatedAt <= l.at && !isExpired(x);
+        return !!x && x.updatedAt <= (l.contextAt ?? l.at) && !isExpired(x);
       });
     const sentContexts = new Map<string, string>();
-    for (const m of path) {
-      const l = m.role === "user" && m !== userMsg ? logs.get(m.id) : undefined;
-      if (l?.context && ctxStillValid(l)) sentContexts.set(m.id, l.context);
+    /** Pesan user lama → catatan jawabannya di jalur ini, jika bloknya masih boleh dikirim. */
+    const pairOf = new Map<string, PromptLogEntry>();
+    for (let i = 0; i + 1 < path.length; i++) {
+      const l = path[i].role === "user" && path[i + 1].role === "assistant" ? logs.get(path[i + 1].id) : undefined;
+      if (l && ctxStillValid(l)) {
+        sentContexts.set(path[i].id, l.context!);
+        pairOf.set(path[i].id, l);
+      }
     }
     // Percakapan alat lama hanya dikirim jika permintaan ini juga membawa daftar alat, hanya dari model
     // yang sama, dan hanya sejak jeda terakhir yang lebih dari REPLAY_TTL_MS (lihat replayPlan).
@@ -538,40 +546,79 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         const l = logs.get(rid)!;
         replay.set(rid, { work: l.work!, answerFrom: l.answerFrom ?? 0 });
       }
-      // Catatan yang tidak akan pernah dikirim ulang dihapus agar tabelnya tidak terus membesar.
-      if (plan.prune.length) await db.promptLog.bulkDelete(plan.prune);
+      // Percakapan alat yang tidak akan pernah dikirim ulang dihapus agar tabelnya tidak terus membesar.
+      // Blok konteksnya tetap disimpan (kecil, dan masih dikirim di riwayat).
+      await Promise.all(plan.prune.map((pid) => db.promptLog.update(pid, { work: undefined, tokens: undefined, answerFrom: undefined })));
     }
     // Continue dan Lanjutkan memakai blok konteks yang sama dengan permintaan sebelumnya, kecuali jika
     // ingatan di dalamnya sudah diubah atau dihapus.
-    const prevLog = base && userMsg?.role === "user" ? logs.get(userMsg.id) : undefined;
-    const reusedContext = prevLog?.context && ctxStillValid(prevLog) ? prevLog.context : undefined;
-    const ctx = buildContext({
-      attachments,
-      appVersion: __APP_VERSION__,
-      toolGuide: guides.length ? guides.join("\n\n") : undefined,
-      web: webTools.length > 0,
-      phone,
-      memory,
-      voice: isNative,
-      github: ghAvail,
-      appNotes,
-      appContext: reusedContext,
-      sentContexts,
-      replay,
-      toolMemo: phoneMemo,
-      inlineImages: settings.inlineImages,
-      path,
-      continuation: job.resume ? undefined : base?.text,
-      persona: conv.persona,
-      userName: settings.userName,
-      address: settings.address,
-      globalInstructions: settings.globalInstructions,
-      customInstructions: conv.customInstructions,
-      modelName: model.name,
-      providerName: provider.name,
-      contextLength: model.contextLength,
-      maxTokens: conv.params.maxTokens,
-    });
+    const ownLog = logs.get(id);
+    const reusedContext = base && ownLog && ctxStillValid(ownLog) ? ownLog.context : undefined;
+    // Blok ringkas (v1.9.1): daftar ingatan yang sama dengan blok lengkap terakhir ditulis "tidak
+    // berubah", dan catatan hasil alat hanya untuk jawaban terakhir (yang lebih lama ada di blok
+    // sebelumnya) dan tidak untuk jawaban yang percakapan alatnya dikirim ulang. Hanya jika blok yang
+    // dirujuk ikut terkirim; jika tidak (riwayat dipangkas), blok dibuat lengkap.
+    let memoryAnchor: string | undefined;
+    if (memIds.length) {
+      for (let i = path.length - 2; i >= 0; i--) {
+        if (path[i].role !== "user") continue;
+        const l = pairOf.get(path[i].id);
+        if (!l || !sameIds(l.memoryIds ?? [], memIds)) break;
+        if (l.memoryFull) {
+          memoryAnchor = path[i].id;
+          break;
+        }
+      }
+    }
+    const prevUser = path.length >= 3 && path[path.length - 3].role === "user" ? path[path.length - 3] : undefined;
+    const prevAnswer = path.length >= 2 ? path[path.length - 2] : undefined;
+    const prevSent = !!prevUser && sentContexts.has(prevUser.id);
+    const buildWith = (compact: boolean) => {
+      const relied = new Set<string>();
+      if (compact && memoryAnchor) relied.add(memoryAnchor);
+      if (compact && prevSent) relied.add(prevUser!.id);
+      const built = buildContext({
+        attachments,
+        appVersion: __APP_VERSION__,
+        toolGuide: guides.length ? guides.join("\n\n") : undefined,
+        web: webTools.length > 0,
+        phone,
+        memory: compact && memoryAnchor ? MEMORY_SAME : memory,
+        voice: isNative,
+        github: ghAvail,
+        appNotes,
+        appContext: reusedContext,
+        sentContexts,
+        replay,
+        toolMemo: (m) => {
+          if (compact && replay.has(m.id)) {
+            relied.add(m.id);
+            return null;
+          }
+          if (compact && prevSent && m.id !== prevAnswer?.id) return null;
+          return phoneMemo(m);
+        },
+        inlineImages: settings.inlineImages,
+        path,
+        continuation: job.resume ? undefined : base?.text,
+        persona: conv.persona,
+        userName: settings.userName,
+        address: settings.address,
+        globalInstructions: settings.globalInstructions,
+        customInstructions: conv.customInstructions,
+        modelName: model.name,
+        providerName: provider.name,
+        contextLength: model.contextLength,
+        maxTokens: conv.params.maxTokens,
+      });
+      return { built, ok: [...relied].every((rid) => built.sentIds.has(rid)) };
+    };
+    let compact = !reusedContext;
+    let { built: ctx, ok } = buildWith(compact);
+    if (!ok) {
+      compact = false;
+      ctx = buildWith(false).built;
+    }
     const bodyFor = (extra: WireMessage[], withTools: boolean) =>
       buildChatBody({
         modelId: model.modelId,
@@ -584,11 +631,21 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         forceTool: extra.length === 0 && !job.resume ? userMsg?.forceTool : undefined,
       });
     let body = bodyFor([], !!tools);
+    // Blok konteks disimpan di catatan jawaban ini. Percobaan baru (kirim, ulangi, coba lagi) mengganti
+    // seluruh catatan lama; Continue dan Lanjutkan mempertahankan percakapan alatnya.
     if (!reusedContext && userMsg?.role === "user") {
-      await db.promptLog.put({ messageId: userMsg.id, conversationId: conv.id, context: ctx.appContext, memoryIds: memList.map((x) => x.id), at: Date.now() });
-    }
-    // Percobaan baru (kirim, ulangi, coba lagi): catatan percobaan lama di pesan ini tidak berlaku lagi.
-    if (!base) await db.promptLog.delete(id);
+      const now = Date.now();
+      await db.promptLog.put({
+        ...(base ? ownLog : undefined),
+        messageId: id,
+        conversationId: conv.id,
+        context: ctx.appContext,
+        memoryIds: memIds,
+        memoryFull: !(compact && memoryAnchor),
+        contextAt: now,
+        at: now,
+      });
+    } else if (!base) await db.promptLog.delete(id);
     await update(startPatch(job.resume ? "resume" : base ? "continue" : "fresh", ctx.trimmed, ghWanted ? ghAvail : null));
     if (await stoppedEarly()) return;
 
@@ -813,8 +870,9 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         const work = extra.map(withoutImages);
         const tokens = work.reduce((n, w) => n + costOf(w), 0);
         // Lebih besar dari separuh batas: tidak pernah dikirim ulang (replayWindow), jadi tidak disimpan.
-        if (tokens <= cap / 2) await db.promptLog.put({ messageId: id, conversationId: conv.id, work, answerFrom: lastOffset, tokens, at: Date.now() });
-        else await db.promptLog.delete(id);
+        const cur = await db.promptLog.get(id);
+        if (tokens <= cap / 2) await db.promptLog.put({ ...cur, messageId: id, conversationId: conv.id, work, answerFrom: lastOffset, tokens, at: Date.now() });
+        else if (cur) await db.promptLog.update(id, { work: undefined, tokens: undefined, answerFrom: undefined });
       }
       await settle({
         content: text,
@@ -901,6 +959,9 @@ function withoutImages(w: WireMessage): WireMessage {
   if (!Array.isArray(w.content)) return w;
   return { ...w, content: w.content.map((p) => (p.type === "image_url" ? { type: "text" as const, text: "[Image from a tool result; not sent again.]" } : p)) };
 }
+
+const MEMORY_SAME = "What you remember about the user: unchanged since an earlier app context block in this chat (use the latest full list there; the ids are the same).";
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 const WEB_TOOL_NAMES = new Set(["web_search", "fetch_page"]);
 const WEB_OFF_NOTE = `Internet is off for this message (the "Internet" button is not on and automatic search is off): do not call web_search or fetch_page. If the answer needs current or online information, say you cannot check it now and suggest tapping "Internet" under the message box.`;

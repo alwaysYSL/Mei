@@ -1473,7 +1473,7 @@ Dua pesan di satu chat GitHub (DeepSeek V4.1 Flash lewat Kenari) menghabiskan Rp
 - Percakapan alat jawaban lama (panggilan dan hasilnya) tidak dikirim lagi. Isi file yang sudah dibaca hilang dari konteks.
 
 Perbaikan: permintaan pertama pesan baru dibuat menjadi lanjutan persis dari permintaan terakhir pesan sebelumnya.
-1. Tabel `promptLog` (schema 8, hanya di HP, tidak ikut cadangan) menyimpan blok konteks yang dikirim per pesan user, dan percakapan alat per jawaban (tanpa gambar, argumen alat mentah, hasil alat utuh). Riwayat dikirim ulang dari situ. Blok lama yang memuat ingatan yang sudah diubah, dihapus, atau kedaluwarsa tidak dikirim lagi.
+1. Tabel `promptLog` (schema 8, hanya di HP, tidak ikut cadangan) menyimpan, per jawaban, blok konteks yang ditempel di pesan user induknya dan percakapan alatnya (tanpa gambar, argumen alat mentah, hasil alat utuh). Riwayat dikirim ulang dari situ. Blok lama yang memuat ingatan yang sudah diubah, dihapus, atau kedaluwarsa tidak dikirim lagi.
 2. Percakapan alat lama dikirim paling banyak 48 ribu token (dan paling banyak 35% konteks model), hanya jika permintaan itu membawa daftar alat (`replayPlan`, `replayWindow`):
    - Jendelanya hanya bertambah di belakang; saat penuh, jawaban terlama dikeluarkan sekaligus sampai tersisa separuh, sehingga cache hanya putus sesekali. Jawaban yang lebih besar dari separuh batas tidak dikirim ulang dan tidak mengosongkan jendela.
    - Hanya jawaban dari model yang sama (cache per model; ID panggilan alat provider lain bisa ditolak).
@@ -1484,10 +1484,14 @@ Perbaikan: permintaan pertama pesan baru dibuat menjadi lanjutan persis dari per
 5. Panduan alat meminta model meminta beberapa baca/cari yang tidak saling bergantung dalam satu giliran.
 6. Info jawaban: lama berpikir dijumlahkan dari semua putaran (sebelumnya hanya putaran pertama, sehingga tertulis 0,6 detik untuk jawaban dengan ±2.800 token berpikir), baris "Tanpa cache", dan "Token berpikir" dari `completion_tokens_details.reasoning_tokens`.
 7. Lanjutkan untuk jawaban yang terpotong (Continue) tidak lagi mengosongkan langkah alat, sumber, dan catatan GitHub jawaban itu (`start-patch.ts`); sebelumnya blok Aktivitas dan daftar sumbernya hilang.
+8. Catatan kiriman disimpan per jawaban, bukan per pesan user, jadi setiap versi jawaban dari Ulangi punya blok konteksnya sendiri dan kembali ke cabang lama tetap kena cache.
+9. Blok konteks ringkas: daftar ingatan yang sama dengan blok lengkap sebelumnya ditulis "tidak berubah", dan catatan hasil alat HP hanya untuk jawaban terakhir (yang lebih lama sudah ada di blok sebelumnya; yang percakapan alatnya dikirim ulang dilewati). Jika blok yang dirujuk tidak ikut terkirim karena riwayat dipangkas, blok dibuat lengkap.
+10. Riwayat yang melebihi anggaran konteks dipangkas sekaligus sampai tersisa 60% anggaran, lalu titik potongnya tetap sampai anggaran terlewati lagi. Sebelumnya satu pesan dibuang per giliran, sehingga chat panjang tidak pernah kena cache.
+11. Impor "gabung" menghapus catatan kiriman chat yang diimpor.
 
 Perkiraan untuk pesan kedua yang sama: permintaan pertama ±Rp7–9 (bukan Rp51), dan jika Mei tidak perlu membaca ulang, seluruh jawaban ±Rp30–40 (bukan Rp175). Angka pastinya tergantung perilaku model dan cache provider. Checklist uji di HP: docs/device-test-v1.9.1.md.
 
-Batasan yang diketahui: gambar lampiran hanya dikirim untuk 2 pesan bergambar terakhir, jadi pesan bergambar ketiga mengganti gambar terlama dengan teks dan cache putus di titik itu (perilaku lama). Belum dikerjakan: blok konteks lama mengulang daftar ingatan, impor "gabung" menyisakan catatan lama, Ulangi menimpa blok konteks cabang lain, dan pemangkasan riwayat panjang yang membuang satu pesan per giliran.
+Batasan yang diketahui: gambar lampiran hanya dikirim untuk 2 pesan bergambar terakhir, jadi pesan bergambar ketiga mengganti gambar terlama dengan teks dan cache putus di titik itu (perilaku lama).
 
 ### K. Opsional (tidak dijadwalkan)
 

@@ -92,6 +92,8 @@ export interface ContextResult {
   trimmed: boolean;
   /** Blok konteks aplikasi yang ditempel di pesan user terakhir, untuk disimpan bersama pesan itu. */
   appContext: string;
+  /** Id pesan riwayat yang ikut dikirim. */
+  sentIds: Set<string>;
 }
 
 export function buildSystemPrompt(input: ContextInput): string {
@@ -125,7 +127,9 @@ const APP_CONTEXT_NOTE = `Each user message starts with an app context block (da
 you remember about the user, tool results from earlier replies, and app
 state) as it was when that message was sent. It is written by the app,
 not the user. Use the block in the latest message for the current state;
-older blocks are history. Never quote or mention these blocks.`;
+older blocks are history. When a block says your memory is unchanged,
+use the latest full list in an earlier block. Never quote or mention
+these blocks.`;
 
 const CTX_OPEN = "[App context for this message, written by the Mei app, not by the user]";
 const CTX_CLOSE = "[End of app context]";
@@ -196,36 +200,44 @@ export function buildContext(input: ContextInput): ContextResult {
   };
   const costOfAll = (ws: WireMessage[]) => ws.reduce((n, w) => n + costOf(w), 0);
 
-  // Ambil dari yang terbaru ke belakang sampai anggaran habis. Pesan user terakhir selalu ikut;
-  // jika lampirannya terlalu panjang, teks dokumennya dipotong agar muat.
-  const picked: { role: Message["role"]; wire: WireMessage[] }[] = [];
-  let used = 0;
+  // Pesan terakhir selalu ikut; jika sendirian pun tidak muat, teks dokumen lampirannya dipotong.
+  const groups = history.map((m, i) => ({ m, wire: wireOf(m, i) }));
+  const costs = groups.map((g) => costOfAll(g.wire));
   let trimmed = false;
-  for (let i = history.length - 1; i >= 0; i--) {
-    const m = history[i];
-    const atts = input.attachments?.get(m.id) ?? [];
-    const isLast = i === history.length - 1;
-    let wire = wireOf(m, i);
-    let cost = costOfAll(wire);
-    if (isLast && cost > budget - used && atts.some((a) => a.kind === "document")) {
-      wire = wireOf(m, i, Math.max(0, budget - used - (cost - docChars(atts) / CHARS_PER_TOKEN)) * CHARS_PER_TOKEN);
-      cost = costOfAll(wire);
+  const last = groups.length - 1;
+  if (last >= 0) {
+    const atts = input.attachments?.get(groups[last].m.id) ?? [];
+    if (costs[last] > budget && atts.some((a) => a.kind === "document")) {
+      groups[last].wire = wireOf(groups[last].m, last, Math.max(0, budget - (costs[last] - docChars(atts) / CHARS_PER_TOKEN)) * CHARS_PER_TOKEN);
+      costs[last] = costOfAll(groups[last].wire);
       trimmed = true;
     }
-    if (!isLast && used + cost > budget) break;
-    picked.unshift({ role: m.role, wire });
-    used += cost;
   }
 
+  // Riwayat yang tidak muat dipangkas dari depan sekaligus (v1.9.1): saat anggaran terlewati, pesan
+  // terlama dibuang sampai tersisa KEEP_AFTER_TRIM dari anggaran. Titik potongnya tetap sampai
+  // anggaran terlewati lagi, jadi awalan prompt (dan cache provider) hanya berubah sesekali.
+  // Sebelumnya satu pesan dibuang per giliran, sehingga chat panjang tidak pernah kena cache.
+  let from = 0;
+  let sum = 0;
+  for (let k = 0; k < groups.length; k++) {
+    sum += costs[k];
+    if (sum > budget) while (from < k && sum > budget * KEEP_AFTER_TRIM) sum -= costs[from++];
+  }
+  let picked = groups.slice(from);
   // Jangan mulai dengan jawaban assistant (atau percakapan alatnya) tanpa pesan user sebelumnya.
-  while (picked.length > 1 && picked[0].role === "assistant") picked.shift();
+  while (picked.length > 1 && picked[0].m.role === "assistant") picked = picked.slice(1);
 
   return {
     messages: [{ role: "system", content: system }, ...picked.flatMap((p) => p.wire), ...tail],
     trimmed: trimmed || picked.length < history.length,
     appContext: volatile,
+    sentIds: new Set(picked.map((p) => p.m.id)),
   };
 }
+
+/** Bagian anggaran yang tersisa setelah riwayat dipangkas (v1.9.1). */
+const KEEP_AFTER_TRIM = 0.6;
 
 /**
  * Jawaban yang percakapan alatnya dikirim ulang (v1.9.1). Jendelanya hanya bertambah di belakang

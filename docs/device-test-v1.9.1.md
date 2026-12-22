@@ -22,6 +22,10 @@ Persiapan:
 - [ ] Di chat bagian A, tunggu lebih dari 60 menit, lalu kirim: "Masih ingat isi package.json tadi?" Info: Token masuk permintaan pertama kecil (beberapa ribu, bukan puluhan ribu), karena hasil alat lama tidak dikirim ulang. Mei boleh membaca ulang file.
 - [ ] Di chat lain yang sudah memakai alat GitHub, ganti model ke provider lain yang mendukung alat, lalu kirim pesan lanjutan. Tidak ada error 400; jawaban jalan seperti biasa.
 
+## A3. Ulangi dan cabang jawaban
+
+- [ ] Di chat bagian A, ketuk Ulangi pada jawaban pesan 2, lalu kembali ke versi 1 lewat ‹ 1/2 › dan kirim pesan lanjutan. Dari cache tetap tinggi.
+
 ## B. Internet per pesan
 
 Pastikan "Cari otomatis" mati (Pengaturan → Internet) dan kunci pencarian tersimpan.
@@ -71,10 +75,15 @@ Catatan: hanya 2 pesan bergambar terakhir yang gambarnya dikirim. Pesan bergamba
 
 - [ ] "Baca naskah_tts.md, visual_direction.md, dan timing.mjs di shorts-mangga, lalu bandingkan." Ketiga file dibaca dalam satu putaran; Info: Permintaan ke model sekitar 2 (satu putaran baca, satu jawaban), bukan 4.
 
+## H2. Chat yang sangat panjang
+
+- [ ] Di chat dengan puluhan pesan panjang (misalnya minta "tulis ulang README dengan gaya berbeda" berkali-kali), perhatikan Dari cache tiap pesan. Sesekali ada pesan yang rendah (riwayat dipangkas sekaligus), tetapi pesan-pesan di antaranya kembali tinggi. Dulu, setelah riwayat penuh, setiap pesan rendah.
+
 ## I. Data
 
 - [ ] Coba lagi: matikan data seluler saat Mei sedang memakai alat, nyalakan lagi, ketuk Coba lagi, lalu kirim pesan lanjutan. Tidak ada error, dan Mei tidak menyebut hasil dari percobaan yang gagal.
 
 - [ ] Hapus chat yang dipakai di atas: tidak ada error.
 - [ ] Buat cadangan, lalu impor dengan "ganti semua": chat kembali, tidak ada error. Pesan pertama sesudah impor boleh tidak kena cache.
+- [ ] Impor cadangan yang sama dengan mode gabung: tidak ada error, dan pesan lanjutan di chat yang diimpor berjalan normal.
 - [ ] Update dari v1.9.0 (tanpa uninstall): riwayat lama tetap ada.

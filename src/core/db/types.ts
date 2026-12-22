@@ -448,23 +448,27 @@ export interface GhWorkspace {
 
 /** Cache isi blob GitHub per SHA (v1.8). Tidak ikut cadangan. */
 /**
- * Isi yang persis dikirim ke model untuk satu pesan (v1.9.1), agar pesan berikutnya bisa mengirim
- * riwayat yang sama byte demi byte dan memakai cache prompt provider. Hanya di HP, tidak ikut cadangan.
- * - Pesan user: blok konteks aplikasi yang ditempel saat pesan itu dikirim, dan ingatan di dalamnya.
- * - Jawaban: percakapan alat (panggilan dan hasilnya) dari permintaan terakhir jawaban itu.
+ * Isi yang persis dikirim ke model untuk satu jawaban (v1.9.1), agar pesan berikutnya bisa mengirim
+ * riwayat yang sama byte demi byte dan memakai cache prompt provider. Satu baris per jawaban
+ * (`messageId` = id jawaban), jadi setiap versi jawaban dari Ulangi punya catatannya sendiri.
+ * Hanya di HP, tidak ikut cadangan.
  */
 export interface PromptLogEntry {
   messageId: string;
   conversationId: string;
-  /** Pesan user: blok konteks aplikasi yang dikirim bersama pesan ini. */
+  /** Blok konteks aplikasi yang ditempel di pesan user induk jawaban ini. */
   context?: string;
-  /** Pesan user: ingatan di blok itu; blok tidak dikirim ulang jika salah satunya diubah atau dihapus. */
+  /** Ingatan di blok itu; blok tidak dikirim ulang jika salah satunya diubah atau dihapus. */
   memoryIds?: string[];
-  /** Jawaban: pesan alat yang dikirim, tanpa gambar. */
+  /** Blok itu memuat daftar ingatan lengkap (bukan "tidak berubah"). */
+  memoryFull?: boolean;
+  /** Waktu blok itu dibuat (epoch ms), untuk mengecek ingatan yang diubah sesudahnya. */
+  contextAt?: number;
+  /** Pesan alat yang dikirim, tanpa gambar. */
   work?: WireMessage[];
-  /** Jawaban: posisi di `content` tempat jawaban akhir (keluaran permintaan terakhir) dimulai. */
+  /** Posisi di `content` jawaban tempat jawaban akhir (keluaran permintaan terakhir) dimulai. */
   answerFrom?: number;
-  /** Jawaban: perkiraan token `work`. */
+  /** Perkiraan token `work`. */
   tokens?: number;
   at: number;
 }
