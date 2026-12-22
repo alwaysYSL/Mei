@@ -29,7 +29,7 @@ Catatan: "Versi 2.x" di atas adalah versi dokumen ini, bukan versi aplikasi.
 12. [Library dan dependencies](#12-library-dan-dependencies)
 13. [Roadmap](#13-roadmap)
 14. [Kriteria keberhasilan v1](#14-kriteria-keberhasilan-v1)
-15. [Fitur setelah v1 (roadmap v1.1–v1.9)](#15-fitur-setelah-v1-roadmap-v11v19)
+15. [Fitur setelah v1 (roadmap v1.1–v1.11)](#15-fitur-setelah-v1-roadmap-v11v111)
 16. [Perubahan dari blueprint v1.0](#16-perubahan-dari-blueprint-v10)
 
 ---
@@ -1075,7 +1075,7 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ---
 
-## 15. Fitur setelah v1 (roadmap v1.1–v1.10)
+## 15. Fitur setelah v1 (roadmap v1.1–v1.11)
 
 Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan rancangan "Fitur v2" sebelumnya.
 
@@ -1099,7 +1099,8 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 | v1.7 | Alur respon baru: blok Aktivitas, jawaban akhir terpisah, batas per putaran dan Lanjutkan, `find_files` dengan total, kartu visual, sumber sebagai ikon situs dan bottom sheet (15.R). |
 | v1.8 | GitHub: masuk dengan GitHub App, membaca dan mencari kode, workspace per chat, commit ke branch baru + PR, CI, merge, issue (15.S) |
 | v1.9 | Tampilan baru: pengaturan gaya bersih, pemilih model per provider, layar utama "hari ini", warna aksen (15.T) |
-| v1.10 | Komputer Mei: VPS milik pengguna dengan agen `mei-agent` (15.Q, ditunda dari v1.7) |
+| v1.10 | Update dari dalam aplikasi: unduh dan pasang di Mei, tanpa dialog di Android 12+, unduh otomatis lewat Wi-Fi (15.V) |
+| v1.11 | Komputer Mei: VPS milik pengguna dengan agen `mei-agent` (15.Q, ditunda dari v1.7, lalu dari v1.10) |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
 
 Roadmap v1.4–v1.6 disepakati 17 Desember 2026, dari daftar kebutuhan yang disusun Mei sendiri ("Kebutuhan Fitur Mei"). Yang tidak dikerjakan dari daftar itu ada di 15.P.
@@ -1494,7 +1495,7 @@ Perkiraan untuk pesan kedua yang sama: permintaan pertama ±Rp7–9 (bukan Rp51)
 
 Batasan yang diketahui: gambar lampiran hanya dikirim untuk 2 pesan bergambar terakhir, jadi pesan bergambar ketiga mengganti gambar terlama dengan teks dan cache putus di titik itu (perilaku lama).
 
-### V. Update dari dalam aplikasi (disepakati 22 Desember 2026)
+### V. v1.10: Update dari dalam aplikasi (disepakati 22 Desember 2026)
 
 Sebelumnya tombol "Unduh APK" membuka GitHub di browser; pengguna mengunduh lalu membuka APK sendiri. Sekarang Mei mengunduh dan memasang update sendiri. Android tidak mengizinkan aplikasi di luar Play Store memperbarui diri tanpa interaksi sama sekali, jadi ada dua tingkat:
 1. **Semua Android (8+):** banner Perbarui → unduh di Mei dengan progres → dialog pemasang Android, satu ketukan → Mei terbuka lagi di versi baru. Izin "Instal aplikasi tidak dikenal" untuk Mei diminta sekali (`REQUEST_INSTALL_PACKAGES`); setelah kembali dari halaman izin, update berlanjut sendiri.
