@@ -1474,14 +1474,20 @@ Dua pesan di satu chat GitHub (DeepSeek V4.1 Flash lewat Kenari) menghabiskan Rp
 
 Perbaikan: permintaan pertama pesan baru dibuat menjadi lanjutan persis dari permintaan terakhir pesan sebelumnya.
 1. Tabel `promptLog` (schema 8, hanya di HP, tidak ikut cadangan) menyimpan blok konteks yang dikirim per pesan user, dan percakapan alat per jawaban (tanpa gambar, argumen alat mentah, hasil alat utuh). Riwayat dikirim ulang dari situ. Blok lama yang memuat ingatan yang sudah diubah, dihapus, atau kedaluwarsa tidak dikirim lagi.
-2. Percakapan alat lama dikirim paling banyak 48 ribu token (dan paling banyak 35% konteks model), hanya jika permintaan itu membawa daftar alat. Jendelanya hanya bertambah di belakang; saat penuh, jawaban terlama dikeluarkan sekaligus sampai tersisa separuh, sehingga cache hanya putus sesekali.
+2. Percakapan alat lama dikirim paling banyak 48 ribu token (dan paling banyak 35% konteks model), hanya jika permintaan itu membawa daftar alat (`replayPlan`, `replayWindow`):
+   - Jendelanya hanya bertambah di belakang; saat penuh, jawaban terlama dikeluarkan sekaligus sampai tersisa separuh, sehingga cache hanya putus sesekali. Jawaban yang lebih besar dari separuh batas tidak dikirim ulang dan tidak mengosongkan jendela.
+   - Hanya jawaban dari model yang sama (cache per model; ID panggilan alat provider lain bisa ditolak).
+   - Setelah jeda lebih dari 60 menit antara jawaban dan pesan berikutnya, percakapan alat sebelum jeda tidak dikirim ulang: cache provider kemungkinan sudah kedaluwarsa, sehingga harganya penuh, dan isinya bisa sudah basi.
+   - Catatan yang tidak akan dikirim ulang lagi dihapus, dan setiap permintaan hanya membaca catatan pesan di jalurnya. Percobaan baru (kirim, ulangi, coba lagi) menghapus catatan percobaan lama di pesan itu.
 3. Prompt sistem tidak lagi berubah per pesan atau per hari: tanggal dan jumlah gambar pindah ke blok konteks, baris lampiran:N selalu ada, dan alat internet selalu ikut jika kunci pencarian tersimpan. Saat Internet mati untuk pesan itu, blok konteks memberi tahu model dan panggilan `web_search`/`fetch_page` ditolak tanpa dijalankan.
-4. Lanjutkan (batas putaran) memakai percakapan alat yang tersimpan persis; Continue dan Lanjutkan memakai blok konteks yang sama dengan permintaan sebelumnya.
+4. Lanjutkan (batas putaran) memakai percakapan alat yang tersimpan persis; Continue dan Lanjutkan memakai blok konteks yang sama dengan permintaan sebelumnya, kecuali jika ingatan di dalamnya sudah diubah atau dihapus.
 5. Panduan alat meminta model meminta beberapa baca/cari yang tidak saling bergantung dalam satu giliran.
 6. Info jawaban: lama berpikir dijumlahkan dari semua putaran (sebelumnya hanya putaran pertama, sehingga tertulis 0,6 detik untuk jawaban dengan ±2.800 token berpikir), baris "Tanpa cache", dan "Token berpikir" dari `completion_tokens_details.reasoning_tokens`.
 7. Lanjutkan untuk jawaban yang terpotong (Continue) tidak lagi mengosongkan langkah alat, sumber, dan catatan GitHub jawaban itu (`start-patch.ts`); sebelumnya blok Aktivitas dan daftar sumbernya hilang.
 
 Perkiraan untuk pesan kedua yang sama: permintaan pertama ±Rp7–9 (bukan Rp51), dan jika Mei tidak perlu membaca ulang, seluruh jawaban ±Rp30–40 (bukan Rp175). Angka pastinya tergantung perilaku model dan cache provider. Checklist uji di HP: docs/device-test-v1.9.1.md.
+
+Batasan yang diketahui: gambar lampiran hanya dikirim untuk 2 pesan bergambar terakhir, jadi pesan bergambar ketiga mengganti gambar terlama dengan teks dan cache putus di titik itu (perilaku lama). Belum dikerjakan: blok konteks lama mengulang daftar ingatan, impor "gabung" menyisakan catatan lama, Ulangi menimpa blok konteks cabang lain, dan pemangkasan riwayat panjang yang membuang satu pesan per giliran.
 
 ### K. Opsional (tidak dijadwalkan)
 

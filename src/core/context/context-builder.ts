@@ -231,17 +231,14 @@ export function buildContext(input: ContextInput): ContextResult {
  * Jawaban yang percakapan alatnya dikirim ulang (v1.9.1). Jendelanya hanya bertambah di belakang
  * agar awalan prompt tetap sama antar-pesan; jika melewati `cap`, jawaban terlama dikeluarkan
  * sekaligus sampai tersisa separuh `cap`, sehingga cache hanya putus sesekali, bukan di setiap pesan.
- * `items` urut dari yang terlama.
+ * Jawaban yang lebih besar dari separuh `cap` tidak pernah dikirim ulang dan tidak mengubah jendela:
+ * kalau ikut, jendela akan kosong-isi di hampir setiap pesan. `items` urut dari yang terlama.
  */
 export function replayWindow(items: { id: string; tokens: number }[], cap: number): Set<string> {
   const win: { id: string; tokens: number }[] = [];
   let sum = 0;
   for (const it of items) {
-    if (it.tokens > cap) {
-      win.length = 0;
-      sum = 0;
-      continue;
-    }
+    if (!(it.tokens <= cap / 2)) continue;
     win.push(it);
     sum += it.tokens;
     if (sum > cap) {
@@ -249,6 +246,41 @@ export function replayWindow(items: { id: string; tokens: number }[], cap: numbe
     }
   }
   return new Set(win.map((x) => x.id));
+}
+
+/**
+ * Rencana kirim ulang untuk satu permintaan (v1.9.1).
+ * - Setelah jeda lebih dari `ttlMs` antara jawaban dan pesan user berikutnya, cache provider
+ *   kemungkinan sudah kedaluwarsa: percakapan alat sebelum jeda tidak dikirim ulang lagi (harganya
+ *   penuh dan isinya bisa sudah basi). Jeda dihitung dari `createdAt`, yang tidak pernah berubah,
+ *   agar hasilnya sama di setiap permintaan.
+ * - Hanya jawaban dari model yang sama: cache memang per model, dan ID panggilan alat provider lain
+ *   bisa ditolak provider yang ketat.
+ * - `prune`: catatan yang tidak akan pernah dikirim ulang lagi dan boleh dihapus. Catatan model lain
+ *   dibiarkan karena bisa terpakai lagi jika pengguna kembali ke model itu.
+ */
+export function replayPlan(
+  path: Pick<Message, "id" | "role" | "createdAt">[],
+  tokensOf: (id: string) => number | undefined,
+  sameModel: (id: string) => boolean,
+  cap: number,
+  ttlMs: number,
+): { keep: Set<string>; prune: string[] } {
+  let start = 0;
+  for (let i = 1; i < path.length; i++) {
+    if (path[i].role === "user" && path[i - 1].role === "assistant" && path[i].createdAt - path[i - 1].createdAt > ttlMs) start = i;
+  }
+  const items: { id: string; tokens: number }[] = [];
+  const prune: string[] = [];
+  path.forEach((m, i) => {
+    const tokens = m.role === "assistant" ? tokensOf(m.id) : undefined;
+    if (tokens === undefined) return;
+    if (i < start) prune.push(m.id);
+    else if (sameModel(m.id)) items.push({ id: m.id, tokens });
+  });
+  const keep = replayWindow(items, cap);
+  for (const it of items) if (!keep.has(it.id)) prune.push(it.id);
+  return { keep, prune };
 }
 
 function docChars(atts: ContextAttachment[]): number {

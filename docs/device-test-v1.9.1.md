@@ -17,6 +17,11 @@ Persiapan:
   - Sebelum perbaikan: permintaan pertama pesan 2 hanya ±7% dari cache.
 - [ ] Pesan 3 di chat yang sama: Dari cache tetap tinggi.
 
+## A2. Jeda panjang dan ganti model
+
+- [ ] Di chat bagian A, tunggu lebih dari 60 menit, lalu kirim: "Masih ingat isi package.json tadi?" Info: Token masuk permintaan pertama kecil (beberapa ribu, bukan puluhan ribu), karena hasil alat lama tidak dikirim ulang. Mei boleh membaca ulang file.
+- [ ] Di chat lain yang sudah memakai alat GitHub, ganti model ke provider lain yang mendukung alat, lalu kirim pesan lanjutan. Tidak ada error 400; jawaban jalan seperti biasa.
+
 ## B. Internet per pesan
 
 Pastikan "Cari otomatis" mati (Pengaturan → Internet) dan kunci pencarian tersimpan.
@@ -27,6 +32,8 @@ Pastikan "Cari otomatis" mati (Pengaturan → Internet) dan kunci pencarian ters
 
 ## C. Gambar di tengah chat
 
+Catatan: hanya 2 pesan bergambar terakhir yang gambarnya dikirim. Pesan bergambar ketiga membuat cache putus sekali; itu memang perilakunya.
+
 - [ ] Pesan 1 tanpa gambar, lalu pesan 2 dengan satu screenshot: "Ini apa?" Dari cache pesan 2 tetap tinggi; Tanpa cache kira-kira sebesar gambar dan teks baru.
 - [ ] Minta "Buat halaman HTML yang menampilkan lampiran:1" lalu Pratinjau: gambar tampil.
 
@@ -36,6 +43,7 @@ Pastikan "Cari otomatis" mati (Pengaturan → Internet) dan kunci pencarian ters
 - [ ] Chat baru, pesan 1: "Halo." (blok konteks memuat ingatan itu).
 - [ ] Hapus ingatan itu di Pengaturan → Ingatan Mei.
 - [ ] Pesan 2 di chat yang sama: "Apa yang kamu ingat tentang minuman saya?" Mei tidak menyebut kopi tanpa gula. Dari cache pesan ini boleh rendah (blok lama sengaja tidak dikirim lagi).
+- [ ] Ulangi dengan jawaban yang terpotong: buat ingatan baru di chat lain, kirim pesan panjang dengan Maks token 300 di chat baru, hapus ingatannya, lalu ketuk Lanjutkan. Lanjutannya tidak menyebut ingatan yang sudah dihapus.
 
 ## E. Lama berpikir dan token berpikir
 
@@ -64,6 +72,8 @@ Pastikan "Cari otomatis" mati (Pengaturan → Internet) dan kunci pencarian ters
 - [ ] "Baca naskah_tts.md, visual_direction.md, dan timing.mjs di shorts-mangga, lalu bandingkan." Ketiga file dibaca dalam satu putaran; Info: Permintaan ke model sekitar 2 (satu putaran baca, satu jawaban), bukan 4.
 
 ## I. Data
+
+- [ ] Coba lagi: matikan data seluler saat Mei sedang memakai alat, nyalakan lagi, ketuk Coba lagi, lalu kirim pesan lanjutan. Tidak ada error, dan Mei tidak menyebut hasil dari percobaan yang gagal.
 
 - [ ] Hapus chat yang dipakai di atas: tidak ada error.
 - [ ] Buat cadangan, lalu impor dengan "ganti semua": chat kembali, tidak ada error. Pesan pertama sesudah impor boleh tidak kena cache.

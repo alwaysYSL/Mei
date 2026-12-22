@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../db/types";
 import type { WireMessage } from "../api/request-builder";
-import { buildContext, estimateTokens, replayWindow, type ContextInput } from "./context-builder";
+import { buildContext, estimateTokens, replayPlan, replayWindow, type ContextInput } from "./context-builder";
 
 let n = 0;
 function msg(role: Message["role"], content: string, extra: Partial<Message> = {}): Message {
@@ -114,6 +114,35 @@ describe("buildContext", () => {
     expect(sizes[3]).toEqual(["a3"]);
     expect(sizes[4]).toEqual(["a3", "a4"]);
     expect(replayWindow([{ id: "besar", tokens: 99 }], 35).size).toBe(0);
+  });
+
+  it("jawaban yang lebih besar dari separuh batas dilewati tanpa mengosongkan jendela", () => {
+    const w = replayWindow([{ id: "a", tokens: 10 }, { id: "besar", tokens: 30 }, { id: "b", tokens: 10 }], 35);
+    expect([...w]).toEqual(["a", "b"]);
+  });
+
+  it("rencana kirim ulang: berhenti setelah jeda panjang, hanya model yang sama, dan menandai catatan yang boleh dihapus", () => {
+    const min = 60_000;
+    const path = [
+      { id: "u1", role: "user" as const, createdAt: 0 },
+      { id: "a1", role: "assistant" as const, createdAt: 1 * min },
+      { id: "u2", role: "user" as const, createdAt: 5 * min },
+      { id: "a2", role: "assistant" as const, createdAt: 6 * min },
+      // Jeda 2 jam: cache provider kemungkinan sudah kedaluwarsa.
+      { id: "u3", role: "user" as const, createdAt: 126 * min },
+      { id: "a3", role: "assistant" as const, createdAt: 127 * min },
+      { id: "u4", role: "user" as const, createdAt: 130 * min },
+      { id: "a4", role: "assistant" as const, createdAt: 131 * min },
+      { id: "u5", role: "user" as const, createdAt: 133 * min },
+    ];
+    const tokens: Record<string, number> = { a1: 10, a2: 10, a3: 10, a4: 10 };
+    const plan = replayPlan(path, (id) => tokens[id], (id) => id !== "a4", 100, 60 * min);
+    expect([...plan.keep]).toEqual(["a3"]);
+    // a1 dan a2 sebelum jeda boleh dihapus; a4 dari model lain dibiarkan.
+    expect(plan.prune.sort()).toEqual(["a1", "a2"]);
+    // Jeda baru antara a4 dan pesan sekarang: tidak ada yang dikirim ulang.
+    const late = replayPlan([...path.slice(0, -1), { id: "u5", role: "user", createdAt: 300 * min }], (id) => tokens[id], () => true, 100, 60 * min);
+    expect(late.keep.size).toBe(0);
   });
 
   it("tidak dipangkas jika muat", () => {

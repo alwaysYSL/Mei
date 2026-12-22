@@ -1,7 +1,7 @@
 import { ApiError, streamChat } from "../../core/api/client";
 import { findRejectedParam, type ChatError } from "../../core/api/errors";
 import { buildChatBody } from "../../core/api/request-builder";
-import { buildContext, costOf, DEFAULT_CONTEXT_TOKENS, replayWindow, type ReplayWork } from "../../core/context/context-builder";
+import { buildContext, costOf, DEFAULT_CONTEXT_TOKENS, replayPlan, type ReplayWork } from "../../core/context/context-builder";
 import { db, newId } from "../../core/db/db";
 import { activePath, childrenMap } from "../../core/db/repositories/conversations";
 import { imageNumbers } from "../../core/db/repositories/attachments";
@@ -504,7 +504,8 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       githubTools.length ? await githubContextNote(conv.id) : "",
     ].filter(Boolean);
     // Riwayat persis seperti yang dulu dikirim (v1.9.1, cache prompt antar-pesan).
-    const logs = new Map((await db.promptLog.where("conversationId").equals(conv.id).toArray()).map((l) => [l.messageId, l]));
+    // Hanya catatan pesan di jalur ini dan jawaban ini sendiri yang dibaca, bukan seluruh chat.
+    const logs = new Map((await db.promptLog.bulkGet([...path.map((m) => m.id), id])).filter((l): l is PromptLogEntry => !!l).map((l) => [l.messageId, l]));
     const memNow = new Map((await db.memories.toArray()).map((x) => [x.id, x]));
     // Blok lama yang memuat ingatan yang sudah diubah, dihapus, atau kedaluwarsa tidak dikirim lagi.
     const ctxStillValid = (l: PromptLogEntry) =>
@@ -517,21 +518,33 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       const l = m.role === "user" && m !== userMsg ? logs.get(m.id) : undefined;
       if (l?.context && ctxStillValid(l)) sentContexts.set(m.id, l.context);
     }
-    // Percakapan alat lama hanya dikirim jika permintaan ini juga membawa daftar alat.
+    // Percakapan alat lama hanya dikirim jika permintaan ini juga membawa daftar alat, hanya dari model
+    // yang sama, dan hanya sejak jeda terakhir yang lebih dari REPLAY_TTL_MS (lihat replayPlan).
     const replay = new Map<string, ReplayWork>();
+    const cap = replayCap(model.contextLength);
     if (allTools.length) {
-      const items = path.flatMap((m) => {
-        const l = m.role === "assistant" ? logs.get(m.id) : undefined;
-        return l?.work && l.tokens !== undefined ? [{ id: m.id, tokens: l.tokens }] : [];
-      });
-      const cap = replayCap(model.contextLength);
-      for (const rid of replayWindow(items, cap)) {
+      const byId = new Map(path.map((m) => [m.id, m]));
+      const plan = replayPlan(
+        path,
+        (mid) => {
+          const l = logs.get(mid);
+          return l?.work ? l.tokens : undefined;
+        },
+        (mid) => byId.get(mid)?.providerId === model.providerId && byId.get(mid)?.modelId === model.modelId,
+        cap,
+        REPLAY_TTL_MS,
+      );
+      for (const rid of plan.keep) {
         const l = logs.get(rid)!;
         replay.set(rid, { work: l.work!, answerFrom: l.answerFrom ?? 0 });
       }
+      // Catatan yang tidak akan pernah dikirim ulang dihapus agar tabelnya tidak terus membesar.
+      if (plan.prune.length) await db.promptLog.bulkDelete(plan.prune);
     }
-    // Continue dan Lanjutkan memakai blok konteks yang sama dengan permintaan sebelumnya.
-    const reusedContext = base && userMsg?.role === "user" ? logs.get(userMsg.id)?.context : undefined;
+    // Continue dan Lanjutkan memakai blok konteks yang sama dengan permintaan sebelumnya, kecuali jika
+    // ingatan di dalamnya sudah diubah atau dihapus.
+    const prevLog = base && userMsg?.role === "user" ? logs.get(userMsg.id) : undefined;
+    const reusedContext = prevLog?.context && ctxStillValid(prevLog) ? prevLog.context : undefined;
     const ctx = buildContext({
       attachments,
       appVersion: __APP_VERSION__,
@@ -574,6 +587,8 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     if (!reusedContext && userMsg?.role === "user") {
       await db.promptLog.put({ messageId: userMsg.id, conversationId: conv.id, context: ctx.appContext, memoryIds: memList.map((x) => x.id), at: Date.now() });
     }
+    // Percobaan baru (kirim, ulangi, coba lagi): catatan percobaan lama di pesan ini tidak berlaku lagi.
+    if (!base) await db.promptLog.delete(id);
     await update(startPatch(job.resume ? "resume" : base ? "continue" : "fresh", ctx.trimmed, ghWanted ? ghAvail : null));
     if (await stoppedEarly()) return;
 
@@ -797,9 +812,10 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       if (steps.length) {
         const work = extra.map(withoutImages);
         const tokens = work.reduce((n, w) => n + costOf(w), 0);
-        if (tokens <= REPLAY_CAP) await db.promptLog.put({ messageId: id, conversationId: conv.id, work, answerFrom: lastOffset, tokens, at: Date.now() });
+        // Lebih besar dari separuh batas: tidak pernah dikirim ulang (replayWindow), jadi tidak disimpan.
+        if (tokens <= cap / 2) await db.promptLog.put({ messageId: id, conversationId: conv.id, work, answerFrom: lastOffset, tokens, at: Date.now() });
         else await db.promptLog.delete(id);
-      } else if (!base) await db.promptLog.delete(id);
+      }
       await settle({
         content: text,
         reasoning: reasoning || null,
@@ -873,6 +889,11 @@ async function queue(job: Job, at: number, attempt: { rate: number; param: numbe
  * tetapi tetap dibatasi agar konteks model tidak habis: paling banyak 35% konteks model.
  */
 const REPLAY_CAP = 48_000;
+/**
+ * Jeda yang dianggap membuat cache provider kedaluwarsa (v1.9.1). Setelah jeda ini, percakapan alat
+ * sebelumnya tidak dikirim ulang: tanpa cache harganya penuh (±Rp156 untuk 48 ribu token).
+ */
+const REPLAY_TTL_MS = 60 * 60_000;
 const replayCap = (contextLength: number | null) => Math.min(REPLAY_CAP, Math.floor((contextLength ?? DEFAULT_CONTEXT_TOKENS) * 0.35));
 
 /** Gambar dari hasil alat tidak dikirim ulang di riwayat; diganti teks penanda. */
