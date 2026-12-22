@@ -2,7 +2,7 @@ import type { PluginListenerHandle } from "@capacitor/core";
 import { isNative } from ".";
 import { MeiSystem } from "./mei-system";
 
-// Update dari dalam aplikasi (v1.10, docs/BLUEPRINT.md 15.V). Pembungkus metode update di
+// Update dari dalam aplikasi (docs/BLUEPRINT.md 15.V). Pembungkus metode update di
 // MeiSystemPlugin (AppUpdater.java). Di browser tidak tersedia; banner kembali membuka link unduhan.
 
 export interface UpdaterInfo {

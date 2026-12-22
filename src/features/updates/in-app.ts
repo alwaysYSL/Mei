@@ -6,7 +6,7 @@ import { updater, updaterAvailable, type UpdaterInfo } from "../../core/platform
 import { useLive } from "../../stores/live";
 import { useUi } from "../../stores/ui";
 
-// Update dari dalam aplikasi (v1.10, docs/BLUEPRINT.md 15.V): unduh APK di Mei, lalu pasang lewat
+// Update dari dalam aplikasi (docs/BLUEPRINT.md 15.V): unduh APK di Mei, lalu pasang lewat
 // pemasang Android. Di Android 12+ tanpa dialog jika Mei yang memasang versi sebelumnya.
 
 export type UpdatePhase =

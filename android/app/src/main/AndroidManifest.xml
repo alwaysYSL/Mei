@@ -66,7 +66,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Memasang update Mei sendiri (v1.10). Android meminta pengguna mengizinkannya sekali. -->
+    <!-- Memasang update Mei sendiri (docs/BLUEPRINT.md 15.V). Android meminta pengguna mengizinkannya sekali. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Update tanpa dialog di Android 12+ jika Mei yang memasang versi sebelumnya. -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />

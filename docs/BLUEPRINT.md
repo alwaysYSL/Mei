@@ -1494,6 +1494,18 @@ Perkiraan untuk pesan kedua yang sama: permintaan pertama ±Rp7–9 (bukan Rp51)
 
 Batasan yang diketahui: gambar lampiran hanya dikirim untuk 2 pesan bergambar terakhir, jadi pesan bergambar ketiga mengganti gambar terlama dengan teks dan cache putus di titik itu (perilaku lama).
 
+### V. Update dari dalam aplikasi (disepakati 22 Desember 2026)
+
+Sebelumnya tombol "Unduh APK" membuka GitHub di browser; pengguna mengunduh lalu membuka APK sendiri. Sekarang Mei mengunduh dan memasang update sendiri. Android tidak mengizinkan aplikasi di luar Play Store memperbarui diri tanpa interaksi sama sekali, jadi ada dua tingkat:
+1. **Semua Android (8+):** banner Perbarui → unduh di Mei dengan progres → dialog pemasang Android, satu ketukan → Mei terbuka lagi di versi baru. Izin "Instal aplikasi tidak dikenal" untuk Mei diminta sekali (`REQUEST_INSTALL_PACKAGES`); setelah kembali dari halaman izin, update berlanjut sendiri.
+2. **Android 12+ tanpa dialog:** jika versi terpasang dipasang oleh Mei sendiri (installer of record), sesi `PackageInstaller` memakai `USER_ACTION_NOT_REQUIRED` (`UPDATE_PACKAGES_WITHOUT_USER_ACTION`). Update pertama lewat Mei tetap berdialog karena versi sebelumnya dipasang lewat browser. Setelah update tanpa dialog, notifikasi "… terpasang" membuka Mei lagi.
+
+Unduh otomatis (`UpdateWorker`, WorkManager): tiap ±12 jam lewat Wi-Fi (jaringan tanpa kuota) dan saat baterai tidak lemah, jika "Cek otomatis" dan "Unduh otomatis" (Pengaturan → Tentang Mei, bawaan menyala) aktif. Setelah unduhan lolos pemeriksaan: dipasang tanpa dialog jika tingkat 2 berlaku dan Mei tidak tampil serta tidak sedang menjawab; selain itu notifikasi "Update siap dipasang" (sekali per versi) yang memasang saat diketuk. Saat Mei terbuka, banner menawarkan Pasang.
+
+Pemeriksaan sebelum memasang (`AppUpdater.java`): unduhan hanya https dari GitHub Releases, SHA-256 harus sama dengan field `digest` aset di GitHub, nama paket harus sama dengan aplikasi ini, dan versionCode harus lebih besar dari versi terpasang. Android sendiri menolak APK dengan kunci signing berbeda. Update tidak dipasang saat Mei sedang menjawab, karena aplikasi tertutup sebentar.
+
+Kanal: Mei memakai rilis terbaru (versionCode MAJOR×1000000 + MINOR×1000 + PATCH, sama dengan workflow rilis); Mei Dev memakai `dev-build-N` terbesar (versionCode N). Di browser tidak ada plugin native, jadi banner tetap membuka link unduhan. Checklist uji: docs/device-test-update.md.
+
 ### K. Opsional (tidak dijadwalkan)
 
 Ide dari rancangan sebelumnya. Dikerjakan hanya jika nanti dibutuhkan.

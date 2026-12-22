@@ -19,7 +19,7 @@ export interface Settings {
   autoTitle: boolean;
   keepAwake: boolean;
   checkUpdates: boolean;
-  /** Unduh update di latar belakang lewat Wi-Fi, lalu pasang atau beri tahu (v1.10, docs/BLUEPRINT.md 15.V). */
+  /** Unduh update di latar belakang lewat Wi-Fi, lalu pasang atau beri tahu (docs/BLUEPRINT.md 15.V). */
   autoUpdate: boolean;
   lastExportAt: number | null;
   /** Cek update terakhir (maksimal sekali sehari). */
@@ -75,7 +75,7 @@ export interface UpdateInfo {
   notes: string;
   apkUrl: string | null;
   pageUrl: string;
-  /** SHA-256 APK dari GitHub (field `digest` aset rilis), untuk memeriksa unduhan (v1.10). */
+  /** SHA-256 APK dari GitHub (field `digest` aset rilis), untuk memeriksa unduhan (docs/BLUEPRINT.md 15.V). */
   sha256?: string | null;
   /** versionCode APK: nomor build untuk Mei Dev, MAJOR*1000000 + MINOR*1000 + PATCH untuk rilis. */
   versionCode?: number | null;
