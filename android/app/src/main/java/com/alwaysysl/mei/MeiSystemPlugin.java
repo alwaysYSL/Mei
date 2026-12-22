@@ -103,12 +103,6 @@ public class MeiSystemPlugin extends Plugin {
         }
     }
 
-    @Override
-    protected void handleOnDestroy() {
-        AppUpdater.listener = null;
-        super.handleOnDestroy();
-    }
-
     // ---- Update dari dalam aplikasi (docs/BLUEPRINT.md 15.V) ----
 
     @PluginMethod
@@ -972,6 +966,7 @@ public class MeiSystemPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        AppUpdater.listener = null;
         if (recognizer != null) {
             recognizer.destroy();
             recognizer = null;
