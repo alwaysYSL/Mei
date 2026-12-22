@@ -1081,8 +1081,9 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 
 ### Penomoran versi
 
-- `v1.x.0` untuk fitur baru, `v1.x.y` untuk perbaikan bug. Semua terpasang sebagai update di atas v1.0.0.
-- `v2.0.0` hanya untuk perubahan yang tidak cocok dengan versi lama, misalnya format cadangan atau database yang tidak bisa dibaca versi sebelumnya, atau tampilan yang dirombak total.
+- `v1.x.0` untuk fitur baru. Perbaikan bug menaikkan angka terakhir: `v1.x.1`, `v1.x.2`, dan seterusnya. Semua terpasang sebagai update di atas v1.0.0.
+- `v2.0.0` hanya untuk perubahan yang tidak cocok dengan versi lama: versi baru tidak bisa membaca data atau cadangan versi sebelumnya, aplikasi harus dipasang ulang (misalnya kunci signing atau application ID berubah), atau tampilan yang dirombak total. Menambah tabel database atau isi cadangan tidak termasuk; cadangan dari versi lebih baru memang ditolak versi lama.
+- Versi cadangan (`BACKUP_SCHEMA_VERSION`) terpisah dari versi database dan hanya naik jika isi cadangan berubah.
 - "v2" tidak lagi dipakai sebagai label perencanaan.
 
 ### Urutan implementasi
@@ -1465,6 +1466,33 @@ Dari mockup "Pengaturan baru" (`mockups-setelan`, 26 layar + 4 pilihan layar uta
 3. **Model per provider.** Layar Model: chip provider dengan jumlah model (pilihan terakhir diingat di HP ini, `modelsProvider`) dan segmen Semua · Favorit · Gratis · Tersembunyi; tekan lama untuk menyembunyikan. Sheet pilih model: chip Favorit · Terakhir · per provider, dibuka di Favorit; cari selalu ke semua provider. "Terakhir" = 5 model terakhir yang dipilih (`recentModels`, hanya di HP ini).
 4. **Layar utama.** Empat kartu saran diganti: maksimal 2 ubin hari ini (pengingat, kalender, PR milik Mei, Sampah) dan 2 chat terakhir. Ubin hanya dari data di HP dan hanya tampil jika ada isinya; tidak ada request ke model sampai ubin diketuk. Ubin PR membuka chat PR-nya (tombol Merge ada di kartu PR), bukan langsung me-merge. Pilihan lain yang ditolak: hanya chat terakhir, hanya ubin, chip pintasan sendiri.
 5. **Warna aksen** (mockup `mockups-aksen`, 9 layar). Netral (bawaan), 7 warna palet, atau warna sendiri lewat bar Warna dan Kepekatan atau kode hex. Warna disesuaikan otomatis per tema agar terbaca. Aksen bisa dimatikan per bagian (10 bagian dalam 4 kelompok, halaman Bagian berwarna). Warna yang punya arti (hapus, sukses, peringatan) dan ikon aplikasi tidak berubah. Pengaturan `accent` dan `accentOff` ikut cadangan. Rincian di docs/DESIGN.md 2.
+
+### U. v1.9.1: Cache prompt antar-pesan (evaluasi pemakaian 21 Desember 2026)
+
+Dua pesan di satu chat GitHub (DeepSeek V4.1 Flash lewat Kenari) menghabiskan Rp348,74. Di dalam satu jawaban, setiap permintaan kena cache 100%. Permintaan pertama pesan kedua hanya kena 1.136 dari 16.624 token (Rp51,42), dan Mei membaca ulang file yang sudah dibaca di jawaban pertama lewat 7 putaran alat. Penyebabnya dua, dan keduanya bertentangan dengan catatan v1.8 di 15.S:
+- Blok konteks aplikasi selalu ditempel di pesan user terakhir, jadi pesan user sebelumnya dikirim tanpa blok yang dulu dikirim bersamanya. Riwayat tidak sama persis, dan cache putus di pesan itu.
+- Percakapan alat jawaban lama (panggilan dan hasilnya) tidak dikirim lagi. Isi file yang sudah dibaca hilang dari konteks.
+
+Perbaikan: permintaan pertama pesan baru dibuat menjadi lanjutan persis dari permintaan terakhir pesan sebelumnya.
+1. Tabel `promptLog` (database versi 8, hanya di HP, tidak ikut cadangan; versi cadangan tetap 7, jadi cadangan dari 1.9.1 masih bisa diimpor ke 1.9.0) menyimpan, per jawaban, blok konteks yang ditempel di pesan user induknya dan percakapan alatnya (tanpa gambar, argumen alat mentah, hasil alat utuh). Riwayat dikirim ulang dari situ. Blok lama yang memuat ingatan yang sudah diubah, dihapus, atau kedaluwarsa tidak dikirim lagi.
+2. Percakapan alat lama dikirim paling banyak 48 ribu token (dan paling banyak 35% konteks model), hanya jika permintaan itu membawa daftar alat (`replayPlan`, `replayWindow`):
+   - Jendelanya hanya bertambah di belakang; saat penuh, jawaban terlama dikeluarkan sekaligus sampai tersisa separuh, sehingga cache hanya putus sesekali. Jawaban yang lebih besar dari separuh batas tidak dikirim ulang dan tidak mengosongkan jendela.
+   - Hanya jawaban dari model yang sama (cache per model; ID panggilan alat provider lain bisa ditolak).
+   - Setelah jeda lebih dari 60 menit antara jawaban dan pesan berikutnya, percakapan alat sebelum jeda tidak dikirim ulang: cache provider kemungkinan sudah kedaluwarsa, sehingga harganya penuh, dan isinya bisa sudah basi.
+   - Catatan yang tidak akan dikirim ulang lagi dihapus, dan setiap permintaan hanya membaca catatan pesan di jalurnya. Percobaan baru (kirim, ulangi, coba lagi) menghapus catatan percobaan lama di pesan itu.
+3. Prompt sistem tidak lagi berubah per pesan atau per hari: tanggal dan jumlah gambar pindah ke blok konteks, baris lampiran:N selalu ada, dan alat internet selalu ikut jika kunci pencarian tersimpan. Saat Internet mati untuk pesan itu, blok konteks memberi tahu model dan panggilan `web_search`/`fetch_page` ditolak tanpa dijalankan.
+4. Lanjutkan (batas putaran) memakai percakapan alat yang tersimpan persis; Continue dan Lanjutkan memakai blok konteks yang sama dengan permintaan sebelumnya, kecuali jika ingatan di dalamnya sudah diubah atau dihapus.
+5. Panduan alat meminta model meminta beberapa baca/cari yang tidak saling bergantung dalam satu giliran.
+6. Info jawaban: lama berpikir dijumlahkan dari semua putaran (sebelumnya hanya putaran pertama, sehingga tertulis 0,6 detik untuk jawaban dengan ±2.800 token berpikir), baris "Tanpa cache", dan "Token berpikir" dari `completion_tokens_details.reasoning_tokens`.
+7. Lanjutkan untuk jawaban yang terpotong (Continue) tidak lagi mengosongkan langkah alat, sumber, dan catatan GitHub jawaban itu (`start-patch.ts`); sebelumnya blok Aktivitas dan daftar sumbernya hilang.
+8. Catatan kiriman disimpan per jawaban, bukan per pesan user, jadi setiap versi jawaban dari Ulangi punya blok konteksnya sendiri dan kembali ke cabang lama tetap kena cache.
+9. Blok konteks ringkas: daftar ingatan yang sama dengan blok lengkap sebelumnya ditulis "tidak berubah", dan catatan hasil alat HP hanya untuk jawaban terakhir (yang lebih lama sudah ada di blok sebelumnya; yang percakapan alatnya dikirim ulang dilewati). Jika blok yang dirujuk tidak ikut terkirim karena riwayat dipangkas, blok dibuat lengkap.
+10. Riwayat yang melebihi anggaran konteks dipangkas sekaligus sampai tersisa 60% anggaran, lalu titik potongnya tetap sampai anggaran terlewati lagi. Sebelumnya satu pesan dibuang per giliran, sehingga chat panjang tidak pernah kena cache.
+11. Impor "gabung" menghapus catatan kiriman chat yang diimpor.
+
+Perkiraan untuk pesan kedua yang sama: permintaan pertama ±Rp7–9 (bukan Rp51), dan jika Mei tidak perlu membaca ulang, seluruh jawaban ±Rp30–40 (bukan Rp175). Angka pastinya tergantung perilaku model dan cache provider. Checklist uji di HP: docs/device-test-v1.9.1.md.
+
+Batasan yang diketahui: gambar lampiran hanya dikirim untuk 2 pesan bergambar terakhir, jadi pesan bergambar ketiga mengganti gambar terlama dengan teks dan cache putus di titik itu (perilaku lama).
 
 ### K. Opsional (tidak dijadwalkan)
 

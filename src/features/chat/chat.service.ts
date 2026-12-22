@@ -1,14 +1,14 @@
 import { ApiError, streamChat } from "../../core/api/client";
 import { findRejectedParam, type ChatError } from "../../core/api/errors";
 import { buildChatBody } from "../../core/api/request-builder";
-import { buildContext } from "../../core/context/context-builder";
+import { buildContext, costOf, DEFAULT_CONTEXT_TOKENS, replayPlan, type ReplayWork } from "../../core/context/context-builder";
 import { db, newId } from "../../core/db/db";
 import { activePath, childrenMap } from "../../core/db/repositories/conversations";
 import { imageNumbers } from "../../core/db/repositories/attachments";
 import { rememberRejectedParam } from "../../core/db/repositories/providers";
 import { getSettings } from "../../core/db/repositories/settings";
 import { TITLE_PROMPT } from "../../core/context/prompts";
-import type { Attachment, Conversation, GhAvailability, Message, MessageError, Model, Provider, Source, TokenUsage, ToolStep } from "../../core/db/types";
+import type { Attachment, Conversation, GhAvailability, Message, MessageError, Model, PromptLogEntry, Provider, Source, TokenUsage, ToolStep } from "../../core/db/types";
 import type { WireMessage, WirePart } from "../../core/api/request-builder";
 import { phoneGuide, phoneState, phoneToolDefinitions } from "../tools/phone-tools";
 import { WRITE_GUIDE, writeToolDefinitions } from "../tools/file-write-tools";
@@ -20,7 +20,8 @@ import { PLAN_GUIDE, planToolDefinitions } from "../tools/plan-tools";
 import { GITHUB_GUIDE, githubContextNote, githubToolDefinitions } from "../github/tools";
 import { githubReady, useGitHub } from "../github/auth";
 import { parseLeakedCalls } from "./leaked-calls";
-import { memoriesForPrompt, memoryBlock } from "../memory/memory";
+import { startPatch } from "./start-patch";
+import { isExpired, memoriesForPrompt, memoryBlock } from "../memory/memory";
 import { isNative } from "../../core/platform";
 import { phoneMemo } from "../phone/memo";
 import { cleanModelText } from "../response/clean";
@@ -400,8 +401,15 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
   const baseText = base?.text ?? "";
   let text = baseText;
   let reasoning = base?.reasoning ?? "";
-  let reasoningStart: number | null = null;
-  let reasoningMs: number | null = base?.reasoningMs ?? null;
+  // Lama berpikir dijumlahkan dari semua putaran (v1.9.1); sebelumnya hanya putaran pertama.
+  let thinkMs = base?.reasoningMs ?? 0;
+  let thinkingSince: number | null = null;
+  const stopThinking = () => {
+    if (thinkingSince === null) return;
+    thinkMs += Date.now() - thinkingSince;
+    thinkingSince = null;
+  };
+  const reasoningMsNow = () => (thinkingSince !== null ? thinkMs + Date.now() - thinkingSince : thinkMs) || null;
   let finishReason: string | null = null;
   let usage: TokenUsage | null = null;
   let newReasoning = false;
@@ -449,7 +457,11 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     const vision = effectiveCapabilities(model).vision !== false;
     const toolCapable = effectiveCapabilities(model).tools !== false && !model.overrides.rejectedParams?.includes("tools");
     const working = !base || !!job.resume;
-    const searchKey = toolCapable && working && (forceWeb || settings.autoSearch) ? await readSecret(searchKeyName(settings.searchProvider)) : null;
+    // Alat internet ikut setiap kali kunci pencarian ada (v1.9.1), agar daftar alat dan prompt sistem
+    // tidak berubah saat ikon Internet dinyalakan atau dimatikan per pesan (cache prompt). Jika
+    // Internet mati untuk pesan ini, blok konteks memberi tahu model dan panggilannya ditolak.
+    const webAllowed = forceWeb || settings.autoSearch;
+    const searchKey = toolCapable && working ? await readSecret(searchKeyName(settings.searchProvider)) : null;
     const webTools = searchKey?.status === "ok" ? toolDefinitions(settings) : [];
     // Akses HP (docs/BLUEPRINT.md 15.G): tidak butuh kunci pencarian, hanya pengaturan dan izin Android.
     const phone = await phoneState(settings);
@@ -483,33 +495,130 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       githubTools.length ? GITHUB_GUIDE : "",
       reminderTools.length || planTools.length ? `More tools:\n${[reminderTools.length ? REMINDER_GUIDE : "", planTools.length ? PLAN_GUIDE : ""].filter(Boolean).join("\n")}` : "",
     ].filter(Boolean);
-    const memory = memoryBlock(await memoriesForPrompt(userMsg?.role === "user" ? userMsg.content : ""));
+    const memList = await memoriesForPrompt(userMsg?.role === "user" ? userMsg.content : "");
+    const memIds = memList.map((x) => x.id);
+    const memory = memoryBlock(memList);
     // Catatan yang berubah per pesan ikut blok konteks aplikasi, bukan prompt sistem (cache prompt).
-    const appNotes = [webTools.length && forceWeb ? FORCE_WEB_NOTE : "", githubTools.length ? await githubContextNote(conv.id) : ""].filter(Boolean);
-    const ctx = buildContext({
-      attachments,
-      appVersion: __APP_VERSION__,
-      toolGuide: guides.length ? guides.join("\n\n") : undefined,
-      web: webTools.length > 0,
-      phone,
-      memory,
-      voice: isNative,
-      github: ghAvail,
-      appNotes,
-      toolMemo: phoneMemo,
-      inlineImages: settings.inlineImages,
-      path,
-      continuation: job.resume ? undefined : base?.text,
-      persona: conv.persona,
-      userName: settings.userName,
-      address: settings.address,
-      globalInstructions: settings.globalInstructions,
-      customInstructions: conv.customInstructions,
-      modelName: model.name,
-      providerName: provider.name,
-      contextLength: model.contextLength,
-      maxTokens: conv.params.maxTokens,
-    });
+    const appNotes = [
+      webTools.length && forceWeb ? FORCE_WEB_NOTE : "",
+      webTools.length && !webAllowed ? WEB_OFF_NOTE : "",
+      githubTools.length ? await githubContextNote(conv.id) : "",
+    ].filter(Boolean);
+    // Riwayat persis seperti yang dulu dikirim (v1.9.1, cache prompt antar-pesan). Catatannya per
+    // jawaban: blok konteks yang ditempel di pesan user induknya, dan percakapan alatnya. Hanya catatan
+    // jawaban di jalur ini dan jawaban ini sendiri yang dibaca, bukan seluruh chat.
+    const logs = new Map((await db.promptLog.bulkGet([...path.map((m) => m.id), id])).filter((l): l is PromptLogEntry => !!l).map((l) => [l.messageId, l]));
+    const memNow = new Map((await db.memories.toArray()).map((x) => [x.id, x]));
+    // Blok lama yang memuat ingatan yang sudah diubah, dihapus, atau kedaluwarsa tidak dikirim lagi.
+    const ctxStillValid = (l: PromptLogEntry) =>
+      !!l.context &&
+      (l.memoryIds ?? []).every((mid) => {
+        const x = memNow.get(mid);
+        return !!x && x.updatedAt <= (l.contextAt ?? l.at) && !isExpired(x);
+      });
+    const sentContexts = new Map<string, string>();
+    /** Pesan user lama → catatan jawabannya di jalur ini, jika bloknya masih boleh dikirim. */
+    const pairOf = new Map<string, PromptLogEntry>();
+    for (let i = 0; i + 1 < path.length; i++) {
+      const l = path[i].role === "user" && path[i + 1].role === "assistant" ? logs.get(path[i + 1].id) : undefined;
+      if (l && ctxStillValid(l)) {
+        sentContexts.set(path[i].id, l.context!);
+        pairOf.set(path[i].id, l);
+      }
+    }
+    // Percakapan alat lama hanya dikirim jika permintaan ini juga membawa daftar alat, hanya dari model
+    // yang sama, dan hanya sejak jeda terakhir yang lebih dari REPLAY_TTL_MS (lihat replayPlan).
+    const replay = new Map<string, ReplayWork>();
+    const cap = replayCap(model.contextLength);
+    if (allTools.length) {
+      const byId = new Map(path.map((m) => [m.id, m]));
+      const plan = replayPlan(
+        path,
+        (mid) => {
+          const l = logs.get(mid);
+          return l?.work ? l.tokens : undefined;
+        },
+        (mid) => byId.get(mid)?.providerId === model.providerId && byId.get(mid)?.modelId === model.modelId,
+        cap,
+        REPLAY_TTL_MS,
+      );
+      for (const rid of plan.keep) {
+        const l = logs.get(rid)!;
+        replay.set(rid, { work: l.work!, answerFrom: l.answerFrom ?? 0 });
+      }
+      // Percakapan alat yang tidak akan pernah dikirim ulang dihapus agar tabelnya tidak terus membesar.
+      // Blok konteksnya tetap disimpan (kecil, dan masih dikirim di riwayat).
+      await Promise.all(plan.prune.map((pid) => db.promptLog.update(pid, { work: undefined, tokens: undefined, answerFrom: undefined })));
+    }
+    // Continue dan Lanjutkan memakai blok konteks yang sama dengan permintaan sebelumnya, kecuali jika
+    // ingatan di dalamnya sudah diubah atau dihapus.
+    const ownLog = logs.get(id);
+    const reusedContext = base && ownLog && ctxStillValid(ownLog) ? ownLog.context : undefined;
+    // Blok ringkas (v1.9.1): daftar ingatan yang sama dengan blok lengkap terakhir ditulis "tidak
+    // berubah", dan catatan hasil alat hanya untuk jawaban terakhir (yang lebih lama ada di blok
+    // sebelumnya) dan tidak untuk jawaban yang percakapan alatnya dikirim ulang. Hanya jika blok yang
+    // dirujuk ikut terkirim; jika tidak (riwayat dipangkas), blok dibuat lengkap.
+    let memoryAnchor: string | undefined;
+    if (memIds.length) {
+      for (let i = path.length - 2; i >= 0; i--) {
+        if (path[i].role !== "user") continue;
+        const l = pairOf.get(path[i].id);
+        if (!l || !sameIds(l.memoryIds ?? [], memIds)) break;
+        if (l.memoryFull) {
+          memoryAnchor = path[i].id;
+          break;
+        }
+      }
+    }
+    const prevUser = path.length >= 3 && path[path.length - 3].role === "user" ? path[path.length - 3] : undefined;
+    const prevAnswer = path.length >= 2 ? path[path.length - 2] : undefined;
+    const prevSent = !!prevUser && sentContexts.has(prevUser.id);
+    const buildWith = (compact: boolean) => {
+      const relied = new Set<string>();
+      if (compact && memoryAnchor) relied.add(memoryAnchor);
+      if (compact && prevSent) relied.add(prevUser!.id);
+      const built = buildContext({
+        attachments,
+        appVersion: __APP_VERSION__,
+        toolGuide: guides.length ? guides.join("\n\n") : undefined,
+        web: webTools.length > 0,
+        phone,
+        memory: compact && memoryAnchor ? MEMORY_SAME : memory,
+        voice: isNative,
+        github: ghAvail,
+        appNotes,
+        appContext: reusedContext,
+        sentContexts,
+        replay,
+        toolMemo: (m) => {
+          if (compact && replay.has(m.id)) {
+            relied.add(m.id);
+            return null;
+          }
+          if (compact && prevSent && m.id !== prevAnswer?.id) return null;
+          return phoneMemo(m);
+        },
+        inlineImages: settings.inlineImages,
+        path,
+        continuation: job.resume ? undefined : base?.text,
+        persona: conv.persona,
+        userName: settings.userName,
+        address: settings.address,
+        globalInstructions: settings.globalInstructions,
+        customInstructions: conv.customInstructions,
+        modelName: model.name,
+        providerName: provider.name,
+        contextLength: model.contextLength,
+        maxTokens: conv.params.maxTokens,
+      });
+      return { built, ok: [...relied].every((rid) => built.sentIds.has(rid)) };
+    };
+    let compact = !reusedContext;
+    let { built: ctx, ok } = buildWith(compact);
+    if (!ok) {
+      compact = false;
+      ctx = buildWith(false).built;
+    }
     const bodyFor = (extra: WireMessage[], withTools: boolean) =>
       buildChatBody({
         modelId: model.modelId,
@@ -522,7 +631,22 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         forceTool: extra.length === 0 && !job.resume ? userMsg?.forceTool : undefined,
       });
     let body = bodyFor([], !!tools);
-    await update(job.resume ? { contextTrimmed: ctx.trimmed, workStop: null } : { contextTrimmed: ctx.trimmed, toolSteps: [], sources: [], workStop: null, ghNote: ghWanted ? ghAvail : null });
+    // Blok konteks disimpan di catatan jawaban ini. Percobaan baru (kirim, ulangi, coba lagi) mengganti
+    // seluruh catatan lama; Continue dan Lanjutkan mempertahankan percakapan alatnya.
+    if (!reusedContext && userMsg?.role === "user") {
+      const now = Date.now();
+      await db.promptLog.put({
+        ...(base ? ownLog : undefined),
+        messageId: id,
+        conversationId: conv.id,
+        context: ctx.appContext,
+        memoryIds: memIds,
+        memoryFull: !(compact && memoryAnchor),
+        contextAt: now,
+        at: now,
+      });
+    } else if (!base) await db.promptLog.delete(id);
+    await update(startPatch(job.resume ? "resume" : base ? "continue" : "fresh", ctx.trimmed, ghWanted ? ghAvail : null));
     if (await stoppedEarly()) return;
 
     if (settings.keepAwake) {
@@ -531,10 +655,11 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
     }
     const flushLive = () => {
       raf = 0;
-      useLive.getState().setLive(id, { text, reasoning, reasoningStart, reasoningMs });
+      // Saat berpikir, hitungan di layar berjalan dari total putaran sebelumnya.
+      useLive.getState().setLive(id, { text, reasoning, reasoningStart: thinkingSince !== null ? thinkingSince - thinkMs : null, reasoningMs: thinkingSince !== null ? null : thinkMs || null });
     };
     saveTimer = setInterval(() => {
-      void db.messages.update(id, { content: text, reasoning: reasoning || null, reasoningMs, updatedAt: Date.now() });
+      void db.messages.update(id, { content: text, reasoning: reasoning || null, reasoningMs: reasoningMsNow(), updatedAt: Date.now() });
     }, SAVE_EVERY_MS);
 
     try {
@@ -563,7 +688,11 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       let prevApproval = false;
       const answerStart = () => (steps.length ? Math.max(baseText.length, ...steps.map((st) => st.textOffset ?? 0)) : baseText.length);
       if (job.resume) {
-        extra.push(...rebuildWork(steps, baseText), { role: "user", content: RESUME_NOTE });
+        // Percakapan alat yang tersimpan dikirim persis (cache prompt); tanpa itu disusun dari langkahnya.
+        const log = logs.get(id);
+        const answer = log?.work ? cleanModelText(msg.content.slice(log.answerFrom ?? 0)).trim() : "";
+        const prior: WireMessage[] = log?.work ? [...log.work, ...(answer ? [{ role: "assistant" as const, content: answer }] : [])] : rebuildWork(steps, baseText);
+        extra.push(...prior, { role: "user", content: RESUME_NOTE });
         body = bodyFor(extra, toolsOn);
       }
       for (;;) {
@@ -578,19 +707,23 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
             onRate: (r) => useLive.getState().setRate(model.id, r),
           })) {
             if (ev.type === "reasoning") {
-              reasoningStart ??= Date.now();
+              thinkingSince ??= Date.now();
               if (!newReasoning && reasoning) reasoning += "\n\n";
               newReasoning = true;
               reasoning += ev.text;
             } else if (ev.type === "text") {
-              if (reasoningStart !== null && reasoningMs === null) reasoningMs = Date.now() - reasoningStart;
+              stopThinking();
               text += ev.text;
-            } else if (ev.type === "tool_calls") calls = ev.calls;
-            else if (ev.type === "usage") usage = addUsage(usage, ev.usage);
+            } else if (ev.type === "tool_calls") {
+              stopThinking();
+              calls = ev.calls;
+            } else if (ev.type === "usage") usage = addUsage(usage, ev.usage);
             else if (ev.type === "finish") finishReason = ev.reason;
             if (!raf) raf = requestAnimationFrame(flushLive);
           }
+          stopThinking();
         } catch (e) {
+          stopThinking();
           // Kuota habis di tengah putaran alat: tunggu di tempat agar hasil alat tidak dibuang.
           const err = e instanceof ApiError ? e.error : null;
           if (err?.code === "rate_limit" && steps.length > 0 && rateWaits < 2) {
@@ -646,6 +779,10 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
           const callId = c.id || `call_${round}_${i}`;
           const args = parseArgs(c.arguments);
           const k = callKey({ name: c.name, args });
+          if (!webAllowed && WEB_TOOL_NAMES.has(c.name)) {
+            extra.push({ role: "tool", tool_call_id: callId, content: WEB_OFF_RESULT });
+            continue;
+          }
           if (callsUsed >= MAX_CALLS) {
             extra.push({ role: "tool", tool_call_id: callId, content: "Skipped: the tool-call limit for this reply was reached. Answer with what you have." });
             continue;
@@ -715,7 +852,8 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         toolsOn = !!tools && !out;
         body = bodyFor(extra, toolsOn);
       }
-      if (reasoningStart !== null && reasoningMs === null) reasoningMs = Date.now() - reasoningStart;
+      stopThinking();
+      const reasoningMs = reasoningMsNow();
       cleanupLocal();
       usage = addUsage(base?.usage ?? null, usage);
       const exhausted = finishReason === "length" && !text.slice(baseText.length).trim();
@@ -727,6 +865,15 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       // mengajari model menirunya. Bagian sebelum langkah alat sudah bersih, jadi posisinya tetap.
       const lastOffset = answerStart();
       text = (text.slice(0, lastOffset) + cleanModelText(text.slice(lastOffset))).trimEnd();
+      // Percakapan alat disimpan untuk dikirim ulang di pesan berikutnya (v1.9.1, cache prompt).
+      if (steps.length) {
+        const work = extra.map(withoutImages);
+        const tokens = work.reduce((n, w) => n + costOf(w), 0);
+        // Lebih besar dari separuh batas: tidak pernah dikirim ulang (replayWindow), jadi tidak disimpan.
+        const cur = await db.promptLog.get(id);
+        if (tokens <= cap / 2) await db.promptLog.put({ ...cur, messageId: id, conversationId: conv.id, work, answerFrom: lastOffset, tokens, at: Date.now() });
+        else if (cur) await db.promptLog.update(id, { work: undefined, tokens: undefined, answerFrom: undefined });
+      }
       await settle({
         content: text,
         reasoning: reasoning || null,
@@ -745,7 +892,8 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
       if (!exhausted) void autoTitle(conv.id, model, provider, key.value);
     } catch (e) {
       cleanupLocal();
-      const partial = { content: text, reasoning: reasoning || null, reasoningMs, usage: addUsage(base?.usage ?? null, usage) };
+      stopThinking();
+      const partial = { content: text, reasoning: reasoning || null, reasoningMs: reasoningMsNow(), usage: addUsage(base?.usage ?? null, usage) };
       if ((e as Error).name === "AbortError") return void (await settle({ ...partial, status: "stopped", error: null }));
 
       const err = e instanceof ApiError ? e.error : ({ code: "network", message: String((e as Error)?.message ?? e) } as ChatError);
@@ -793,6 +941,32 @@ async function queue(job: Job, at: number, attempt: { rate: number; param: numbe
   }, Math.max(0, at - Date.now()));
 }
 
+/**
+ * Batas token percakapan alat lama yang dikirim ulang di riwayat (v1.9.1). Dari cache harganya kecil
+ * (DeepSeek V4.1 Flash di Kenari: Rp95 per 1 juta token, ±Rp4,6 per permintaan untuk 48 ribu token),
+ * tetapi tetap dibatasi agar konteks model tidak habis: paling banyak 35% konteks model.
+ */
+const REPLAY_CAP = 48_000;
+/**
+ * Jeda yang dianggap membuat cache provider kedaluwarsa (v1.9.1). Setelah jeda ini, percakapan alat
+ * sebelumnya tidak dikirim ulang: tanpa cache harganya penuh (±Rp156 untuk 48 ribu token).
+ */
+const REPLAY_TTL_MS = 60 * 60_000;
+const replayCap = (contextLength: number | null) => Math.min(REPLAY_CAP, Math.floor((contextLength ?? DEFAULT_CONTEXT_TOKENS) * 0.35));
+
+/** Gambar dari hasil alat tidak dikirim ulang di riwayat; diganti teks penanda. */
+function withoutImages(w: WireMessage): WireMessage {
+  if (!Array.isArray(w.content)) return w;
+  return { ...w, content: w.content.map((p) => (p.type === "image_url" ? { type: "text" as const, text: "[Image from a tool result; not sent again.]" } : p)) };
+}
+
+const MEMORY_SAME = "What you remember about the user: unchanged since an earlier app context block in this chat (use the latest full list there; the ids are the same).";
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+const WEB_TOOL_NAMES = new Set(["web_search", "fetch_page"]);
+const WEB_OFF_NOTE = `Internet is off for this message (the "Internet" button is not on and automatic search is off): do not call web_search or fetch_page. If the answer needs current or online information, say you cannot check it now and suggest tapping "Internet" under the message box.`;
+const WEB_OFF_RESULT = `Not run: Internet is off for this message. Answer without the web, and suggest tapping "Internet" under the message box if online information is needed.`;
+
 /** Alat yang tidak butuh giliran model sesudahnya jika jawabannya sudah ditulis (v1.7). */
 const SILENT_TOOLS = new Set(["remember", "forget"]);
 /** Batas keras panggilan alat per jawaban (v1.7), di samping batas putaran dari pengaturan. */
@@ -804,7 +978,9 @@ const WORK_GUIDE = `How replies with tools are shown: text you write in the same
 a tool call appears only as a small work note above the answer, not as
 the answer. Keep that note to one short sentence about what you will
 check next, or write none. Write the complete answer after your last
-tool call, and never repeat an answer you already gave. Exceptions:
+tool call, and never repeat an answer you already gave. When you need
+several independent reads or searches, request them all in the same
+turn instead of one per turn. Exceptions:
 right after the user approves or rejects an action card, open with a
 short report for the user; and when you only call remember or forget,
 you may write the whole answer in that same turn (nothing comes after).`;
@@ -860,6 +1036,7 @@ function addUsage(a: TokenUsage | null, b: TokenUsage | null): TokenUsage | null
     completionTokens: sum(a.completionTokens, b.completionTokens),
     totalTokens: sum(a.totalTokens, b.totalTokens),
     cachedTokens: sum(a.cachedTokens, b.cachedTokens),
+    reasoningTokens: sum(a.reasoningTokens, b.reasoningTokens),
     requests: sum(a.requests, b.requests),
   };
 }

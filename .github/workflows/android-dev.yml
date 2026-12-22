@@ -1,8 +1,13 @@
 name: Mei Dev APK
 
 # Setiap push yang mengubah kode aplikasi membangun "Mei Dev" (com.alwaysysl.mei.dev),
-# ditandatangani kunci dev yang ada di repo, lalu diunggah ke rilis pra-terbit "dev".
-# Mei Dev terpisah dari Mei rilis: bisa dipasang berdampingan, dengan data sendiri.
+# ditandatangani kunci dev yang ada di repo, lalu diterbitkan sebagai pre-release dev-build-N sendiri.
+# Build 19 ke bawah ada di rilis lama "dev". Mei Dev terpisah dari Mei rilis: bisa dipasang
+# berdampingan, dengan data sendiri.
+#
+# Nomor build N (juga versionCode) = nomor dev-build terakhir + 1, bukan nomor run workflow, agar
+# tetap naik walaupun workflow ini diganti nama atau dibuat ulang. Concurrency di bawah membuat hanya
+# satu build berjalan, jadi dua build tidak bisa mendapat nomor yang sama.
 
 on:
   push:
@@ -25,13 +30,23 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      VERSION_CODE: ${{ github.run_number }}
       MEI_CHANNEL: dev
       MEI_WEBVIEW_DEBUG: "1"
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Tentukan nomor build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          LAST=$(gh release list --limit 1000 --json tagName -q '.[].tagName' | sed -n 's/^dev-build-\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
+          # Cadangan jika belum ada dev-build-N sama sekali: nomor run.
+          N=$(( ${LAST:-${{ github.run_number }}} + 1 ))
+          echo "VERSION_CODE=$N" >> "$GITHUB_ENV"
+          echo "Mei Dev build $N"
 
       - uses: actions/setup-node@v4
         with:
@@ -69,7 +84,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mei-dev-build-${{ github.run_number }}
+          name: mei-dev-build-${{ env.VERSION_CODE }}
           path: out/*.apk
 
       - name: Terbitkan sebagai pre-release dev-build-N

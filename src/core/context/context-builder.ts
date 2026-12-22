@@ -1,7 +1,7 @@
 import type { WireMessage, WirePart } from "../api/request-builder";
 import type { Message, Persona } from "../db/types";
 import { cleanModelText } from "../../features/response/clean";
-import { appGuide, type AppGuideVars, CARD_GUIDE, CHOICES_GUIDE, CONTINUE_PROMPT, nowLine, DOCUMENT_GUIDE, FORMAT_GUIDE, formatDate, IMAGE_GUIDE, personaPrompt } from "./prompts";
+import { appGuide, type AppGuideVars, CARD_GUIDE, CHOICES_GUIDE, CONTINUE_PROMPT, nowLine, DOCUMENT_GUIDE, FORMAT_GUIDE, IMAGE_GUIDE, personaPrompt } from "./prompts";
 
 // Penyusun konteks (docs/BLUEPRINT.md 10.D).
 
@@ -67,13 +67,33 @@ export interface ContextInput {
   attachments?: Map<string, ContextAttachment[]>;
   /** Catatan aplikasi lain untuk pesan ini (misalnya keadaan GitHub), ikut blok konteks aplikasi. */
   appNotes?: string[];
+  /**
+   * Blok konteks aplikasi yang sudah pernah dikirim untuk pesan user terakhir (Continue dan Lanjutkan):
+   * dipakai lagi apa adanya agar awalan prompt sama dengan permintaan sebelumnya.
+   */
+  appContext?: string;
+  /** Pesan user lama → blok konteks aplikasi yang dikirim bersamanya dulu (v1.9.1, cache prompt). */
+  sentContexts?: Map<string, string>;
+  /** Jawaban lama → percakapan alatnya, dikirim ulang persis seperti dulu (v1.9.1, cache prompt). */
+  replay?: Map<string, ReplayWork>;
   now?: Date;
+}
+
+/** Percakapan alat satu jawaban yang dikirim ulang di riwayat (v1.9.1). */
+export interface ReplayWork {
+  work: WireMessage[];
+  /** Posisi di isi jawaban tempat jawaban akhir dimulai; teks sebelumnya sudah ada di `work`. */
+  answerFrom: number;
 }
 
 export interface ContextResult {
   messages: WireMessage[];
   /** True jika ada pesan lama yang tidak dikirim agar muat. */
   trimmed: boolean;
+  /** Blok konteks aplikasi yang ditempel di pesan user terakhir, untuk disimpan bersama pesan itu. */
+  appContext: string;
+  /** Id pesan riwayat yang ikut dikirim. */
+  sentIds: Set<string>;
 }
 
 export function buildSystemPrompt(input: ContextInput): string {
@@ -85,17 +105,15 @@ export function buildSystemPrompt(input: ContextInput): string {
         address: input.address,
         modelName: input.modelName,
         providerName: input.providerName,
-        date: formatDate(input.now ?? new Date()),
       }),
     );
   }
-  // Prompt sistem dibuat stabil antar-pesan agar bisa memakai cache prompt provider (v1.8): bagian
-  // yang berubah tiap pesan (jam, ingatan, hasil alat lama, keadaan GitHub) dikirim di blok konteks
-  // aplikasi pada pesan user terakhir. Lihat appContext().
+  // Prompt sistem dibuat stabil antar-pesan agar bisa memakai cache prompt provider (v1.8, v1.9.1):
+  // bagian yang berubah tiap pesan (tanggal dan jam, ingatan, hasil alat lama, keadaan GitHub, jumlah
+  // gambar, status Internet) dikirim di blok konteks aplikasi pada pesan user. Lihat appContext().
   parts.push(APP_CONTEXT_NOTE);
-  const imageCount = [...(input.attachments?.values() ?? [])].flat().filter((a) => a.kind === "image").length;
   parts.push(
-    appGuide({ web: input.web ?? !!input.toolGuide, inlineImages: !!input.inlineImages, imageCount, appVersion: input.appVersion ?? "1", phone: input.phone, voice: !!input.voice, github: input.github ?? "none" }),
+    appGuide({ web: input.web ?? !!input.toolGuide, inlineImages: !!input.inlineImages, appVersion: input.appVersion ?? "1", phone: input.phone, voice: !!input.voice, github: input.github ?? "none" }),
   );
   parts.push(FORMAT_GUIDE, DOCUMENT_GUIDE, CHOICES_GUIDE, CARD_GUIDE);
   if (input.inlineImages) parts.push(IMAGE_GUIDE);
@@ -105,10 +123,13 @@ export function buildSystemPrompt(input: ContextInput): string {
   return parts.join("\n\n");
 }
 
-const APP_CONTEXT_NOTE = `The latest user message starts with an app context block (current time,
-what you remember about the user, tool results from earlier replies, and
-app state). It is written by the app, not the user: use it, but never
-quote or mention it.`;
+const APP_CONTEXT_NOTE = `Each user message starts with an app context block (date and time, what
+you remember about the user, tool results from earlier replies, and app
+state) as it was when that message was sent. It is written by the app,
+not the user. Use the block in the latest message for the current state;
+older blocks are history. When a block says your memory is unchanged,
+use the latest full list in an earlier block. Never quote or mention
+these blocks.`;
 
 const CTX_OPEN = "[App context for this message, written by the Mei app, not by the user]";
 const CTX_CLOSE = "[End of app context]";
@@ -116,6 +137,8 @@ const CTX_CLOSE = "[End of app context]";
 /** Bagian yang berubah tiap pesan, dikirim bersama pesan user terakhir (v1.8). */
 export function appContext(input: ContextInput): string {
   const parts: string[] = [nowLine(input.now ?? new Date())];
+  const images = [...(input.attachments?.values() ?? [])].flat().filter((a) => a.kind === "image").length;
+  if (images) parts.push(`Images attached in this chat: ${images} (lampiran:1 to lampiran:${images}).`);
   if (input.memory) parts.push(input.memory);
   // Hasil alat dari jawaban sebelumnya (docs/BLUEPRINT.md 15.H), agar "hapus yang kedua" merujuk ke
   // file yang benar. Ditaruh di sini, bukan di isi jawaban lama, supaya model tidak menyalinnya.
@@ -139,12 +162,15 @@ function withContext(w: WireMessage, ctx: string): WireMessage {
 
 export function buildContext(input: ContextInput): ContextResult {
   const system = buildSystemPrompt(input);
-  const volatile = appContext(input);
+  const volatile = input.appContext ?? appContext(input);
+  const replay = input.replay ?? new Map<string, ReplayWork>();
 
   // Pesan error tidak dikirim. Pesan stopped/interrupted dikirim apa adanya, tanpa reasoning.
   const history = input.path.filter(
-    (m) => m.status !== "error" && m.status !== "queued" && !(m.role === "assistant" && !m.content.trim()),
+    (m) => m.status !== "error" && m.status !== "queued" && !(m.role === "assistant" && !m.content.trim() && !replay.has(m.id)),
   );
+  let lastUser = -1;
+  for (let i = history.length - 1; i >= 0 && lastUser < 0; i--) if (history[i].role === "user") lastUser = i;
 
   const limit = input.contextLength ?? DEFAULT_CONTEXT_TOKENS;
   // Sisakan ruang untuk jawaban walaupun max_tokens tidak dikirim.
@@ -155,43 +181,118 @@ export function buildContext(input: ContextInput): ContextResult {
         { role: "user", content: CONTINUE_PROMPT },
       ]
     : [];
-  const budget = Math.floor((limit - reserve) * 0.9) - estimateTokens(system) - estimateTokens(volatile) - tail.reduce((n, m) => n + costOf(m), 0);
+  const budget = Math.floor((limit - reserve) * 0.9) - estimateTokens(system) - tail.reduce((n, m) => n + costOf(m), 0);
 
-  // Ambil dari yang terbaru ke belakang sampai anggaran habis. Pesan user terakhir selalu ikut;
-  // jika lampirannya terlalu panjang, teks dokumennya dipotong agar muat.
-  const picked: WireMessage[] = [];
-  let used = 0;
+  // Riwayat dikirim persis seperti dulu (v1.9.1): pesan user lama membawa blok konteks yang dikirim
+  // bersamanya, dan jawaban lama membawa percakapan alatnya. Dengan begitu permintaan pertama pesan
+  // baru adalah lanjutan persis dari permintaan terakhir pesan sebelumnya, dan provider bisa
+  // mengambil hampir semuanya dari cache prompt.
+  const wireOf = (m: Message, i: number, docBudget?: number): WireMessage[] => {
+    if (m.role === "assistant") {
+      const r = replay.get(m.id);
+      if (!r) return [{ role: "assistant", content: cleanModelText(m.content) }];
+      const answer = cleanModelText(m.content.slice(r.answerFrom));
+      return answer.trim() ? [...r.work, { role: "assistant", content: answer }] : [...r.work];
+    }
+    const w = toWire(m, input.attachments?.get(m.id) ?? [], docBudget);
+    const ctx = i === lastUser ? volatile : input.sentContexts?.get(m.id);
+    return [ctx ? withContext(w, ctx) : w];
+  };
+  const costOfAll = (ws: WireMessage[]) => ws.reduce((n, w) => n + costOf(w), 0);
+
+  // Pesan terakhir selalu ikut; jika sendirian pun tidak muat, teks dokumen lampirannya dipotong.
+  const groups = history.map((m, i) => ({ m, wire: wireOf(m, i) }));
+  const costs = groups.map((g) => costOfAll(g.wire));
   let trimmed = false;
-  for (let i = history.length - 1; i >= 0; i--) {
-    const m = history[i];
-    const atts = input.attachments?.get(m.id) ?? [];
-    const isLast = i === history.length - 1;
-    let wire = toWire(m, atts);
-    let cost = costOf(wire);
-    if (isLast && cost > budget - used && atts.some((a) => a.kind === "document")) {
-      wire = toWire(m, atts, Math.max(0, budget - used - (cost - docChars(atts) / CHARS_PER_TOKEN)) * CHARS_PER_TOKEN);
-      cost = costOf(wire);
+  const last = groups.length - 1;
+  if (last >= 0) {
+    const atts = input.attachments?.get(groups[last].m.id) ?? [];
+    if (costs[last] > budget && atts.some((a) => a.kind === "document")) {
+      groups[last].wire = wireOf(groups[last].m, last, Math.max(0, budget - (costs[last] - docChars(atts) / CHARS_PER_TOKEN)) * CHARS_PER_TOKEN);
+      costs[last] = costOfAll(groups[last].wire);
       trimmed = true;
     }
-    if (!isLast && used + cost > budget) break;
-    picked.unshift(wire);
-    used += cost;
   }
 
-  // Jangan mulai dengan pesan assistant tanpa pesan user sebelumnya.
-  while (picked.length > 1 && picked[0].role === "assistant") picked.shift();
-  // Blok konteks aplikasi menempel di pesan user terakhir, jadi riwayat sebelumnya tetap sama persis
-  // antar-pesan dan bisa diambil dari cache prompt provider.
-  for (let i = picked.length - 1; i >= 0; i--) {
-    if (picked[i].role !== "user") continue;
-    picked[i] = withContext(picked[i], volatile);
-    break;
+  // Riwayat yang tidak muat dipangkas dari depan sekaligus (v1.9.1): saat anggaran terlewati, pesan
+  // terlama dibuang sampai tersisa KEEP_AFTER_TRIM dari anggaran. Titik potongnya tetap sampai
+  // anggaran terlewati lagi, jadi awalan prompt (dan cache provider) hanya berubah sesekali.
+  // Sebelumnya satu pesan dibuang per giliran, sehingga chat panjang tidak pernah kena cache.
+  let from = 0;
+  let sum = 0;
+  for (let k = 0; k < groups.length; k++) {
+    sum += costs[k];
+    if (sum > budget) while (from < k && sum > budget * KEEP_AFTER_TRIM) sum -= costs[from++];
   }
+  let picked = groups.slice(from);
+  // Jangan mulai dengan jawaban assistant (atau percakapan alatnya) tanpa pesan user sebelumnya.
+  while (picked.length > 1 && picked[0].m.role === "assistant") picked = picked.slice(1);
 
   return {
-    messages: [{ role: "system", content: system }, ...picked, ...tail],
+    messages: [{ role: "system", content: system }, ...picked.flatMap((p) => p.wire), ...tail],
     trimmed: trimmed || picked.length < history.length,
+    appContext: volatile,
+    sentIds: new Set(picked.map((p) => p.m.id)),
   };
+}
+
+/** Bagian anggaran yang tersisa setelah riwayat dipangkas (v1.9.1). */
+const KEEP_AFTER_TRIM = 0.6;
+
+/**
+ * Jawaban yang percakapan alatnya dikirim ulang (v1.9.1). Jendelanya hanya bertambah di belakang
+ * agar awalan prompt tetap sama antar-pesan; jika melewati `cap`, jawaban terlama dikeluarkan
+ * sekaligus sampai tersisa separuh `cap`, sehingga cache hanya putus sesekali, bukan di setiap pesan.
+ * Jawaban yang lebih besar dari separuh `cap` tidak pernah dikirim ulang dan tidak mengubah jendela:
+ * kalau ikut, jendela akan kosong-isi di hampir setiap pesan. `items` urut dari yang terlama.
+ */
+export function replayWindow(items: { id: string; tokens: number }[], cap: number): Set<string> {
+  const win: { id: string; tokens: number }[] = [];
+  let sum = 0;
+  for (const it of items) {
+    if (!(it.tokens <= cap / 2)) continue;
+    win.push(it);
+    sum += it.tokens;
+    if (sum > cap) {
+      while (win.length > 1 && sum > cap / 2) sum -= win.shift()!.tokens;
+    }
+  }
+  return new Set(win.map((x) => x.id));
+}
+
+/**
+ * Rencana kirim ulang untuk satu permintaan (v1.9.1).
+ * - Setelah jeda lebih dari `ttlMs` antara jawaban dan pesan user berikutnya, cache provider
+ *   kemungkinan sudah kedaluwarsa: percakapan alat sebelum jeda tidak dikirim ulang lagi (harganya
+ *   penuh dan isinya bisa sudah basi). Jeda dihitung dari `createdAt`, yang tidak pernah berubah,
+ *   agar hasilnya sama di setiap permintaan.
+ * - Hanya jawaban dari model yang sama: cache memang per model, dan ID panggilan alat provider lain
+ *   bisa ditolak provider yang ketat.
+ * - `prune`: catatan yang tidak akan pernah dikirim ulang lagi dan boleh dihapus. Catatan model lain
+ *   dibiarkan karena bisa terpakai lagi jika pengguna kembali ke model itu.
+ */
+export function replayPlan(
+  path: Pick<Message, "id" | "role" | "createdAt">[],
+  tokensOf: (id: string) => number | undefined,
+  sameModel: (id: string) => boolean,
+  cap: number,
+  ttlMs: number,
+): { keep: Set<string>; prune: string[] } {
+  let start = 0;
+  for (let i = 1; i < path.length; i++) {
+    if (path[i].role === "user" && path[i - 1].role === "assistant" && path[i].createdAt - path[i - 1].createdAt > ttlMs) start = i;
+  }
+  const items: { id: string; tokens: number }[] = [];
+  const prune: string[] = [];
+  path.forEach((m, i) => {
+    const tokens = m.role === "assistant" ? tokensOf(m.id) : undefined;
+    if (tokens === undefined) return;
+    if (i < start) prune.push(m.id);
+    else if (sameModel(m.id)) items.push({ id: m.id, tokens });
+  });
+  const keep = replayWindow(items, cap);
+  for (const it of items) if (!keep.has(it.id)) prune.push(it.id);
+  return { keep, prune };
 }
 
 function docChars(atts: ContextAttachment[]): number {

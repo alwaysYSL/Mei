@@ -1,10 +1,11 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { ActionLogEntry, AppSetting, Attachment, ContentIndexEntry, Conversation, FaviconEntry, GhBlobEntry, GhWorkspace, ImageCacheEntry, Memory, Message, Model, Provider, Reminder, TrashEntry } from "./types";
+import type { ActionLogEntry, AppSetting, Attachment, ContentIndexEntry, Conversation, FaviconEntry, GhBlobEntry, GhWorkspace, ImageCacheEntry, Memory, Message, Model, PromptLogEntry, Provider, Reminder, TrashEntry } from "./types";
 
 // Schema database lokal (docs/BLUEPRINT.md 7). API key TIDAK disimpan di sini,
 // melainkan di secure storage lewat core/platform/secrets.ts.
 //
-// Setiap perubahan schema wajib menaikkan versi dengan this.version(n).
+// Setiap perubahan schema wajib menaikkan versi dengan this.version(n). Versi cadangan terpisah
+// (BACKUP_SCHEMA_VERSION di backup.ts) dan hanya naik jika isi cadangan berubah.
 
 export class MeiDatabase extends Dexie {
   providers!: EntityTable<Provider, "id">;
@@ -22,6 +23,7 @@ export class MeiDatabase extends Dexie {
   favicons!: EntityTable<FaviconEntry, "domain">;
   ghWorkspaces!: EntityTable<GhWorkspace, "conversationId">;
   ghBlobs!: EntityTable<GhBlobEntry, "sha">;
+  promptLog!: EntityTable<PromptLogEntry, "messageId">;
 
   constructor() {
     super("mei");
@@ -60,12 +62,15 @@ export class MeiDatabase extends Dexie {
       ghWorkspaces: "conversationId, updatedAt",
       ghBlobs: "sha, usedAt",
     });
+    // v1.9.1: isi yang persis dikirim per pesan, untuk cache prompt antar-pesan. Hanya di HP, tidak ikut cadangan.
+    this.version(8).stores({
+      promptLog: "messageId, conversationId",
+    });
   }
 }
 
 export const db = new MeiDatabase();
 
-export const SCHEMA_VERSION = 7;
 
 /** UUID v4. randomUUID hanya ada di secure context, jadi ada cadangan lewat getRandomValues. */
 export function newId(): string {

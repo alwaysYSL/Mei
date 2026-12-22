@@ -20,8 +20,9 @@ export async function setPinned(id: string, pinned: boolean) {
 }
 
 export async function deleteConversation(id: string) {
-  await db.transaction("rw", [db.conversations, db.messages, db.attachments, db.ghWorkspaces], async () => {
+  await db.transaction("rw", [db.conversations, db.messages, db.attachments, db.ghWorkspaces, db.promptLog], async () => {
     await db.attachments.where("conversationId").equals(id).delete();
+    await db.promptLog.where("conversationId").equals(id).delete();
     // Workspace GitHub chat ini (perubahan yang belum di-commit) ikut terhapus.
     await db.ghWorkspaces.delete(id);
     await db.messages.where("conversationId").equals(id).delete();
