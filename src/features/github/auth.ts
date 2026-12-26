@@ -73,9 +73,13 @@ export async function initGitHub(): Promise<GhStatus> {
   return status;
 }
 
+/** POST form ke github.com. Parameter (termasuk refresh token) di body, bukan di URL (v1.10.1). */
 async function postForm(url: string, params: Record<string, string>): Promise<Record<string, unknown>> {
-  const q = new URLSearchParams(params).toString();
-  const res = await appFetch(`${url}?${q}`, { method: "POST", headers: { Accept: "application/json", "User-Agent": `Mei/${__APP_VERSION__}` } });
+  const res = await appFetch(url, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": `Mei/${__APP_VERSION__}` },
+    body: new URLSearchParams(params).toString(),
+  });
   const text = await res.text();
   try {
     return JSON.parse(text) as Record<string, unknown>;

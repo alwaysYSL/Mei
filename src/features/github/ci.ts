@@ -113,8 +113,35 @@ export async function jobLogExcerpt(repo: string, jobId: number, signal?: AbortS
   return excerpt(lines);
 }
 
+/** Penanda error yang kuat: pesan error dari compiler, test runner, atau npm (bukan kata "error" biasa). */
+const STRONG_ERROR = /(^|\s)(error|ERROR)(\s*TS\d+)?:|(^|\s)Error:|npm ERR!|\bFAIL\b|✗|×|Traceback \(most recent call last\)|BUILD FAILED|FAILURE:|\bpanicked at\b|\[ERROR\]/;
+const EXIT_LINE = /##\[error\]Process completed with exit code/;
+
+/**
+ * Baris tempat error dimulai (v1.10.1). Urutan: `##[error]` selain "Process completed with exit code",
+ * lalu pesan error yang kuat di langkah yang gagal (sebelum baris "Process completed"), lalu baris
+ * "Process completed" itu sendiri. Sebelumnya kata "error" pertama di log dipakai, yang sering hanya
+ * nama opsi atau peringatan di awal log.
+ */
+export function errorLine(lines: string[]): number {
+  const marked = lines.findIndex((l) => /##\[error\]/.test(l) && !EXIT_LINE.test(l));
+  if (marked >= 0) return marked;
+  const exit = lines.findIndex((l) => EXIT_LINE.test(l));
+  const end = exit >= 0 ? exit : lines.length;
+  // Langkah yang gagal dimulai di grup "##[group]Run …" terakhir sebelum baris exit.
+  let stepStart = 0;
+  for (let i = end - 1; i >= 0; i--) {
+    if (/^##\[group\]/.test(lines[i])) {
+      stepStart = i;
+      break;
+    }
+  }
+  for (let i = stepStart; i < end; i++) if (STRONG_ERROR.test(lines[i])) return i;
+  return exit;
+}
+
 export function excerpt(lines: string[]): string {
-  const errAt = lines.findIndex((l) => /##\[error\]|\berror\b|\bfailed\b|✗|FAIL/i.test(l));
+  const errAt = errorLine(lines);
   const BEFORE = 120;
   const AFTER = 80;
   let from: number;

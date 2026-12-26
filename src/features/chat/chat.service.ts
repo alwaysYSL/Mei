@@ -27,7 +27,7 @@ import { phoneMemo } from "../phone/memo";
 import { cleanModelText } from "../response/clean";
 import type { ToolCall } from "../../core/api/client";
 import { readSecret } from "../../core/platform/secrets";
-import { FORCE_WEB_NOTE, parseArgs, runTool, TOOL_GUIDE, toolDefinitions } from "../tools/registry";
+import { FORCE_WEB_NOTE, PARALLEL_TOOLS, parseArgs, runTool, TOOL_GUIDE, toolDefinitions } from "../tools/registry";
 import { searchKeyName } from "../tools/search";
 import type { ContextAttachment } from "../../core/context/context-builder";
 import { effectiveCapabilities } from "../models/mappers";
@@ -770,48 +770,56 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
         extra.push({
           role: "assistant",
           content: pre || null,
-          tool_calls: calls.map((c, i) => ({ id: c.id || `call_${round}_${i}`, type: "function", function: { name: c.name, arguments: c.arguments || "{}" } })),
+          // Argumen rusak tidak dikirim ulang apa adanya: sebagian provider menolak riwayat dengan JSON tidak valid.
+          tool_calls: calls.map((c, i) => ({ id: c.id || `call_${round}_${i}`, type: "function", function: { name: c.name, arguments: parseArgs(c.arguments).error ? "{}" : c.arguments || "{}" } })),
         });
         const images: WirePart[] = [];
         let narration = keep ? "" : pre;
         let approvalThisRound = false;
-        for (const [i, c] of calls.entries()) {
-          const callId = c.id || `call_${round}_${i}`;
-          const args = parseArgs(c.arguments);
-          const k = callKey({ name: c.name, args });
-          if (!webAllowed && WEB_TOOL_NAMES.has(c.name)) {
-            extra.push({ role: "tool", tool_call_id: callId, content: WEB_OFF_RESULT });
-            continue;
+        // Rencana per panggilan, berurutan (batas, duplikat, Internet mati, argumen rusak), lalu dijalankan.
+        // Alat baca yang berurutan dalam satu putaran berjalan bersamaan (v1.10.1); alat lain, termasuk
+        // yang menunggu persetujuan, satu per satu. Hasil dikirim ke model sesuai urutan panggilan.
+        type Plan = { reply: string } | { bad: string; args: Record<string, unknown> } | { run: Record<string, unknown> };
+        const argsCut = finishReason === "length";
+        const callIds = calls.map((c, i) => c.id || `call_${round}_${i}`);
+        const plans: Plan[] = calls.map((c) => {
+          const parsed = parseArgs(c.arguments, argsCut);
+          if (!webAllowed && WEB_TOOL_NAMES.has(c.name)) return { reply: WEB_OFF_RESULT };
+          if (callsUsed >= MAX_CALLS) return { reply: "Skipped: the tool-call limit for this reply was reached. Answer with what you have." };
+          if (parsed.error) {
+            callsUsed++;
+            return { bad: parsed.error, args: parsed.args };
           }
-          if (callsUsed >= MAX_CALLS) {
-            extra.push({ role: "tool", tool_call_id: callId, content: "Skipped: the tool-call limit for this reply was reached. Answer with what you have." });
-            continue;
-          }
-          if (seen.has(k)) {
-            extra.push({ role: "tool", tool_call_id: callId, content: DUPLICATE_NOTE });
-            continue;
-          }
+          const k = callKey({ name: c.name, args: parsed.args });
+          if (seen.has(k)) return { reply: DUPLICATE_NOTE };
           seen.add(k);
           callsUsed++;
+          return { run: parsed.args };
+        });
+        const replies: string[] = plans.map((pl) => ("reply" in pl ? pl.reply : "bad" in pl ? pl.bad : ""));
+        const toolImages: { label: string; dataUrl: string }[][] = calls.map(() => []);
+        const save = () => update({ toolSteps: [...steps], sources: [...sources] });
+        const newStep = (i: number, args: Record<string, unknown>): ToolStep => {
           const step: ToolStep = {
-            id: `${callId}-${round}-${i}`,
-            name: c.name,
+            id: `${callIds[i]}-${round}-${i}`,
+            name: calls[i].name,
             args,
             status: "running",
             summary: "",
             startedAt: Date.now(),
             textOffset,
             round,
-            callId,
+            callId: callIds[i],
             ...(narration ? { narration } : {}),
           };
           narration = "";
           steps.push(step);
-          const save = () => update({ toolSteps: [...steps], sources: [...sources] });
-          await save();
+          return step;
+        };
+        const runOne = async (i: number, step: ToolStep) => {
           let out;
           try {
-            out = await runTool(c.name, args, {
+            out = await runTool(calls[i].name, step.args, {
               settings,
               signal,
               sources,
@@ -825,14 +833,52 @@ async function runAssistant(job: Job, attempt = { rate: 0, param: 0 }): Promise<
           } catch (e) {
             // Dihentikan saat menunggu persetujuan: simpan status kartunya sebelum keluar.
             Object.assign(step, { status: "error", summary: "Dihentikan", endedAt: Date.now() });
-            await save();
             throw e;
           }
           Object.assign(step, out.step, { endedAt: Date.now(), result: out.content.length > RESULT_KEEP ? `${out.content.slice(0, RESULT_KEEP)}\n[... cut ...]` : out.content });
           if (step.approval) approvalThisRound = true;
           await save();
-          extra.push({ role: "tool", tool_call_id: callId, content: out.content });
-          for (const img of out.images ?? []) {
+          replies[i] = out.content;
+          toolImages[i] = out.images ?? [];
+        };
+        for (let i = 0; i < calls.length; ) {
+          const pl = plans[i];
+          if ("reply" in pl) {
+            i++;
+            continue;
+          }
+          if ("bad" in pl) {
+            const step = newStep(i, pl.args);
+            Object.assign(step, { status: "error", summary: "Argumen rusak", error: pl.bad, endedAt: Date.now() });
+            await save();
+            i++;
+            continue;
+          }
+          // Kelompok alat baca yang berurutan.
+          let end = i + 1;
+          if (PARALLEL_TOOLS.has(calls[i].name)) {
+            while (end < calls.length && (!("run" in plans[end]) || PARALLEL_TOOLS.has(calls[end].name))) {
+              if ("bad" in plans[end]) break;
+              end++;
+            }
+          }
+          const group: [number, ToolStep][] = [];
+          for (let j = i; j < end; j++) {
+            const pj = plans[j];
+            if ("run" in pj) group.push([j, newStep(j, pj.run)]);
+          }
+          await save();
+          const results = await Promise.allSettled(group.map(([j, st]) => runOne(j, st)));
+          const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+          if (failed) {
+            await save();
+            throw failed.reason;
+          }
+          i = end;
+        }
+        for (const [i] of calls.entries()) {
+          extra.push({ role: "tool", tool_call_id: callIds[i], content: replies[i] || "Done." });
+          for (const img of toolImages[i]) {
             if (imagesSent >= MAX_TOOL_IMAGES) break;
             imagesSent++;
             images.push({ type: "text", text: img.label }, { type: "image_url", image_url: { url: img.dataUrl } });

@@ -113,11 +113,23 @@ async function treeOfCommit(full: string, commit: string): Promise<string> {
   return c.tree.sha;
 }
 
+const loadingTrees = new Map<string, Promise<Tree>>();
+
 /** Semua path di satu commit. Jika daftar rekursif terpotong, folder dibaca satu per satu (maks. 20.000 entri). */
-export async function getTree(full: string, commit: string): Promise<Tree> {
+export function getTree(full: string, commit: string): Promise<Tree> {
   const key = `${full}@${commit}`;
   const hit = trees.get(key);
-  if (hit) return hit;
+  if (hit) return Promise.resolve(hit);
+  // Alat yang berjalan bersamaan (v1.10.1) memakai satu permintaan yang sama.
+  let p = loadingTrees.get(key);
+  if (!p) {
+    p = loadTree(full, commit, key).finally(() => loadingTrees.delete(key));
+    loadingTrees.set(key, p);
+  }
+  return p;
+}
+
+async function loadTree(full: string, commit: string, key: string): Promise<Tree> {
   const treeSha = await treeOfCommit(full, commit);
   const r = await ghJson<{ tree: TreeEntry[]; truncated: boolean }>(`/repos/${full}/git/trees/${treeSha}?recursive=1`);
   const entries = new Map<string, TreeEntry>();
@@ -142,6 +154,31 @@ export async function getTree(full: string, commit: string): Promise<Tree> {
   // Simpan 4 tree terakhir saja.
   if (trees.size > 4) trees.delete(trees.keys().next().value!);
   return tree;
+}
+
+/**
+ * Entri satu path di tree. Jika daftar file repo terpotong (repo sangat besar) dan path tidak ada di
+ * daftar, folder di sepanjang path dibaca satu per satu (v1.10.1). Tanpa ini, file yang ada dianggap
+ * tidak ada, dan `gh_write` bisa menimpanya tanpa dibaca dulu.
+ */
+export async function entryAt(full: string, tree: Tree, path: string): Promise<TreeEntry | null> {
+  const hit = tree.entries.get(path);
+  if (hit || !tree.truncated) return hit ?? null;
+  let sha = tree.treeSha;
+  const parts = path.split("/");
+  let prefix = "";
+  for (const [i, name] of parts.entries()) {
+    const t = await ghJson<{ tree: TreeEntry[] }>(`/repos/${full}/git/trees/${sha}`);
+    const e = t.tree.find((x) => x.path === name);
+    if (!e) return null;
+    prefix = prefix ? `${prefix}/${name}` : name;
+    const entry = { ...e, path: prefix };
+    tree.entries.set(prefix, entry);
+    if (i === parts.length - 1) return entry;
+    if (e.type !== "tree") return null;
+    sha = e.sha;
+  }
+  return null;
 }
 
 /** Isi blob per SHA, dari cache HP atau GitHub. */
