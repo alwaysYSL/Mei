@@ -275,7 +275,8 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
             const fn = (raw.function ?? {}) as { name?: string; arguments?: string };
             const cur = calls.get(idx) ?? { id: "", name: "", arguments: "" };
             if (typeof raw.id === "string" && raw.id) cur.id = raw.id;
-            if (fn.name) cur.name += fn.name;
+            // Sebagian gateway mengirim ulang nama lengkap di setiap chunk; yang lain memecahnya.
+            if (fn.name) cur.name = mergeName(cur.name, fn.name);
             if (typeof fn.arguments === "string") cur.arguments += fn.arguments;
             calls.set(idx, cur);
           }
@@ -304,6 +305,12 @@ export async function* streamChat(req: StreamRequest): AsyncGenerator<StreamEven
     req.signal.removeEventListener("abort", onOuterAbort);
     inner.abort();
   }
+}
+
+/** Menggabungkan potongan nama alat: potongan yang mengulang nama sejauh ini menggantikannya. */
+export function mergeName(cur: string, piece: string): string {
+  if (!cur || piece.startsWith(cur)) return piece;
+  return cur + piece;
 }
 
 function concat(parts: Uint8Array[]): Uint8Array {

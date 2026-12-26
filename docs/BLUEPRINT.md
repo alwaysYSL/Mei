@@ -1349,7 +1349,7 @@ Mei membaca dan mengubah kode di repo GitHub milik pengguna, membuat commit di b
 
 **Rujukan** (diriset 18 Desember 2026): [user access token GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app), [refresh token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens), [Git trees](https://docs.github.com/en/rest/git/trees), [Contents](https://docs.github.com/en/rest/repos/contents), [Search](https://docs.github.com/en/rest/search/search), [rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), [praktik terbaik REST](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
 
-Perbandingan dengan agen coding yang punya komputer sendiri (misalnya Kiro Web): alur kerjanya sama (baca kode, ubah, commit di branch baru, PR, CI, merge oleh pengguna). Bedanya, Mei tidak bisa menjalankan build atau test sendiri; GitHub Actions yang menjalankannya. Komputer Mei (v1.10, 15.Q) menambahkan `git clone` dan menjalankan perintah di VPS.
+Perbandingan dengan agen coding yang punya komputer sendiri (misalnya Kiro Web): alur kerjanya sama (baca kode, ubah, commit di branch baru, PR, CI, merge oleh pengguna). Bedanya, Mei tidak bisa menjalankan build atau test sendiri; GitHub Actions yang menjalankannya. Komputer Mei (v1.11, 15.Q) menambahkan `git clone` dan menjalankan perintah di VPS.
 
 #### S.1 GitHub App
 
@@ -1457,6 +1457,19 @@ Perbandingan dengan agen coding yang punya komputer sendiri (misalnya Kiro Web):
 - Jika PR milik workspace sudah di-merge atau ditutup (misalnya di github.com), workspace kembali ke branch utama terbaru sebelum alat berikutnya; perubahan di file yang juga berubah di branch utama dikeluarkan dan model diberi tahu. Commit tidak dijalankan diam-diam pada keadaan itu: Mei memberi tahu pengguna dulu, dan commit berikutnya membuka PR baru.
 - `gh_ci` otomatis menyertakan anotasi gagal (peringatan umum runner disaring) dan potongan log job yang gagal; uji menunjukkan anotasi Actions sering hanya "Process completed with exit code 1".
 - Diuji langsung terhadap `alwaysYSL/mei-sandbox`: tipe file (biner, >1 MB, CRLF, tanpa baris akhir, `100755`), aturan edit (wajib baca, cocok tepat satu kali, tidak cocok), penolakan `.github/workflows` dan path `..`, pindai secret, commit pertama + PR, commit kedua maju tanpa force, push orang lain ke branch PR (konflik terdeteksi, commit ditolak, `gh_sync` mempertahankan file aman), nama branch bentrok (akhiran `-2`), pencarian tarball, CI lulus lalu gagal (anotasi dan log), merge dengan SHA kedaluwarsa ditolak GitHub, dan alur alat lengkap lewat kartu persetujuan dengan bidang yang diubah. Tampilan diuji di browser dengan GitHub tiruan. Device flow dan pembaruan token hanya bisa diuji di HP.
+
+**v1.10.1: perbaikan alat dan GitHub** (tinjauan 26 Desember 2026, sebelum Komputer Mei):
+- Commit bisa dilanjutkan: jika branch `mei/…` sudah dibuat tetapi PR gagal dibuka, nama branch disimpan di workspace (`branch` tanpa `prNumber`). `gh_commit` berikutnya memakai branch itu (commit yang sama: langsung buka PR; perubahan bertambah: commit di atasnya tanpa force) dan memakai PR yang ternyata sudah terbuka (422 "already exists"). Sebelumnya tertinggal branch tanpa PR dan dibuat `…-2`.
+- Argumen alat yang bukan JSON valid (sering karena terpotong batas token) tidak lagi menjadi `{}`. Alat tidak dijalankan, langkahnya tampil "Argumen rusak", dan model diberi tahu sebabnya. Riwayat untuk provider memakai `{}` untuk panggilan itu.
+- Alat baca dalam satu putaran (`web_search`, `fetch_page`, `gh_repos`, `gh_tree`, `gh_read`, `gh_search`, `gh_pr`, `gh_issues`, `gh_ci`) berjalan bersamaan; alat lain dan kartu persetujuan tetap satu per satu. Keadaan workspace diubah di bawah kunci per chat (`withWorkspaceLock`, `markRead`), dan tree yang sama dibaca sekali.
+- `gh_sync` (dan workspace yang kembali ke branch utama setelah PR selesai) menggabungkan file yang juga berubah di branch asal jika barisnya berbeda (merge tiga arah per baris, `merge3`). File yang bentrok dikeluarkan bersama diff perubahan Mei, agar bisa diterapkan ulang.
+- Nama alat yang dikirim ulang di setiap chunk stream tidak lagi digandakan (`gh_readgh_read`).
+- Panggilan alat yang ditulis sebagai teks di dalam inline code (`` `…` ``) tidak dijalankan.
+- Potongan log CI memilih `##[error]` yang bukan "Process completed", lalu pesan error yang jelas di langkah yang gagal, bukan kata "error" pertama di log.
+- `gh_pr` dan `gh_issues` mengikuti header `Link` (semua file PR, komentar, dan 30 issue walaupun halaman pertama berisi PR).
+- Repo yang daftar file-nya terpotong: path yang tidak ada di daftar dicari per folder (`entryAt`), sehingga file yang ada tidak dianggap baru dan tidak bisa ditimpa tanpa dibaca.
+- Kecil: parameter `logs` di `gh_ci`; parameter device flow dan refresh token dikirim di body form, bukan di URL; peringatan nama file secret (`.env`, `id_rsa`, `*.pem`, `*.jks`, `credentials.json`, `.npmrc`, …) dan kunci Stripe; ukuran workspace dihitung dalam byte; ETag yang diingat dibatasi 200 URL.
+- Unit test baru untuk `diff`, `workspace`, `commit` (termasuk commit yang dilanjutkan dan sync), `http`, `repo`, `ci`, `leaked-calls`, `parseArgs`, dan nama alat di stream, dengan GitHub tiruan (`test-fakes.ts`).
 
 ### T. v1.9: Tampilan baru (disepakati 20 Desember 2026)
 

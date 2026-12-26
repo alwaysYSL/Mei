@@ -2,7 +2,7 @@ import { db } from "../../core/db/db";
 import type { GhChange, GhFileDiff, GhWorkspace } from "../../core/db/types";
 import { diffText } from "./diff";
 import { GhError } from "./http";
-import { branchHead, decodeText, EDIT_MAX, getTree, readBlob, type GhRepo, type TreeEntry } from "./repo";
+import { branchHead, decodeText, EDIT_MAX, entryAt, getTree, readBlob, type GhRepo, type TreeEntry } from "./repo";
 
 // Workspace GitHub per chat (v1.8, docs/BLUEPRINT.md 15.S.5): perubahan tertunda yang belum di-commit,
 // disimpan di HP (ikut cadangan). Semua file dibaca dari satu commit asal (`baseSha`); commit baru memakai
@@ -38,6 +38,33 @@ export async function saveWorkspace(ws: GhWorkspace) {
 export async function deleteWorkspace(conversationId: string) {
   memory.delete(conversationId);
   await db.ghWorkspaces.delete(conversationId).catch(() => {});
+}
+
+const locks = new Map<string, Promise<unknown>>();
+
+/**
+ * Satu perubahan keadaan workspace dalam satu waktu per chat (v1.10.1). Alat baca GitHub bisa berjalan
+ * bersamaan; tanpa kunci, dua `gh_read` yang menyimpan workspace bisa saling menimpa daftar `read`.
+ */
+export function withWorkspaceLock<T>(conversationId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = locks.get(conversationId) ?? Promise.resolve();
+  const run = prev.then(fn, fn);
+  const tail = run.catch(() => {});
+  locks.set(conversationId, tail);
+  void tail.then(() => {
+    if (locks.get(conversationId) === tail) locks.delete(conversationId);
+  });
+  return run;
+}
+
+/** Menandai path sudah dibaca, pada versi workspace terbaru di database. */
+export async function markRead(conversationId: string, path: string) {
+  await withWorkspaceLock(conversationId, async () => {
+    const ws = await getWorkspace(conversationId);
+    if (!ws || ws.read.includes(path)) return;
+    ws.read.push(path);
+    await saveWorkspace(ws);
+  });
 }
 
 export const pendingCount = (ws: GhWorkspace | null) => (ws ? Object.keys(ws.files).length : 0);
@@ -101,7 +128,7 @@ export interface FileView {
 /** Isi file di workspace (perubahan Mei) atau di commit asal. */
 export async function viewFile(ws: GhWorkspace, path: string): Promise<FileView> {
   const tree = await getTree(ws.repo, ws.baseSha);
-  const entry = tree.entries.get(path) ?? null;
+  const entry = await entryAt(ws.repo, tree, path);
   const ch = ws.files[path];
   if (ch) {
     if (ch.status === "deleted") return { path, text: null, kind: "deleted", size: 0, entry, changed: true };
@@ -122,15 +149,17 @@ export async function viewFile(ws: GhWorkspace, path: string): Promise<FileView>
 
 async function baseText(ws: GhWorkspace, path: string): Promise<string | null> {
   const tree = await getTree(ws.repo, ws.baseSha);
-  const e = tree.entries.get(path);
+  const e = await entryAt(ws.repo, tree, path);
   if (!e || e.type !== "blob") return null;
   const d = decodeText(await readBlob(ws.repo, e.sha, e.size));
   return d.kind === "text" ? d.text : null;
 }
 
-function wsBytes(ws: GhWorkspace): number {
+/** Ukuran workspace dalam byte (UTF-8 untuk teks, ukuran asli untuk base64). */
+export function wsBytes(ws: GhWorkspace): number {
+  const enc = new TextEncoder();
   let n = 0;
-  for (const c of Object.values(ws.files)) n += (c.content?.length ?? 0) + (c.base64?.length ?? 0);
+  for (const c of Object.values(ws.files)) n += (c.content ? enc.encode(c.content).length : 0) + (c.base64 ? Math.floor((c.base64.length * 3) / 4) : 0);
   return n;
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, streamChat, type StreamEvent } from "./client";
+import { ApiError, mergeName, streamChat, type StreamEvent } from "./client";
 
 function sseResponse(lines: string[], headers: Record<string, string> = {}) {
   const enc = new TextEncoder();
@@ -52,6 +52,20 @@ describe("streamChat", () => {
     const usage = { prompt_tokens: 100, completion_tokens: 40, total_tokens: 140, prompt_tokens_details: { cached_tokens: 80 }, completion_tokens_details: { reasoning_tokens: 30 } };
     const events = await run(sseResponse([chunk({ content: "Hai" }), `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop", index: 0 }], usage })}\n\n`, "data: [DONE]\n\n"]));
     expect(events).toContainEqual({ type: "usage", usage: { promptTokens: 100, completionTokens: 40, totalTokens: 140, cachedTokens: 80, reasoningTokens: 30, requests: 1 } });
+  });
+
+  it("tool call: nama yang dipecah digabung, nama yang dikirim ulang tidak digandakan", async () => {
+    const call = (fn: object, id?: string) => chunk({ tool_calls: [{ index: 0, ...(id ? { id } : {}), function: fn }] });
+    const split = await run(sseResponse([call({ name: "gh_", arguments: "" }, "c1"), call({ name: "read", arguments: '{"path":' }), call({ arguments: '"a.ts"}' }), `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls", index: 0 }] })}\n\n`, "data: [DONE]\n\n"]));
+    expect(split).toContainEqual({ type: "tool_calls", calls: [{ id: "c1", name: "gh_read", arguments: '{"path":"a.ts"}' }] });
+    const repeated = await run(sseResponse([call({ name: "gh_read", arguments: '{"path":' }, "c2"), call({ name: "gh_read", arguments: '"b.ts"}' }), `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls", index: 0 }] })}\n\n`, "data: [DONE]\n\n"]));
+    expect(repeated).toContainEqual({ type: "tool_calls", calls: [{ id: "c2", name: "gh_read", arguments: '{"path":"b.ts"}' }] });
+  });
+
+  it("mergeName", () => {
+    expect(mergeName("", "gh_read")).toBe("gh_read");
+    expect(mergeName("gh_", "read")).toBe("gh_read");
+    expect(mergeName("gh_read", "gh_read")).toBe("gh_read");
   });
 
   it("koneksi ditutup tanpa finish dan tanpa [DONE] → interrupted", async () => {

@@ -57,6 +57,14 @@ const readWaiters: (() => void)[] = [];
 let writeChain: Promise<unknown> = Promise.resolve();
 let lastWriteAt = 0;
 const etags = new Map<string, { etag: string; data: unknown }>();
+/** Jumlah URL yang ETag-nya diingat; yang paling lama dibuang dulu (v1.10.1). */
+const MAX_ETAGS = 200;
+
+function rememberEtag(url: string, etag: string, data: unknown) {
+  etags.delete(url);
+  etags.set(url, { etag, data });
+  while (etags.size > MAX_ETAGS) etags.delete(etags.keys().next().value!);
+}
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -233,7 +241,7 @@ async function send<T>(url: string, opts: Opts): Promise<GhResponse<T>> {
     }
     const data = (await readBody(res, opts)) as T;
     const etag = res.headers.get("etag");
-    if (opts.etag && method === "GET" && etag) etags.set(target, { etag, data });
+    if (opts.etag && method === "GET" && etag) rememberEtag(target, etag, data);
     return { status: res.status, headers: res.headers, data };
   }
 }

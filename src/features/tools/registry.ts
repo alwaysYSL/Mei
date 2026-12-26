@@ -197,14 +197,29 @@ function snippetOf(text: string | undefined): string | undefined {
   return t.length > 160 ? `${t.slice(0, 157).trimEnd()}…` : t;
 }
 
-export function parseArgs(raw: string): Record<string, unknown> {
+/**
+ * Argumen panggilan alat dari model. Argumen yang bukan objek JSON valid (sering karena terpotong batas
+ * token) tidak lagi diam-diam menjadi `{}` (v1.10.1): alatnya tidak dijalankan dan model diberi tahu.
+ */
+export function parseArgs(raw: string, truncated = false): { args: Record<string, unknown>; error?: string } {
+  const text = (raw ?? "").trim();
+  if (!text) return { args: {} };
   try {
-    const v = JSON.parse(raw || "{}");
-    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+    const v = JSON.parse(text);
+    if (v && typeof v === "object" && !Array.isArray(v)) return { args: v as Record<string, unknown> };
+    return { args: {}, error: "Error: the tool arguments must be a JSON object. The tool did not run. Call it again with a JSON object of arguments." };
   } catch {
-    return {};
+    return {
+      args: {},
+      error: truncated
+        ? "Error: the tool arguments were cut off because the reply reached the output token limit, so the tool did not run. Call it again with shorter arguments (for long files, write a smaller part first, or use gh_edit / edit_file for a smaller change)."
+        : "Error: the tool arguments are not valid JSON, so the tool did not run. Call it again with valid JSON (escape quotes and newlines inside strings).",
+    };
   }
 }
+
+/** Alat yang hanya membaca dan boleh berjalan bersamaan dalam satu putaran (v1.10.1). */
+export const PARALLEL_TOOLS = new Set(["web_search", "fetch_page", "gh_repos", "gh_tree", "gh_read", "gh_search", "gh_pr", "gh_issues", "gh_ci"]);
 
 export async function runTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutcome> {
   if (GITHUB_TOOLS.has(name)) return runGitHubTool(name, args, ctx);

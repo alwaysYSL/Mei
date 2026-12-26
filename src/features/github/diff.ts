@@ -95,3 +95,65 @@ export function diffText(oldText: string, newText: string, maxHunks = 12): { hun
   }
   return { hunks, add, del };
 }
+
+type Chunk = { s: number; e: number; lines: string[] };
+
+/** Perubahan terhadap `base` sebagai potongan: baris base [s, e) diganti `lines`. */
+function chunks(base: string[], other: string[]): Chunk[] {
+  const out: Chunk[] = [];
+  let i = 0;
+  let cur: Chunk | null = null;
+  for (const o of ops(base, other)) {
+    if (o.t === "=") {
+      if (cur) out.push(cur);
+      cur = null;
+      i++;
+      continue;
+    }
+    cur ??= { s: i, e: i, lines: [] };
+    if (o.t === "-") {
+      i++;
+      cur.e = i;
+    } else cur.lines.push(o.line);
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+const sameChunk = (a: Chunk, b: Chunk) => a.s === b.s && a.e === b.e && a.lines.length === b.lines.length && a.lines.every((l, k) => l === b.lines[k]);
+const endsWithEol = (t: string) => /\r?\n$/.test(t);
+
+/**
+ * Merge tiga arah per baris (v1.10.1): perubahan Mei (`ours`) dan perubahan di branch asal (`theirs`)
+ * terhadap versi yang dibaca Mei (`base`). Mengembalikan null jika keduanya mengubah baris yang sama
+ * atau bersebelahan (dianggap bentrok; tidak ada penanda konflik yang ditulis ke file). Akhir baris
+ * mengikuti versi terbaru branch asal.
+ */
+export function merge3(base: string, ours: string, theirs: string): string | null {
+  if (ours === base) return theirs;
+  if (theirs === base || theirs === ours) return ours;
+  const b = splitLines(base);
+  const mine = chunks(b, splitLines(ours));
+  const other = chunks(b, splitLines(theirs));
+  const all = [...mine, ...other].sort((x, y) => x.s - y.s || x.e - y.e);
+  const picked: Chunk[] = [];
+  for (const c of all) {
+    const last = picked[picked.length - 1];
+    if (last && c.s <= last.e) {
+      if (sameChunk(last, c)) continue;
+      return null;
+    }
+    picked.push(c);
+  }
+  const out: string[] = [];
+  let i = 0;
+  for (const c of picked) {
+    out.push(...b.slice(i, c.s), ...c.lines);
+    i = c.e;
+  }
+  out.push(...b.slice(i));
+  const eol = theirs.includes("\r\n") ? "\r\n" : ours.includes("\r\n") && !base.includes("\r\n") ? "\r\n" : "\n";
+  const trailing = endsWithEol(ours) !== endsWithEol(base) ? endsWithEol(ours) : endsWithEol(theirs);
+  if (!out.length) return "";
+  return out.join(eol) + (trailing ? eol : "");
+}

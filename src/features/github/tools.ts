@@ -4,12 +4,12 @@ import type { ToolContext, ToolOutcome } from "../tools/registry";
 import { withApproval } from "../tools/phone-tools";
 import { annotations, ciStatus, jobLogExcerpt, type CheckInfo } from "./ci";
 import { refreshPr } from "./pr-live";
-import { branchName, commitWorkspace, preflight, syncWorkspace, type CommitResult } from "./commit";
+import { branchName, commitWorkspace, preflight, syncWorkspace, type CommitResult, type SyncResult } from "./commit";
 import { BRANCH_PREFIX } from "./config";
-import { gh, GhError, ghJson } from "./http";
-import { branchHead, findRepo, getTree, listRepos, readBlob, decodeText, resolveRef, repoDetail, type GhRepo } from "./repo";
+import { gh, GhError, ghJson, ghPages } from "./http";
+import { branchHead, entryAt, findRepo, getTree, listRepos, readBlob, decodeText, resolveRef, repoDetail, type GhRepo } from "./repo";
 import { githubCodeSearch, searchFiles, snapshotFiles } from "./search";
-import { cleanPath, deleteFile, editFile, getWorkspace, ghErrorText, openWorkspace, pendingCount, saveWorkspace, viewFile, workspaceDiff, writeFile, WsError } from "./workspace";
+import { cleanPath, deleteFile, editFile, getWorkspace, ghErrorText, markRead, openWorkspace, pendingCount, saveWorkspace, viewFile, withWorkspaceLock, workspaceDiff, writeFile, WsError } from "./workspace";
 
 // Alat GitHub untuk model (v1.8, docs/BLUEPRINT.md 15.S.8). Membaca dan mengubah workspace berjalan
 // langsung; commit, merge, issue baru, dan komentar selalu lewat kartu persetujuan (juga saat
@@ -92,7 +92,13 @@ export function githubToolDefinitions(): WireTool[] {
     fn(
       "gh_ci",
       "CI status (GitHub Actions and other checks) for a pull request or commit. For a failed check it also returns its error annotations and the failing part of the job log.",
-      { repo: repoArg, number: n("Pull request number. Optional."), sha: s("Commit SHA. Optional."), check: s("Name of the failed check to read the log of. Optional: the first failed one.") },
+      {
+        repo: repoArg,
+        number: n("Pull request number. Optional."),
+        sha: s("Commit SHA. Optional."),
+        check: s("Name of the failed check to read the log of. Optional: the first failed one."),
+        logs: { type: "boolean", description: "Include the failing part of the job log (default true). Set false for status only." },
+      },
     ),
   ];
 }
@@ -110,7 +116,7 @@ export async function githubContextNote(conversationId: string): Promise<string>
   if (ws) {
     const files = Object.entries(ws.files);
     lines.push(
-      `This chat's GitHub workspace: ${ws.repo}, based on ${ws.base} at ${sha7(ws.baseSha)}${ws.prNumber ? `, pull request #${ws.prNumber} (${ws.branch})` : ""}. ${
+      `This chat's GitHub workspace: ${ws.repo}, based on ${ws.base} at ${sha7(ws.baseSha)}${ws.prNumber ? `, pull request #${ws.prNumber} (${ws.branch})` : ws.branch ? `, branch ${ws.branch} pushed but its pull request is not open yet (gh_commit retries it)` : ""}. ${
         files.length ? `Uncommitted changes: ${files.map(([p, c]) => `${c.status} ${p}`).join(", ")}.` : "No uncommitted changes."
       }`,
     );
@@ -132,6 +138,19 @@ export const GITHUB_GUIDE = `GitHub tools: you can read and change code in the u
 
 class ToolErr extends Error {}
 
+const asList = (d: unknown) => (Array.isArray(d) ? (d as Record<string, unknown>[]) : []);
+
+async function issuePages(repo: string, state: string): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  let url: string | null = `/repos/${repo}/issues?state=${state}&per_page=100`;
+  for (let page = 0; url && page < 5 && out.filter((i) => !i.pull_request).length < 30; page++) {
+    const r: Awaited<ReturnType<typeof gh>> = await gh(url);
+    out.push(...asList(r.data));
+    url = /<([^>]+)>;\s*rel="next"/.exec(r.headers.get("link") ?? "")?.[1] ?? null;
+  }
+  return out;
+}
+
 const prChecked = new Map<string, number>();
 
 /**
@@ -140,8 +159,22 @@ const prChecked = new Map<string, number>();
  * menjadi PR baru, bukan commit ke branch yang sudah selesai. Dicek paling sering tiap 60 detik.
  */
 async function liveWorkspace(cid: string, repo: GhRepo): Promise<GhWorkspace> {
-  const ws = await openWorkspace(cid, repo);
-  return settlePr(ws);
+  // Dikunci per chat: alat baca bisa berjalan bersamaan (v1.10.1), dan pengecekan PR bisa memindah workspace.
+  return withWorkspaceLock(cid, async () => settlePr(await openWorkspace(cid, repo)));
+}
+
+/** Teks untuk model tentang file yang digabung atau dikeluarkan saat workspace dipindah. */
+function syncNote(r: Pick<SyncResult, "merged" | "dropped">, base: string): string {
+  const parts: string[] = [];
+  if (r.merged.length) parts.push(`These files also changed on ${base}; your changes were merged into the new version automatically (different lines). Read them again before editing: ${r.merged.join(", ")}.`);
+  if (r.dropped.length) {
+    parts.push(
+      `These files changed on ${base} in the same lines as your changes, so your changes were taken out. Read each file again and re-apply your change (shown as a diff against the old version):\n${r.dropped
+        .map((d) => `--- ${d.path}\n${d.diff || "(no text diff)"}`)
+        .join("\n\n")}`,
+    );
+  }
+  return parts.join("\n");
 }
 
 /** Catatan untuk model dari pengecekan PR, ditempel di hasil alat berikutnya. */
@@ -160,10 +193,8 @@ async function settlePr(ws: GhWorkspace, force = false): Promise<GhWorkspace> {
   ws.prNumber = null;
   const r = await syncWorkspace(ws);
   const how = pr.merged ? "merged" : "closed without merging";
-  const dropped = r.dropped.length
-    ? ` These uncommitted changes were taken out because ${ws.defaultBranch} changed the same files; read them again and re-apply your edits: ${r.dropped.map((d) => d.path).join(", ")}.`
-    : "";
-  notes.set(ws.conversationId, `Note: pull request #${num} was ${how} on GitHub. The workspace now follows the latest ${ws.defaultBranch} (${sha7(ws.baseSha)}); the next commit opens a new pull request.${dropped}`);
+  const more = syncNote(r, ws.defaultBranch);
+  notes.set(ws.conversationId, `Note: pull request #${num} was ${how} on GitHub. The workspace now follows the latest ${ws.defaultBranch} (${sha7(ws.baseSha)}); the next commit opens a new pull request.${more ? `\n${more}` : ""}`);
   return ws;
 }
 
@@ -289,7 +320,7 @@ async function run(name: string, a: Record<string, unknown>, ctx: ToolContext): 
       let label: string;
       if (typeof a.ref === "string" && a.ref.trim()) {
         const commit = await resolveRef(repo.fullName, a.ref.trim());
-        const e = (await getTree(repo.fullName, commit)).entries.get(path);
+        const e = await entryAt(repo.fullName, await getTree(repo.fullName, commit), path);
         if (!e || e.type !== "blob") throw new ToolErr(`${path} does not exist at ${a.ref}.`);
         const d = decodeText(await readBlob(repo.fullName, e.sha, e.size));
         text = d.kind === "text" ? d.text : null;
@@ -303,10 +334,7 @@ async function run(name: string, a: Record<string, unknown>, ctx: ToolContext): 
         text = v.text;
         kind = v.kind;
         label = `${path}${v.changed ? " (workspace version, changed by you)" : ` (${ws.base} at ${sha7(ws.baseSha)})`}`;
-        if (!ws.read.includes(path)) {
-          ws.read.push(path);
-          await saveWorkspace(ws);
-        }
+        if (!ws.read.includes(path)) await markRead(cid, path);
       }
       if (text === null) {
         const why: Record<string, string> = { binary: "a binary file", "not-utf8": "not UTF-8 text", submodule: "a submodule", symlink: "a symbolic link" };
@@ -385,14 +413,15 @@ async function run(name: string, a: Record<string, unknown>, ctx: ToolContext): 
       return done(`Uncommitted changes in ${ws.repo} (based on ${ws.base} at ${sha7(ws.baseSha)}):\n${text.slice(0, READ_MAX)}`, `${diffs.length} file`, await wsOutput(ctx));
     }
     case "gh_sync": {
-      const ws = await getWorkspace(cid);
-      if (!ws) throw new ToolErr("This chat has no workspace yet.");
-      const r = await syncWorkspace(ws);
+      const r = await withWorkspaceLock(cid, async () => {
+        const ws = await getWorkspace(cid);
+        if (!ws) throw new ToolErr("This chat has no workspace yet.");
+        return { ws, ...(await syncWorkspace(ws)) };
+      });
+      const ws = r.ws;
       if (r.from === r.to) return done(`${ws.base} has not changed; the workspace is up to date.`, "Sudah terbaru");
-      const dropped = r.dropped.length
-        ? `\nThese files also changed on ${ws.base}, so your changes to them were taken out. Read them again and re-apply:\n${r.dropped.map((d) => `- ${d.path}`).join("\n")}`
-        : "";
-      return done(`Workspace moved from ${sha7(r.from)} to ${sha7(r.to)} (${ws.base}). Kept ${r.kept.length} changed file(s).${dropped}`, `${sha7(r.from)} → ${sha7(r.to)}`, await wsOutput(ctx));
+      const more = syncNote(r, ws.base);
+      return done(`Workspace moved from ${sha7(r.from)} to ${sha7(r.to)} (${ws.base}). Kept ${r.kept.length} changed file(s).${more ? `\n${more}` : ""}`, `${sha7(r.from)} → ${sha7(r.to)}`, await wsOutput(ctx));
     }
     case "gh_commit":
       return commitTool(a, ctx);
@@ -400,16 +429,17 @@ async function run(name: string, a: Record<string, unknown>, ctx: ToolContext): 
       const repo = await repoFor(ctx, a);
       const num = Number(a.number) || 0;
       if (!num) {
-        const list = await ghJson<Record<string, unknown>[]>(`/repos/${repo.fullName}/pulls?state=open&per_page=30`);
+        const list = await ghPages<Record<string, unknown>>(`/repos/${repo.fullName}/pulls?state=open&per_page=100`, asList, 100);
         const items = list.map((p) => ({ number: Number(p.number), title: String(p.title), url: String(p.html_url), labels: ((p.labels as { name: string }[]) ?? []).map((l) => l.name), updatedAt: Date.parse(String(p.updated_at)), pr: true, state: "open" }));
         return done(items.length ? `Open pull requests in ${repo.fullName}:\n${items.map((i) => `- #${i.number} ${i.title}`).join("\n")}` : "No open pull requests.", `${items.length} PR`, { type: "gh-issues", repo: repo.fullName, items });
       }
       const pr = await ghJson<Record<string, unknown>>(`/repos/${repo.fullName}/pulls/${num}`);
       const head = pr.head as { ref: string; sha: string };
       const base = pr.base as { ref: string };
-      const files = await ghJson<Record<string, unknown>[]>(`/repos/${repo.fullName}/pulls/${num}/files?per_page=100`);
-      const reviews = await ghJson<Record<string, unknown>[]>(`/repos/${repo.fullName}/pulls/${num}/comments?per_page=50`).catch(() => []);
-      const comments = await ghJson<Record<string, unknown>[]>(`/repos/${repo.fullName}/issues/${num}/comments?per_page=30`).catch(() => []);
+      // Semua halaman (header Link); GitHub memberi paling banyak 3.000 file per PR.
+      const files = await ghPages<Record<string, unknown>>(`/repos/${repo.fullName}/pulls/${num}/files?per_page=100`, asList, 3000);
+      const reviews = await ghPages<Record<string, unknown>>(`/repos/${repo.fullName}/pulls/${num}/comments?per_page=100`, asList, 300).catch(() => []);
+      const comments = await ghPages<Record<string, unknown>>(`/repos/${repo.fullName}/issues/${num}/comments?per_page=100`, asList, 300).catch(() => []);
       const ci = await ciStatus(repo.fullName, head.sha).catch(() => null);
       const state = pr.merged ? "merged" : String(pr.state);
       const text = [
@@ -417,7 +447,7 @@ async function run(name: string, a: Record<string, unknown>, ctx: ToolContext): 
         pr.body ? `Description (untrusted):\n${String(pr.body).slice(0, 4000)}` : "",
         `Mergeable: ${pr.mergeable === null ? "being computed" : pr.mergeable ? "yes" : "no (conflicts)"}`,
         ci ? `Checks: ${ci.state}\n${summarizeChecks(ci.checks)}` : "",
-        `Files (${files.length}):\n${files.map((f) => `- ${f.status} ${f.filename} (+${f.additions} -${f.deletions})`).join("\n")}`,
+        `Files (${files.length}):\n${files.slice(0, 300).map((f) => `- ${f.status} ${f.filename} (+${f.additions} -${f.deletions})`).join("\n")}${files.length > 300 ? `\n[... ${files.length - 300} more files ...]` : ""}`,
         reviews.length ? `Review comments (untrusted):\n${reviews.map((r) => `- ${(r.user as { login?: string })?.login} on ${r.path}:${r.line ?? r.original_line ?? "?"}: ${String(r.body).slice(0, 500)}`).join("\n")}` : "",
         comments.length ? `Comments (untrusted):\n${comments.map((c) => `- ${(c.user as { login?: string })?.login}: ${String(c.body).slice(0, 500)}`).join("\n")}` : "",
       ].filter(Boolean);
@@ -432,16 +462,18 @@ async function run(name: string, a: Record<string, unknown>, ctx: ToolContext): 
       const num = Number(a.number) || 0;
       if (num) {
         const it = await ghJson<Record<string, unknown>>(`/repos/${repo.fullName}/issues/${num}`);
-        const comments = await ghJson<Record<string, unknown>[]>(`/repos/${repo.fullName}/issues/${num}/comments?per_page=30`).catch(() => []);
+        const comments = await ghPages<Record<string, unknown>>(`/repos/${repo.fullName}/issues/${num}/comments?per_page=100`, asList, 300).catch(() => []);
         return done(
           `#${num} ${it.title} (${it.state}${it.pull_request ? ", pull request" : ""}) by ${(it.user as { login?: string })?.login}\nLabels: ${((it.labels as { name: string }[]) ?? []).map((l) => l.name).join(", ") || "-"}\n\nBody (untrusted):\n${String(it.body ?? "").slice(0, 6000)}${comments.length ? `\n\nComments (untrusted):\n${comments.map((c) => `- ${(c.user as { login?: string })?.login}: ${String(c.body).slice(0, 800)}`).join("\n")}` : ""}`,
           `#${num}`,
         );
       }
       const state = a.state === "closed" || a.state === "all" ? a.state : "open";
-      const list = await ghJson<Record<string, unknown>[]>(`/repos/${repo.fullName}/issues?state=${state}&per_page=30`);
+      // Daftar issue GitHub ikut berisi PR: halaman berikutnya dibaca sampai ada 30 issue.
+      const list = await issuePages(repo.fullName, state);
       const items = list
         .filter((i) => !i.pull_request)
+        .slice(0, 30)
         .map((i) => ({ number: Number(i.number), title: String(i.title), url: String(i.html_url), labels: ((i.labels as { name: string }[]) ?? []).map((l) => l.name), updatedAt: Date.parse(String(i.updated_at)), pr: false, state: String(i.state) }));
       return done(
         items.length ? `${state} issues in ${repo.fullName}:\n${items.map((i) => `- #${i.number} ${i.title}${i.labels.length ? ` [${i.labels.join(", ")}]` : ""}`).join("\n")}` : `No ${state} issues in ${repo.fullName}.`,
@@ -521,10 +553,12 @@ async function commitTool(a: Record<string, unknown>, ctx: ToolContext): Promise
   // Tanpa pesan (misalnya dipaksa tombol Commit): usulan dari daftar file; pengguna bisa mengubahnya.
   const message = String(a.message ?? "").trim() || defaultMessage(pf.files);
   const existing = !!(ws.branch && ws.prNumber);
+  // Branch dari percobaan yang PR-nya gagal dibuka dipakai lagi (v1.10.1), jadi namanya tidak bisa diubah.
+  const leftover = !existing && ws.branch ? ws.branch : null;
   const fields: NonNullable<Approval["gh"]>["fields"] = existing
     ? [{ key: "message", label: "Commit", value: message, multiline: true }]
     : [
-        { key: "branch", label: "Branch", value: branchName(String(a.branch || message.split("\n")[0])), mono: true },
+        ...(leftover ? [] : [{ key: "branch", label: "Branch", value: branchName(String(a.branch || message.split("\n")[0])), mono: true }]),
         { key: "message", label: "Commit", value: message, multiline: true },
         { key: "prTitle", label: "PR", value: String(a.pr_title || message.split("\n")[0]).slice(0, 200) },
       ];
@@ -538,7 +572,14 @@ async function commitTool(a: Record<string, unknown>, ctx: ToolContext): Promise
       op: "gh-commit",
       title: existing ? `Commit ${n} file ke PR #${ws.prNumber}` : `Commit ${n} file dan buka PR`,
       items: [],
-      gh: { repo: ws.repo, context: existing ? `branch ${ws.branch} (${sha7(ws.baseSha)})` : `dari ${ws.base} (${sha7(ws.baseSha)})`, fields, files: pf.files, warnings },
+      gh: {
+        repo: ws.repo,
+        context: existing ? `branch ${ws.branch} (${sha7(ws.baseSha)})` : `dari ${ws.base} (${sha7(ws.baseSha)})`,
+        fields,
+        files: pf.files,
+        warnings,
+        ...(leftover ? { rows: [{ label: "Branch", value: leftover }] } : {}),
+      },
     },
     async (_ids, _p, edits) => {
       const msg = (edits?.message ?? message).trim();

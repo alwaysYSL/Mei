@@ -8,7 +8,8 @@ import type { ToolCall } from "../../core/api/client";
 // - <tool_call>{"name": "...", "arguments": {...}}</tool_call>
 // - <function=NAME><parameter=K>V</parameter>…</function>   (boleh di dalam <tool_call>)
 // - <invoke name="NAME"><parameter name="K">V</parameter>…</invoke>
-// Di dalam blok kode tidak pernah dianggap panggilan.
+// Di dalam blok kode dan inline code (`…`) tidak pernah dianggap panggilan (inline sejak v1.10.1:
+// penjelasan format seperti `<invoke name="gh_read">` sebelumnya ikut dijalankan).
 
 export interface Leaked {
   calls: ToolCall[];
@@ -33,6 +34,11 @@ function params(inner: string, re: RegExp): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const m of inner.matchAll(re)) out[m[1]] = value(m[2]);
   return out;
+}
+
+/** Rentang inline code (`…`) di satu baris. */
+function inlineCode(text: string): [number, number][] {
+  return [...text.matchAll(/`[^`\n]+`/g)].map((m) => [m.index!, m.index! + m[0].length]);
 }
 
 /** Bagian teks di luar blok kode, dengan posisi aslinya. */
@@ -71,7 +77,10 @@ export function parseLeakedCalls(text: string, known: Set<string>): Leaked | nul
       found.push({ at: a + m.index!, name: m[1], args: params(m[2], /<parameter\s+name="([\w.-]+)"\s*>([\s\S]*?)<\/parameter>/gi) });
     }
   }
-  const calls = found.filter((f) => known.has(f.name)).sort((x, y) => x.at - y.at);
+  // Pembuka panggilan di dalam inline code adalah contoh di teks, bukan panggilan. Hanya pembukanya
+  // yang dicek, karena isi parameter (misalnya Markdown untuk gh_write) boleh berisi backtick.
+  const inline = inlineCode(text);
+  const calls = found.filter((f) => known.has(f.name) && !inline.some(([s, e]) => f.at > s && f.at < e)).sort((x, y) => x.at - y.at);
   if (!calls.length) return null;
   return {
     before: text.slice(0, calls[0].at).replace(/<\/?(?:tool_calls?|function_calls)>\s*$/i, ""),
