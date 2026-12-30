@@ -2,6 +2,8 @@
 
 > **Terpilih: E · Netral Gelap**, dengan hitam lembut `#141414` (bukan hitam pekat). Token warna, tipografi, komponen, dan microcopy ada di [docs/DESIGN.md](../DESIGN.md).
 
+Mockup fitur: [Imagine (v1.11)](imagine.md).
+
 ## Arah E · layar lanjutan
 
 Sidebar dan pengaturan, dalam mode gelap dan terang.

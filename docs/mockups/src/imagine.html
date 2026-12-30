@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mei — mockup Imagine</title>
+<!-- Hanya untuk mockup. Di aplikasi, font dibundel di APK. -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #d9d9d9; font-family: "Plus Jakarta Sans", system-ui, sans-serif; padding: 28px; }
+  .board { display: flex; gap: 28px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 10px; }
+  .caption { font: 600 13px "Plus Jakarta Sans", sans-serif; color: #333; padding-left: 4px; }
+  .title { font: 700 20px "Plus Jakarta Sans", sans-serif; color: #111; margin-bottom: 18px; }
+  .title small { font-weight: 400; color: #555; font-size: 14px; margin-left: 8px; }
+
+  [data-theme="dark"] {
+    --bg: #141414; --fg: #EDEDED; --muted: #9A9A9A; --surface: #1E1E1E; --surface-2: #262626; --line: #2C2C2C;
+    --sheet: #1A1A1A; --on-accent: #141414; --warn: #F5B547; --warn-bg: rgba(245,181,71,.07); --warn-line: rgba(245,181,71,.28);
+    --danger: #E5484D; --ok: #3FB950; --scrim: rgba(0,0,0,.5);
+  }
+
+  .phone { width: 390px; height: 844px; border-radius: 40px; overflow: hidden; position: relative;
+    display: flex; flex-direction: column; background: var(--bg); color: var(--fg); box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+  .status { height: 36px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 26px; font-size: 13px; font-weight: 600; opacity: .85; }
+  .status .dots { display: flex; gap: 5px; align-items: center; }
+  .status .dots i { display: block; width: 15px; height: 9px; border-radius: 2px; background: currentColor; opacity: .8; }
+  .home-ind { height: 22px; flex: none; display: grid; place-items: center; }
+  .home-ind i { width: 120px; height: 4px; border-radius: 4px; background: var(--fg); opacity: .35; }
+  svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  header.bar { height: 56px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; }
+  header.bar .t { flex: 1; font-size: 17px; font-weight: 700; }
+  header.bar .t.center { text-align: center; }
+  .ib { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; }
+  .ib svg { width: 22px; height: 22px; }
+  .credit { display: flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; }
+  .credit svg { width: 15px; height: 15px; color: var(--warn); }
+  main { flex: 1; min-height: 0; overflow: hidden; position: relative; }
+  .muted { color: var(--muted); }
+
+  /* Composer */
+  .composer { flex: none; margin: 6px 12px 10px; border-radius: 26px; background: var(--surface); padding: 10px 10px 10px 12px; }
+  .composer .txt { font-size: 15px; line-height: 1.45; padding: 4px 6px 10px; }
+  .composer .txt.ph { color: var(--muted); }
+  .crow { display: flex; align-items: center; gap: 6px; }
+  .cbtn { white-space: nowrap; height: 36px; min-width: 36px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; background: var(--surface-2); padding: 0 10px; font-size: 13px; font-weight: 600; }
+  .cbtn svg { width: 17px; height: 17px; }
+  .cbtn.ghost { background: transparent; border: 1px solid var(--line); }
+  .seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
+  .seg span { padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+  .seg span svg { width: 15px; height: 15px; }
+  .seg span.on { background: var(--fg); color: var(--on-accent); }
+  .send { margin-left: auto; width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; background: var(--fg); color: var(--on-accent); }
+  .send.off { background: var(--surface-2); color: var(--muted); }
+  .est { flex: none; display: flex; justify-content: space-between; padding: 0 26px 2px; font-size: 12px; color: var(--muted); }
+  .est b { color: var(--fg); font-weight: 600; }
+  .tray { display: flex; gap: 8px; padding: 2px 2px 8px; }
+  .thumb { width: 56px; height: 56px; border-radius: 14px; position: relative; overflow: hidden; }
+  .thumb .lbl { position: absolute; left: 4px; bottom: 4px; font: 500 10px "JetBrains Mono", monospace; background: rgba(0,0,0,.6); color: #fff; padding: 1px 5px; border-radius: 6px; }
+  .thumb .x { position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; }
+  .thumb .x svg { width: 11px; height: 11px; stroke-width: 3; }
+  .thumb.add { border: 1.5px dashed var(--line); display: grid; place-items: center; color: var(--muted); }
+
+  /* Seni pengganti hasil generate */
+  .a1 { background: radial-gradient(circle at 70% 28%, #ffd59e 0 9%, transparent 10%), radial-gradient(ellipse at 50% 120%, #0d2b45 0 45%, transparent 46%), linear-gradient(180deg, #f28d52 0%, #c8507a 45%, #3b2a63 100%); }
+  .a2 { background: radial-gradient(circle at 30% 70%, #ff9b3d 0 14%, transparent 15%), radial-gradient(circle at 62% 40%, #ff4fa3 0 3%, transparent 4%), radial-gradient(circle at 20% 30%, #4fd1ff 0 2%, transparent 3%), linear-gradient(200deg, #0b1020 0%, #1c2a5a 55%, #3e1f4f 100%); }
+  .a3 { background: radial-gradient(ellipse at 50% 85%, #2c5d3a 0 30%, transparent 31%), radial-gradient(circle at 50% 45%, #f3e7c9 0 16%, transparent 17%), linear-gradient(180deg, #a7d3e8 0%, #e8f1e4 70%); }
+  .a4 { background: radial-gradient(circle at 50% 40%, #d8b48a 0 22%, transparent 23%), radial-gradient(circle at 50% 95%, #6b4a3a 0 35%, transparent 36%), linear-gradient(135deg, #2b2b2b, #4a3c33); }
+  .a5 { background: repeating-linear-gradient(115deg, #ff7a59 0 18px, #ffb259 18px 36px, #ffd88a 36px 54px), #ff7a59; }
+  .a6 { background: radial-gradient(circle at 35% 35%, #9ef0e0 0 12%, transparent 13%), linear-gradient(160deg, #10302c, #0e5b55 60%, #a4f2d8); }
+  .a7 { background: radial-gradient(circle at 60% 30%, #fff 0 4%, transparent 5%), linear-gradient(180deg, #08141f, #1b3550 60%, #c47a3b 100%); }
+
+  /* Beranda Imagine */
+  .empty { position: absolute; left: 20px; right: 20px; top: 70px; }
+  .mark { width: 46px; height: 46px; margin-bottom: 18px; }
+  .greet { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+  .greet-sub { color: var(--muted); margin-top: 8px; font-size: 15px; line-height: 1.45; }
+  .ideas { position: absolute; left: 0; right: 0; bottom: 8px; padding: 0 20px; }
+  .ideas h5 { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 8px; }
+  .ideagrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .idea { border-radius: 18px; background: var(--surface); overflow: hidden; }
+  .idea .img { height: 74px; }
+  .idea .c { padding: 9px 12px 11px; font-size: 13px; line-height: 1.35; }
+  .idea .c b { display: block; font-weight: 600; }
+  .idea .c span { color: var(--muted); font-size: 12px; }
+
+  /* Galeri */
+  .chips { display: flex; gap: 8px; padding: 2px 16px 10px; }
+  .chip { padding: 7px 14px; border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--muted); }
+  .chip.on { background: var(--fg); color: var(--on-accent); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 12px; }
+  .tile { border-radius: 16px; overflow: hidden; position: relative; }
+  .tile .badge { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); padding: 3px 8px; border-radius: 999px; }
+  .tile .badge svg { width: 11px; height: 11px; fill: #fff; stroke: none; }
+  .tile .pair { position: absolute; right: 8px; top: 8px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 999px; }
+  .tile.run { background: var(--surface); display: flex; flex-direction: column; justify-content: flex-end; padding: 12px; }
+  .tile.run .shimmer { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.06) 45%, transparent 60%), radial-gradient(circle at 50% 38%, #2a2a2a 0 22%, transparent 23%); }
+  .tile.run .spin { position: absolute; left: 50%; top: 38%; transform: translate(-50%,-50%); width: 34px; height: 34px; border-radius: 999px; border: 3px solid var(--line); border-top-color: var(--fg); }
+  .tile.run b { font-size: 13px; position: relative; }
+  .tile.run span { font-size: 11.5px; color: var(--muted); position: relative; margin-top: 2px; line-height: 1.35; }
+  .bar2 { position: relative; height: 4px; border-radius: 4px; background: var(--line); margin-top: 8px; overflow: hidden; }
+  .bar2 i { position: absolute; left: 0; top: 0; bottom: 0; width: 45%; background: var(--fg); border-radius: 4px; }
+  .tile.fail { background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); }
+  .tile.fail .h { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--danger); }
+  .tile.fail .h svg { width: 16px; height: 16px; }
+  .tile.fail p { font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .tile.fail .acts { display: flex; gap: 6px; margin-top: auto; }
+  .mini-btn { font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 999px; background: var(--surface-2); }
+  .day { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 12px 16px 8px; }
+
+  /* Sheet */
+  .scrim { position: absolute; inset: 0; background: var(--scrim); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--sheet); border-radius: 26px 26px 0 0; padding: 10px 20px 26px; }
+  .grab { width: 40px; height: 4px; border-radius: 4px; background: var(--fg); opacity: .25; margin: 0 auto 14px; }
+  .sheet h4 { font-size: 17px; font-weight: 700; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .sec { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px; font-weight: 600; }
+  .mrow { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 18px; }
+  .mrow.sel { background: var(--surface-2); }
+  .mrow .ic { width: 36px; height: 36px; border-radius: 12px; background: var(--surface); display: grid; place-items: center; }
+  .mrow .nm { flex: 1; }
+  .mrow .nm b { display: block; font-size: 14.5px; font-weight: 600; }
+  .mrow .nm span { font-size: 12px; color: var(--muted); }
+  .tag { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--fg); color: var(--on-accent); letter-spacing: .02em; }
+  .tag.alt { background: var(--surface); color: var(--muted); }
+  .ratios { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ratio { width: 52px; height: 52px; border-radius: 14px; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .ratio i { display: block; border: 2px solid currentColor; border-radius: 3px; }
+  .ratio.on { background: var(--fg); color: var(--on-accent); }
+  .slider { position: relative; height: 28px; display: flex; align-items: center; }
+  .slider .track { position: absolute; left: 0; right: 0; height: 4px; border-radius: 4px; background: var(--line); }
+  .slider .fill { position: absolute; left: 0; width: 50%; height: 4px; border-radius: 4px; background: var(--fg); }
+  .slider .knob { position: absolute; left: calc(50% - 11px); width: 22px; height: 22px; border-radius: 999px; background: var(--fg); }
+  .srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .srow .l { font-size: 14.5px; font-weight: 600; }
+  .srow .l span { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+  .toggle { width: 46px; height: 28px; border-radius: 999px; background: var(--fg); position: relative; flex: none; }
+  .toggle::after { content: ""; position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; border-radius: 999px; background: var(--on-accent); }
+  .toggle.off { background: var(--surface-2); }
+  .toggle.off::after { left: 3px; right: auto; background: var(--muted); }
+  .seg.wide { width: 100%; }
+  .seg.wide span { flex: 1; justify-content: center; padding: 8px 0; }
+  .frames { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .frame { height: 64px; border-radius: 14px; border: 1.5px dashed var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .frame svg { width: 17px; height: 17px; }
+  .frame.has { border: 0; color: #fff; justify-content: flex-end; padding-bottom: 6px; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .total { margin-top: 16px; padding: 12px 14px; border-radius: 18px; background: var(--surface); display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; }
+  .total b { font-size: 15px; }
+
+  /* Bantu prompt */
+  .ubub { align-self: flex-end; max-width: 85%; background: var(--surface-2); padding: 11px 15px; border-radius: 24px 24px 6px 24px; font-size: 14.5px; line-height: 1.45; }
+  .mhead { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); margin: 14px 0 8px; }
+  .mhead svg { width: 18px; height: 18px; }
+  .pcard { background: var(--surface); border-radius: 18px; padding: 14px; font-size: 14px; line-height: 1.55; }
+  .pcard .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .pcard .meta span { font-size: 11px; font-weight: 600; color: var(--muted); background: var(--surface-2); padding: 3px 8px; border-radius: 999px; }
+  .pbtns { display: flex; gap: 8px; margin-top: 12px; }
+  .btn { flex: 1; text-align: center; padding: 11px 0; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--surface-2); display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn svg { width: 16px; height: 16px; }
+  .btn.pri { background: var(--fg); color: var(--on-accent); }
+  .pin { margin-top: 12px; border-radius: 999px; background: var(--surface); padding: 12px 16px; font-size: 14px; color: var(--muted); display: flex; align-items: center; }
+  .pin .send { width: 32px; height: 32px; }
+  .pin .send svg { width: 16px; height: 16px; }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 10px; }
+
+  /* Detail */
+  .viewer { position: relative; flex: none; height: 480px; margin: 0 12px; border-radius: 22px; overflow: hidden; }
+  .viewer .pl { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 10px; color: #fff; font-size: 12px; font-weight: 600; }
+  .viewer .pl .pb { width: 36px; height: 36px; border-radius: 999px; background: rgba(0,0,0,.55); display: grid; place-items: center; }
+  .viewer .pl .pb svg { width: 16px; height: 16px; fill: #fff; stroke: none; }
+  .viewer .pl .tr { flex: 1; height: 4px; border-radius: 4px; background: rgba(255,255,255,.3); position: relative; }
+  .viewer .pl .tr i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; background: #fff; border-radius: 4px; }
+  .viewer .pl .vol svg { width: 18px; height: 18px; stroke: #fff; }
+  .viewer .dots { position: absolute; bottom: 12px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
+  .viewer .dots i { width: 7px; height: 7px; border-radius: 999px; background: rgba(255,255,255,.45); }
+  .viewer .dots i.on { background: #fff; }
+  .viewer .count { position: absolute; right: 12px; top: 12px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); padding: 3px 9px; border-radius: 999px; }
+  .dinfo { padding: 14px 20px 0; }
+  .dinfo .pr { font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dinfo .meta { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .dinfo .meta .okdot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
+  .acts { display: flex; justify-content: space-between; padding: 16px 14px 0; }
+  .act { width: 68px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+  .act .c { width: 46px; height: 46px; border-radius: 999px; background: var(--surface); display: grid; place-items: center; color: var(--fg); }
+  .act .c svg { width: 20px; height: 20px; }
+  .act.pri .c { background: var(--fg); color: var(--on-accent); }
+  .act.danger .c { color: var(--danger); }
+
+  /* Sidebar */
+  .drawer { position: absolute; left: 0; top: 0; bottom: 0; width: 320px; background: var(--sheet); padding: 0 14px 0; display: flex; flex-direction: column; }
+  .peek { position: absolute; left: 320px; top: 0; bottom: 0; right: 0; background: var(--bg); }
+  .peek::after { content: ""; position: absolute; inset: 0; background: var(--scrim); }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; padding: 12px 6px 16px; }
+  .brand svg { width: 28px; height: 28px; }
+  .brand .ib { margin-left: auto; width: 36px; height: 36px; }
+  .navbtn { display: flex; align-items: center; gap: 10px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); padding: 10px 12px; font-size: 14.5px; font-weight: 600; margin-bottom: 10px; }
+  .navbtn svg { width: 18px; height: 18px; }
+  .navbtn .new { margin-left: auto; font-size: 10.5px; font-weight: 700; background: var(--fg); color: var(--on-accent); padding: 2px 7px; border-radius: 999px; }
+  .navbtn .run { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+  .navbtn .run i { width: 8px; height: 8px; border-radius: 999px; background: var(--warn); }
+  .navsearch { display: flex; align-items: center; gap: 8px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); padding: 10px 12px; color: var(--muted); font-size: 14px; margin-bottom: 4px; }
+  .navsearch svg { width: 17px; height: 17px; }
+  .dsec { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 4px; padding: 0 12px; font-weight: 600; }
+  .conv { padding: 9px 12px; border-radius: 12px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .me { margin-top: auto; border-top: 1px solid var(--line); margin-left: -14px; margin-right: -14px; padding: 10px 18px 14px; display: flex; align-items: center; gap: 10px; }
+  .avatar { width: 34px; height: 34px; border-radius: 999px; background: var(--surface-2); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .me .who { flex: 1; font-size: 14px; font-weight: 600; }
+  .me .who span { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+
+  /* Pengaturan */
+  .settings { background: var(--bg); }
+  .group { padding: 0 16px; margin-bottom: 14px; }
+  .gl { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 0 6px 8px; }
+  .card { background: var(--surface); border-radius: 20px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row > svg { color: var(--muted); }
+  .row .lb { flex: 1; font-size: 14.5px; font-weight: 600; }
+  .row .lb span { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 1px; }
+  .row .v { font-size: 13.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .row .v.mono { font-family: "JetBrains Mono", monospace; font-size: 13px; }
+  .row .v svg { width: 16px; height: 16px; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.45; padding: 8px 8px 0; }
+  .credit-card { padding: 16px 18px; }
+  .credit-card .n { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+  .credit-card .n small { font-size: 14px; color: var(--muted); font-weight: 500; margin-left: 4px; }
+  .credit-card p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const P = {
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  pen: '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
+  spark: '<path d="M9.9 2.7 11.3 7a2 2 0 0 0 1.3 1.3l4.3 1.4-4.3 1.4a2 2 0 0 0-1.3 1.3L9.9 16.7 8.5 12.4a2 2 0 0 0-1.3-1.3L2.9 9.7l4.3-1.4A2 2 0 0 0 8.5 7Z"/><path d="M19 14v5M16.5 16.5h5M5 2v3M3.5 3.5h3"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+  imgplus: '<path d="M16 5h6M19 2v6M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/><circle cx="9" cy="9" r="2"/>',
+  video: '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  gear: '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/>',
+  up: '<path d="m5 12 7-7 7 7M12 19V5"/>',
+  wand: '<path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M15 9h.01M17.8 6.2 19 5M3 21l9-9M12.2 6.2 11 5"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  play: '<path d="M6 3l14 9-14 9Z"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
+  trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  upscale: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  extend: '<path d="M13 19l9-7-9-7v14ZM2 19l9-7-9-7v14Z"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  redo: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>',
+  key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+  coins: '<circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18M7 6h1v4M16.7 13.9l.7.7-2.8 2.8"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  alert: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3ZM12 9v4M12 17h.01"/>',
+  copy: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>',
+  more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+  vol: '<path d="M11 5 6 9H2v6h4l5 4V5ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+  link: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  text: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',
+  bot: '<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
+  film: '<rect x="2" y="2" width="20" height="20" rx="2"/><path d="M7 3v18M3 7.5h4M3 12h18M3 16.5h4M17 3v18M17 7.5h4M17 16.5h4"/>',
+};
+const I = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24">${P[n]}</svg>`;
+const MARK = (s = "") => `<svg class="${s}" viewBox="0 0 52 52" style="stroke:none"><circle cx="26" cy="26" r="23" fill="none" stroke="var(--fg)" stroke-width="3"/><circle cx="26" cy="26" r="10" fill="var(--fg)"/></svg>`;
+
+const phone = (inner) => `<div class="phone" data-theme="dark">
+  <div class="status"><span>21:04</span><span class="dots"><i></i><i></i><i style="width:22px"></i></span></div>
+  ${inner}<div class="home-ind"><i></i></div></div>`;
+const head = (right = `<div class="credit">${I("coins")} 412</div>`) =>
+  `<header class="bar"><div class="ib">${I("menu")}</div><div class="t">Imagine</div>${right}</header>`;
+
+// 1. Sidebar dengan menu Imagine
+function sidebar() {
+  const c = (t) => `<div class="conv">${t}</div>`;
+  return phone(`<main><div class="peek"></div>
+    <div class="drawer">
+      <div class="brand">${MARK()} Mei <div class="ib">${I("x")}</div></div>
+      <div class="navbtn">${I("pen")} Chat baru</div>
+      <div class="navbtn">${I("spark")} Imagine <span class="run"><i></i>1 diproses</span></div>
+      <div class="navsearch">${I("search")} Cari chat</div>
+      <div class="dsec">Disematkan</div>${c("Rencana arsitektur Mei")}
+      <div class="dsec">Hari ini</div>${c("React vs Vue untuk Capacitor")}${c("Ringkasan bab 3 Sejarah Islam")}
+      <div class="dsec">Kemarin</div>${c("Resep rendang tanpa santan")}${c("Rumus kemiringan Borobudur")}
+      <div class="dsec">7 hari terakhir</div>${c("Liburan 3 hari di Yogyakarta")}${c("Cara kerja Android Keystore")}
+      <div class="me"><div class="avatar">B</div><div class="who">Bos<span>Pengaturan</span></div>${I("gear")}</div>
+    </div></main>`);
+}
+
+// 2. Imagine kosong (mode Gambar)
+function empty() {
+  const idea = (cls, b, s) => `<div class="idea"><div class="img ${cls}"></div><div class="c"><b>${b}</b><span>${s}</span></div></div>`;
+  return phone(`${head()}
+    <main>
+      <div class="empty">${MARK("mark")}
+        <div class="greet">Mau bikin apa, Bos?</div>
+        <div class="greet-sub">Gambar dan video dari Grok Imagine. Tulis dalam bahasa apa saja, Mei bantu jadikan prompt Inggris.</div>
+      </div>
+      <div class="ideas"><h5>Coba ini</h5><div class="ideagrid">
+        ${idea("a1", "Poster dengan teks", "Image 2.0 · 2:3")}
+        ${idea("a6", "Animasikan foto", "Video 1.5 · dari galeri")}
+        ${idea("a4", "Foto produk", "Latar studio · 1:1")}
+        ${idea("a7", "Video 9:16", "Untuk Reels · 8 dtk")}
+      </div></div>
+    </main>
+    <div class="est"><span>Grok Imagine · 2 gambar</span><span>± <b>4 kredit</b></span></div>
+    <div class="composer">
+      <div class="txt ph">Jelaskan gambar yang mau dibuat…</div>
+      <div class="crow">
+        <div class="seg"><span class="on">${I("image")}Gambar</span><span>${I("video")}Video</span></div>
+        <div class="cbtn">${I("imgplus")}</div>
+        <div class="cbtn">2:3 ${I("down")}</div>
+        <div class="send off">${I("up")}</div>
+      </div>
+    </div>`);
+}
+
+// 3. Composer terisi (Video 1.5, gambar referensi) + tombol Bantu
+function filled() {
+  return phone(`${head()}
+    <main>
+      <div class="day">Hari ini</div>
+      <div class="grid">
+        <div class="tile a2" style="height:250px"><span class="badge">${I("play")}0:08</span></div>
+        <div class="tile a1" style="height:250px"><span class="pair">1/2</span></div>
+        <div class="tile a3" style="height:150px"></div>
+        <div class="tile a5" style="height:150px"></div>
+      </div>
+    </main>
+    <div class="est"><span>Video 1.5 · 9:16 · 8 dtk · 480p</span><span>± <b>19,2 kredit</b> · sisa 412</span></div>
+    <div class="composer">
+      <div class="tray">
+        <div class="thumb a6"><span class="lbl">@image1</span><span class="x">${I("x")}</span></div>
+        <div class="thumb add">${I("imgplus")}</div>
+      </div>
+      <div class="txt">kucing oranye naik vespa di jakarta pas hujan malam, kayak film</div>
+      <div class="crow">
+        <div class="seg"><span>${I("image")}</span><span class="on">${I("video")}Video</span></div>
+        <div class="cbtn ghost">${I("wand")}Bantu</div>
+        <div class="cbtn">9:16 · 8s ${I("down")}</div>
+        <div class="send">${I("up")}</div>
+      </div>
+    </div>`);
+}
+
+// 4. Sheet pengaturan video
+function settingsSheet() {
+  const r = (lbl, w, h, on) => `<div class="ratio ${on ? "on" : ""}"><i style="width:${w}px;height:${h}px"></i>${lbl}</div>`;
+  return phone(`${head()}<main></main><div style="height:150px"></div>
+    <div class="scrim"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <h4>Pengaturan video</h4>
+      <div class="mrow sel"><div class="ic">${I("film")}</div><div class="nm"><b>Grok Imagine Video 1.5</b><span>1–15 dtk · frame awal/akhir · keyframe</span></div><span class="tag">BARU</span></div>
+      <div class="mrow"><div class="ic">${I("video")}</div><div class="nm"><b>Grok Imagine</b><span>6–30 dtk · mode Spicy · bisa diperpanjang</span></div></div>
+      <div class="sec">Rasio</div>
+      <div class="ratios">${r("auto", 14, 14, false)}${r("9:16", 11, 19, true)}${r("16:9", 19, 11, false)}${r("1:1", 15, 15, false)}${r("3:4", 13, 17, false)}${r("4:3", 17, 13, false)}</div>
+      <div class="sec">Durasi · 8 dtk</div>
+      <div class="slider"><div class="track"></div><div class="fill"></div><div class="knob"></div></div>
+      <div class="sec">Resolusi</div>
+      <div class="seg wide"><span class="on">480p</span><span>720p</span><span>1080p</span></div>
+      <div class="sec">Frame</div>
+      <div class="frames"><div class="frame has a6">Awal</div><div class="frame">${I("imgplus")}Akhir</div><div class="frame">${I("redo")}Loop</div></div>
+      <div class="srow" style="margin-top:14px"><div class="l">Audio<span>Suara dan dialog dari prompt</span></div><div class="toggle"></div></div>
+      <div class="total"><span class="muted">2,4 kredit × 8 dtk</span><b>± 19,2 kredit</b></div>
+    </div>`);
+}
+
+// 5. Bantu prompt (model chat Mei)
+function helper() {
+  return phone(`${head()}<main></main>
+    <div class="scrim"></div>
+    <div class="sheet" style="top:120px;display:flex;flex-direction:column">
+      <div class="grab"></div>
+      <h4>${I("wand")} Bantu prompt <span style="margin-left:auto" class="cbtn">GLM 4.7 Flash ${I("down")}</span></h4>
+      <div style="display:flex;flex-direction:column">
+        <div class="ubub">kucing oranye naik vespa di jakarta pas hujan malam, kayak film</div>
+      </div>
+      <div class="mhead">${MARK()} Mei · untuk Video 1.5, 9:16, 8 dtk</div>
+      <div class="pcard">@image1 A ginger tabby cat in a tiny raincoat rides a vintage cream Vespa through a rainy Jakarta street at night. Neon signs and warung lights reflect on the wet asphalt. Slow tracking shot from the side, then the camera pushes in on the cat's face. Cinematic, shallow depth of field, soft film grain. Sound: rain, distant traffic, scooter engine.
+        <div class="meta"><span>EN · 62 kata</span><span>Kamera & audio ditambahkan</span></div>
+      </div>
+      <div class="pbtns"><div class="btn pri">${I("check")}Pakai</div><div class="btn">${I("redo")}Ulangi</div><div class="btn">${I("copy")}Salin</div></div>
+      <div class="pin">Minta perubahan, misalnya "lebih dramatis"<div class="send" style="margin-left:auto">${I("up")}</div></div>
+      <div class="note">Memakai model chat yang dipilih. Mei tahu model, rasio, dan durasi yang aktif, dan tidak ikut membuat gambar.</div>
+    </div>`);
+}
+
+// 6. Galeri dengan proses dan gagal
+function gallery() {
+  return phone(`${head()}
+    <div class="chips"><span class="chip on">Semua</span><span class="chip">Gambar</span><span class="chip">Video</span></div>
+    <main>
+      <div class="grid">
+        <div class="tile run" style="height:260px"><div class="shimmer"></div><div class="spin"></div>
+          <b>Membuat video · 0:42</b><span>Video 1.5 · 8 dtk · biasanya ±1 menit</span><div class="bar2"><i></i></div></div>
+        <div class="tile a2" style="height:260px"><span class="badge">${I("play")}0:08</span></div>
+        <div class="tile fail" style="height:170px">
+          <div class="h">${I("alert")}Ditolak penyedia</div>
+          <p>xAI menolak prompt ini (kode 400). Tidak ada kredit terpakai.</p>
+          <div class="acts"><span class="mini-btn">Ubah prompt</span></div>
+        </div>
+        <div class="tile a1" style="height:170px"><span class="pair">1/2</span></div>
+      </div>
+      <div class="day">Kemarin</div>
+      <div class="grid">
+        <div class="tile a4" style="height:150px"></div>
+        <div class="tile a7" style="height:150px"><span class="badge">${I("play")}0:06</span></div>
+      </div>
+    </main>
+    <div class="composer" style="padding:8px 8px 8px 16px"><div class="crow"><span class="muted" style="flex:1;font-size:15px">Buat lagi…</span><div class="cbtn ghost">${I("wand")}</div><div class="send off">${I("up")}</div></div></div>`);
+}
+
+// 7. Detail video (Grok Imagine): perpanjang, upscale
+function detailVideo() {
+  const a = (ic, l, cls = "") => `<div class="act ${cls}"><div class="c">${I(ic)}</div>${l}</div>`;
+  return phone(`<header class="bar"><div class="ib">${I("left")}</div><div class="t"></div><div class="ib">${I("more")}</div></header>
+    <div class="viewer a7"><div class="pl"><div class="pb">${I("play")}</div><span>0:02 / 0:06</span><div class="tr"><i></i></div><span class="vol">${I("vol")}</span></div></div>
+    <div class="dinfo">
+      <div class="pr">A lone fishing boat drifts on a calm sea at dusk, lantern glowing, slow aerial pull-back revealing the coastline of Lombok.</div>
+      <div class="meta">Grok Imagine · 9:16 · 6 dtk · 480p · 14,4 kredit<br><span class="okdot"></span> Tersimpan di Pictures/Mei/Imagine/Video</div>
+    </div>
+    <div class="acts">${a("extend", "Perpanjang", "pri")}${a("upscale", "Upscale")}${a("redo", "Pakai prompt")}${a("share", "Bagikan")}${a("trash", "Hapus", "danger")}</div>
+    <main></main>`);
+}
+
+// 8. Detail gambar (2 hasil): animasikan, edit
+function detailImage() {
+  const a = (ic, l, cls = "") => `<div class="act ${cls}"><div class="c">${I(ic)}</div>${l}</div>`;
+  return phone(`<header class="bar"><div class="ib">${I("left")}</div><div class="t"></div><div class="ib">${I("more")}</div></header>
+    <div class="viewer a1"><span class="count">1 / 2</span><div class="dots"><i class="on"></i><i></i></div></div>
+    <div class="dinfo">
+      <div class="pr">Retro travel poster of Bali at sunset, bold title "BALI" in gold serif letters, layered rice terraces, warm gradient sky.</div>
+      <div class="meta">Grok Imagine · 2:3 · 4 kredit untuk 2 gambar<br><span class="okdot"></span> Tersimpan di Pictures/Mei/Imagine/Image</div>
+    </div>
+    <div class="acts">${a("film", "Animasikan", "pri")}${a("pen", "Edit")}${a("redo", "Pakai prompt")}${a("share", "Bagikan")}${a("trash", "Hapus", "danger")}</div>
+    <main></main>`);
+}
+
+// 9. Pengaturan · Alat · Imagine
+function settingsScreen() {
+  const row = (ic, lb, v, sub = "") => `<div class="row">${I(ic)}<div class="lb">${lb}${sub ? `<span>${sub}</span>` : ""}</div>${v}</div>`;
+  return phone(`<header class="bar"><div class="ib">${I("left")}</div><div class="t">Imagine</div></header>
+    <main class="settings">
+      <div class="group"><div class="card credit-card"><div class="n">412,5<small>kredit</small></div><p>± $2,06 · kie.ai</p></div></div>
+      <div class="group"><div class="card">
+        ${row("key", "Kunci API kie.ai", `<span class="v mono">${I("check")}a3f…9c21</span>`)}
+        ${row("link", "Buka dashboard kie.ai", "", "Isi kredit dan batas per hari")}
+      </div><div class="hint">Kunci disimpan di penyimpanan aman Android dan tidak ikut cadangan. Pakai kunci khusus untuk Mei dan beri batas kredit harian di dashboard.</div></div>
+      <div class="group"><div class="gl">Simpan</div><div class="card">
+        ${row("folder", "Simpan otomatis ke galeri", '<div class="toggle"></div>', "Pictures/Mei/Imagine/Image dan /Video")}
+        ${row("bell", "Notifikasi selesai", '<div class="toggle"></div>', "Saat Mei di latar belakang")}
+      </div></div>
+      <div class="group"><div class="gl">Bantu prompt</div><div class="card">
+        ${row("bot", "Model", '<span class="v">GLM 4.7 Flash</span>')}
+      </div></div>
+    </main>`);
+}
+
+const boards = {
+  "1": ["Imagine · menu, beranda, membuat", [["Sidebar · menu Imagine", sidebar], ["Imagine · kosong", empty], ["Prompt + gambar referensi", filled], ["Bantu prompt (Mei)", helper]]],
+  "2": ["Imagine · pengaturan, proses, hasil", [["Pengaturan video", settingsSheet], ["Galeri · proses dan gagal", gallery], ["Detail video", detailVideo], ["Detail gambar", detailImage], ["Pengaturan · Alat · Imagine", settingsScreen]]],
+};
+const key = location.hash.slice(1) || "1";
+const [title, screens] = boards[key];
+document.getElementById("app").innerHTML = `<div class="title">${title}<small>Arah E · Netral Gelap</small></div>
+  <div class="board">${screens.map(([c, fn]) => `<div class="col"><div class="caption">${c}</div>${fn()}</div>`).join("")}</div>`;
+</script>
+</body>
+</html>
