@@ -5,7 +5,7 @@ import { Chips, SearchField } from "../../components/ui/list";
 import { Sheet } from "../../components/ui/overlay";
 import { useConversation } from "../../core/db/repositories/conversations";
 import { useModels, useProviders } from "../../core/db/repositories/providers";
-import { useSettings } from "../../core/db/repositories/settings";
+import { setSetting, useSettings } from "../../core/db/repositories/settings";
 import type { Model } from "../../core/db/types";
 import { currentQuota, useLive } from "../../stores/live";
 import { useUi } from "../../stores/ui";
@@ -31,6 +31,10 @@ export function ModelSheet() {
   const navigate = useNavigate();
   const match = useMatch("/c/:id");
   const conversationId = match?.params.id ?? null;
+  // Dibuka dari Imagine (Bantu prompt atau pengaturannya): memilih model untuk Bantu prompt.
+  const imagineMatch = useMatch("/imagine/*");
+  const imagineSettings = useMatch("/settings/tools/imagine");
+  const forImagine = !!imagineMatch || !!imagineSettings;
   const conversation = useConversation(conversationId ?? undefined);
   const settings = useSettings();
   const models = useModels();
@@ -51,7 +55,7 @@ export function ModelSheet() {
     setTab(null);
   };
 
-  const selected = conversation?.modelRef ?? settings?.defaultModelRef ?? null;
+  const selected = forImagine ? (settings?.imagineHelperModel ?? settings?.defaultModelRef ?? null) : (conversation?.modelRef ?? settings?.defaultModelRef ?? null);
   const enabledProviders = useMemo(() => (providers ?? []).filter((p) => p.enabled), [providers]);
   const usable = useMemo(() => {
     const enabled = new Set(enabledProviders.map((p) => p.id));
@@ -96,12 +100,15 @@ export function ModelSheet() {
       await regenerateMessage(regenFor.conversationId, regenFor.messageId, { modelRef: m.id }).catch((e) => showToast(String((e as Error)?.message ?? e)));
       return;
     }
-    await chooseModel(m.id, conversationId);
+    if (forImagine) {
+      await setSetting("imagineHelperModel", m.id);
+      void noteRecentModel(m.id);
+    } else await chooseModel(m.id, conversationId);
     close();
   };
 
   return (
-    <Sheet open={open} onClose={close} title={regenFor ? "Ulangi dengan model" : "Pilih model"} tall>
+    <Sheet open={open} onClose={close} title={regenFor ? "Ulangi dengan model" : forImagine ? "Model untuk Bantu prompt" : "Pilih model"} tall>
       <SearchField value={query} onChange={setQuery} placeholder={enabledProviders.length > 1 ? "Cari di semua provider" : "Cari model"} className="mb-3" />
       {!q && models && models.length > 0 && (
         <Chips

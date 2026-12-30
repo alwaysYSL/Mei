@@ -10,6 +10,8 @@ const CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' https: data: blob:",
+  // Video Imagine (docs/BLUEPRINT.md 15.W): file di HP lewat 'self', atau URL kie.ai.
+  "media-src 'self' https: blob:",
   "font-src 'self' data:",
   "connect-src 'self' https:",
   "object-src 'none'",

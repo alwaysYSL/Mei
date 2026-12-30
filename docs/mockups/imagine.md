@@ -30,6 +30,11 @@ Halaman pembuatan gambar dan video dengan model Grok lewat kie.ai, terpisah dari
 8. **Detail gambar:** geser antar dua hasil. Animasikan memakai `task_id` gambar Grok (mode Spicy tetap tersedia), Edit memakai image to image.
 9. **Pengaturan · Alat · Imagine:** sisa kredit, kunci API kie.ai, simpan otomatis, notifikasi, model untuk Bantu prompt.
 
+## Perubahan setelah mockup
+
+- Ikon Imagine di sidebar bukan kilau, melainkan Aperture.
+- Pilihan Gambar/Video di composer hanya ikon, tanpa teks.
+
 ## Catatan
 
 - Gambar hasil di mockup hanya gradien pengganti.

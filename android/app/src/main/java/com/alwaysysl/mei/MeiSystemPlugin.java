@@ -327,6 +327,49 @@ public class MeiSystemPlugin extends Plugin {
         }
     }
 
+    // ---- Imagine (docs/BLUEPRINT.md 15.W) ----
+
+    /** Mengunduh hasil kie.ai ke galeri (Pictures/Mei/Imagine/...) atau folder aplikasi. */
+    @PluginMethod
+    public void imagineSave(PluginCall call) {
+        background(call, () -> {
+            try {
+                call.resolve(ImagineMedia.download(
+                    getContext(),
+                    call.getString("url"),
+                    call.getString("name"),
+                    call.getString("mimeType", "application/octet-stream"),
+                    call.getBoolean("video", false),
+                    call.getBoolean("gallery", true)
+                ));
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void imagineDelete(PluginCall call) {
+        background(call, () -> {
+            try {
+                ImagineMedia.delete(getContext(), call.getString("uri", ""));
+            } catch (Exception ignored) {
+                // File sudah dihapus dari galeri oleh pengguna.
+            }
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void imagineShare(PluginCall call) {
+        try {
+            getContext().startActivity(ImagineMedia.shareIntent(getContext(), call.getString("uri", ""), call.getString("mimeType", "*/*")));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("File tidak bisa dibagikan.");
+        }
+    }
+
     // ---- Izin akses HP ----
 
     private boolean hasAllFiles() {

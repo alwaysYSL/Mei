@@ -23,12 +23,22 @@ interface LiveState {
   clearLive: (id: string) => void;
   setActive: (conversationId: string, messageId: string | null) => void;
   setRate: (modelRef: string, r: RateInfo) => void;
+  /** Tugas Imagine yang sedang diunggah, dibuat, atau diunduh (docs/BLUEPRINT.md 15.W). */
+  imagine: number;
+  setImagine: (n: number) => void;
+  /** Sisa kredit kie.ai terakhir yang terbaca. */
+  credits: number | null;
+  setCredits: (n: number | null) => void;
 }
 
 export const useLive = create<LiveState>((set) => ({
   messages: {},
   active: {},
   rates: {},
+  imagine: 0,
+  setImagine: (n) => set({ imagine: n }),
+  credits: null,
+  setCredits: (n) => set({ credits: n }),
   setLive: (id, m) => set((s) => ({ messages: { ...s.messages, [id]: m } })),
   clearLive: (id) =>
     set((s) => {

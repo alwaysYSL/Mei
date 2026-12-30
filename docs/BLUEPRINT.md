@@ -29,7 +29,7 @@ Catatan: "Versi 2.x" di atas adalah versi dokumen ini, bukan versi aplikasi.
 12. [Library dan dependencies](#12-library-dan-dependencies)
 13. [Roadmap](#13-roadmap)
 14. [Kriteria keberhasilan v1](#14-kriteria-keberhasilan-v1)
-15. [Fitur setelah v1 (roadmap v1.1–v1.11)](#15-fitur-setelah-v1-roadmap-v11v111)
+15. [Fitur setelah v1 (roadmap v1.1–v1.12)](#15-fitur-setelah-v1-roadmap-v11v112)
 16. [Perubahan dari blueprint v1.0](#16-perubahan-dari-blueprint-v10)
 
 ---
@@ -821,6 +821,7 @@ default-src 'self';
 script-src 'self';
 style-src 'self' 'unsafe-inline';
 img-src 'self' https: data: blob:;
+media-src 'self' https: blob:;
 font-src 'self' data:;
 connect-src 'self' https:;
 object-src 'none';
@@ -1075,7 +1076,7 @@ Belum termasuk (sesuai roadmap): renderer Markdown (Phase 4); regenerate, edit p
 
 ---
 
-## 15. Fitur setelah v1 (roadmap v1.1–v1.11)
+## 15. Fitur setelah v1 (roadmap v1.1–v1.12)
 
 Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan rancangan "Fitur v2" sebelumnya.
 
@@ -1100,7 +1101,8 @@ Disepakati 16 Desember 2026, setelah v1.0.0 dirilis. Bagian ini menggantikan ran
 | v1.8 | GitHub: masuk dengan GitHub App, membaca dan mencari kode, workspace per chat, commit ke branch baru + PR, CI, merge, issue (15.S) |
 | v1.9 | Tampilan baru: pengaturan gaya bersih, pemilih model per provider, layar utama "hari ini", warna aksen (15.T) |
 | v1.10 | Update dari dalam aplikasi: unduh dan pasang di Mei, tanpa dialog di Android 12+, unduh otomatis lewat Wi-Fi (15.V) |
-| v1.11 | Komputer Mei: VPS milik pengguna dengan agen `mei-agent` (15.Q, ditunda dari v1.7, lalu dari v1.10) |
+| v1.11 | Imagine: gambar dan video Grok lewat kie.ai, halaman sendiri di sidebar, Bantu prompt (15.W) |
+| v1.12 | Komputer Mei: VPS milik pengguna dengan agen `mei-agent` (15.Q, ditunda dari v1.7, v1.10, lalu v1.11) |
 | Nanti | Terminal lewat Termux, virtualisasi penuh (15.I) |
 
 Roadmap v1.4–v1.6 disepakati 17 Desember 2026, dari daftar kebutuhan yang disusun Mei sendiri ("Kebutuhan Fitur Mei"). Yang tidak dikerjakan dari daftar itu ada di 15.P.
@@ -1349,7 +1351,7 @@ Mei membaca dan mengubah kode di repo GitHub milik pengguna, membuat commit di b
 
 **Rujukan** (diriset 18 Desember 2026): [user access token GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app), [refresh token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens), [Git trees](https://docs.github.com/en/rest/git/trees), [Contents](https://docs.github.com/en/rest/repos/contents), [Search](https://docs.github.com/en/rest/search/search), [rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), [praktik terbaik REST](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
 
-Perbandingan dengan agen coding yang punya komputer sendiri (misalnya Kiro Web): alur kerjanya sama (baca kode, ubah, commit di branch baru, PR, CI, merge oleh pengguna). Bedanya, Mei tidak bisa menjalankan build atau test sendiri; GitHub Actions yang menjalankannya. Komputer Mei (v1.11, 15.Q) menambahkan `git clone` dan menjalankan perintah di VPS.
+Perbandingan dengan agen coding yang punya komputer sendiri (misalnya Kiro Web): alur kerjanya sama (baca kode, ubah, commit di branch baru, PR, CI, merge oleh pengguna). Bedanya, Mei tidak bisa menjalankan build atau test sendiri; GitHub Actions yang menjalankannya. Komputer Mei (v1.12, 15.Q) menambahkan `git clone` dan menjalankan perintah di VPS.
 
 #### S.1 GitHub App
 
@@ -1519,6 +1521,29 @@ Unduh otomatis (`UpdateWorker`, WorkManager): tiap ±12 jam lewat Wi-Fi (jaringa
 Pemeriksaan sebelum memasang (`AppUpdater.java`): unduhan hanya https dari GitHub Releases, SHA-256 harus sama dengan field `digest` aset di GitHub, nama paket harus sama dengan aplikasi ini, dan versionCode harus lebih besar dari versi terpasang. Android sendiri menolak APK dengan kunci signing berbeda. Update tidak dipasang saat Mei sedang menjawab, karena aplikasi tertutup sebentar.
 
 Kanal: Mei memakai rilis terbaru (versionCode MAJOR×1000000 + MINOR×1000 + PATCH, sama dengan workflow rilis); Mei Dev memakai `dev-build-N` terbesar (versionCode N). Di browser tidak ada plugin native, jadi banner tetap membuka link unduhan. Checklist uji: docs/device-test-update.md.
+
+### W. v1.11: Imagine (disepakati 30 Desember 2026)
+
+Halaman pembuatan gambar dan video, terpisah dari chat, seperti Grok Imagine. Model dari kie.ai dengan kunci API milik pengguna. Mockup: [docs/mockups/imagine.md](mockups/imagine.md). Kode: `src/features/imagine/`, `ImagineMedia.java`.
+
+1. **Menu dan layar.** Baris Imagine (ikon Aperture) di sidebar di bawah Chat baru, dengan jumlah tugas yang sedang diproses. `/imagine`: riwayat per hari (Semua · Gambar · Video), tugas berjalan dengan waktu, tugas gagal dengan alasannya, composer. `/imagine/:id`: detail. Pengaturan → Alat → Imagine: sisa kredit, kunci, simpan ke galeri, notifikasi, model Bantu prompt.
+2. **Composer.** Gambar/Video sebagai dua ikon (tanpa teks), tambah gambar (`@image1…`), Bantu prompt, ringkasan pengaturan, kirim. Perkiraan kredit dan sisa saldo di atasnya. Pilihan model dan pengaturan disimpan per model (`imagineChoice`).
+3. **Model** (`models.ts`), semuanya lewat `POST /api/v1/jobs/createTask`:
+   | Pilihan di Mei | Tanpa gambar | Dengan gambar | Harga |
+   |---|---|---|---|
+   | Grok Imagine (gambar) | `grok-imagine/text-to-image` (2 gambar, mode kualitas `enable_pro`) | `grok-imagine/image-to-image` (1–5) | 4 kredit, kualitas 5 |
+   | Grok Imagine Image 2.0 | `grok-imagine-image-2-0/text-to-image` | `…/image-edit` (1–5, rasio `auto`) | 4 kredit |
+   | Grok Imagine Video 1.5 | `grok-imagine-video-1-5-preview` (1–15 dtk, frame awal/akhir, loop, audio bisa dimatikan) | sama, `image_urls` 1 | 2,4 / 4,5 / 8 kredit per detik (480p/720p/1080p) |
+   | Grok Imagine (video) | `grok-imagine/text-to-video` (6–30 dtk, 1080p maks. 15 dtk, Normal/Fun/Spicy) | `grok-imagine/image-to-video` (≤7, 1 di 1080p) atau `task_id` + `index` gambar Grok | sama |
+   Aksi dari hasil: Animasikan (gambar Grok lewat `task_id`, Spicy tetap ada; gambar lain lewat URL-nya), Edit (image to image), Perpanjang (`grok-imagine/extend`, 6/10 dtk) dan Upscale (`grok-imagine/upscale`) hanya untuk video Grok Imagine text/image to video, Pakai prompt, Coba lagi (input yang sama).
+4. **Tanpa filter tambahan.** `nsfw_checker` tidak dikirim (bawaan kie.ai `false`) dan `kie/nsfw-moderation` tidak dipakai: tidak ada pengecekan atau biaya tambahan dari Mei. Penolakan dari penyedia model (`failCode` 400) ditampilkan apa adanya dan tidak diulang otomatis; tugas gagal tidak ditagih.
+5. **Alur tugas** (`runner.ts`). Gambar referensi dikompres di HP lalu diunggah lewat `file-base64-upload` (HTTP native hanya mengirim body teks; file dihapus kie.ai setelah 24 jam). `taskId` langsung disimpan di tabel `imagine` (Dexie v9, hanya di HP, tidak ikut cadangan). Mei tidak punya server untuk `callBackUrl`, jadi status dibaca lewat `recordInfo` (gratis) dengan jeda 4 → 3 → 5 → 8 → 10 → 15 detik; berhenti setelah 2 jam. Saat Mei dibuka lagi, tugas yang belum selesai dilanjutkan; tugas yang terputus saat mengunggah ditandai gagal (belum dibuat, tidak ditagih). Semua balasan `/api/v1/*` diperiksa lewat `body.code` (HTTP selalu 200). 429/430/455/500 dan jaringan diulang dengan jeda; 401/402/422/433 tidak.
+6. **Hasil.** Diunduh langsung oleh native (`imagineSave`) ke `Pictures/Mei/Imagine/Image` atau `/Video` lewat MediaStore (Android 10+, tanpa izin), atau ke `files/imagine` jika Simpan ke galeri dimatikan. Jika unduhan langsung ditolak, Mei memakai link sementara `common/download-url`. WebView menampilkan file lewat `Capacitor.convertFileSrc`. Hapus menghapus file di galeri juga. Bagikan lewat intent Android. CSP mendapat `media-src 'self' https: blob:`.
+7. **Bantu prompt.** Sheet dengan model chat pilihan (`imagineHelperModel`, bawaan model default): permintaan dalam bahasa apa saja menjadi prompt Inggris untuk model, rasio, durasi, dan jumlah gambar yang aktif, tanpa melunakkan isi permintaan. Pengguna bisa meminta perubahan berkali-kali, lalu Pakai.
+8. **Latar belakang.** Foreground service yang sama dengan chat ("Mei sedang membuat…") selama tugas diunggah, dibuat, atau diunduh. Notifikasi "Gambar/Video Imagine selesai" atau "gagal" saat Mei di latar belakang membuka detailnya.
+9. **Keamanan.** Kunci di secure storage (`secret:kie`), diuji dengan membaca sisa kredit sebelum disimpan. kie.ai menyarankan kunci tidak dipakai di aplikasi HP dan whitelist IP tidak mungkin di HP; karena itu Mei menyarankan kunci khusus dengan batas kredit per hari (kode 433).
+
+Checklist uji di HP: docs/device-test-v1.11.md.
 
 ### K. Opsional (tidak dijadwalkan)
 

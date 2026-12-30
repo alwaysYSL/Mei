@@ -591,3 +591,69 @@ export interface AppSetting<T = unknown> {
   value: T;
   updatedAt: number;
 }
+
+// ---- Imagine (docs/BLUEPRINT.md 15.W) ----
+
+export type ImagineKind = "image" | "video";
+/** `uploading` dan `saving` hanya di HP; sisanya sama dengan `state` tugas kie.ai. */
+export type ImagineState = "uploading" | "waiting" | "queuing" | "generating" | "saving" | "success" | "fail";
+export type ImagineAction = "create" | "animate" | "edit" | "extend" | "upscale";
+
+/** Pengaturan pembuatan. Hanya yang didukung model yang dipakai. */
+export interface ImagineOptions {
+  aspectRatio?: string;
+  /** Detik. */
+  duration?: number;
+  resolution?: "480p" | "720p" | "1080p";
+  mode?: "normal" | "fun" | "spicy";
+  /** Mode kualitas Grok Imagine text to image (`enable_pro`). */
+  pro?: boolean;
+  /** Video 1.5. */
+  audio?: boolean;
+  /** Video 1.5: frame awal dipakai sebagai awal dan akhir video. */
+  loop?: boolean;
+  /** Perpanjang: tambahan 6 atau 10 detik, mulai dari detik ke-`extendAt`. */
+  extendSeconds?: 6 | 10;
+  extendAt?: number;
+}
+
+export interface ImagineOutput {
+  /** URL hasil di kie.ai (berlaku 14 hari). */
+  url: string;
+  mimeType: string;
+  /** content:// (galeri) atau file:// (folder aplikasi). `null` selama belum diunduh atau di browser. */
+  uri: string | null;
+  /** Lokasi yang ditampilkan, misalnya "Pictures/Mei/Imagine/Image/…". */
+  path: string | null;
+  size: number | null;
+  /** Unduhan gagal; URL kie.ai tetap dipakai untuk tampilan. */
+  error?: string;
+}
+
+export interface ImagineJob {
+  id: string;
+  /** taskId kie.ai, ada setelah tugas dibuat. */
+  taskId: string | null;
+  /** Nama model kie.ai, misalnya "grok-imagine/text-to-image". */
+  model: string;
+  /** Pilihan model di Mei (models.ts), misalnya "grok-video". */
+  family: string;
+  kind: ImagineKind;
+  action: ImagineAction;
+  prompt: string;
+  options: ImagineOptions;
+  /** Input persis yang dikirim ke createTask. */
+  input: Record<string, unknown>;
+  /** Tugas sumber untuk animasi, edit, perpanjang, atau upscale. */
+  parentId: string | null;
+  state: ImagineState;
+  failCode: string | null;
+  failMsg: string | null;
+  /** Perkiraan sebelum membuat dan kredit yang benar-benar terpakai. */
+  estimate: number | null;
+  credits: number | null;
+  outputs: ImagineOutput[];
+  createdAt: number;
+  updatedAt: number;
+  completedAt: number | null;
+}

@@ -1,4 +1,4 @@
-import { Pencil, Pin, PinOff, Search, Settings as SettingsIcon, SquarePen, Trash2, X } from "lucide-react";
+import { Aperture, Pencil, Pin, PinOff, Search, Settings as SettingsIcon, SquarePen, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
@@ -15,6 +15,7 @@ import { haptic } from "../../core/platform/native";
 import { GROUP_ORDER, dateGroup } from "../../core/utils/date-groups";
 import { stopConversation } from "../../features/chat/chat.service";
 import { COPY } from "../../features/persona/microcopy";
+import { useLive } from "../../stores/live";
 import { useUi } from "../../stores/ui";
 import { Button, IconButton } from "../ui/controls";
 import { CANCEL_GESTURE, cancelGestures, ENTER, EXIT, inHorizontalScroller, moveTrack, startTrack, type Track } from "../ui/gesture";
@@ -39,6 +40,7 @@ export function Sidebar() {
   const open = useUi((s) => s.sidebarOpen);
   const setOpen = useUi((s) => s.setSidebar);
   const conversations = useConversations();
+  const imagineRunning = useLive((s) => s.imagine);
   const settings = useSettings();
   const navigate = useNavigate();
   const location = useLocation();
@@ -71,7 +73,7 @@ export function Sidebar() {
   };
 
   const pathname = location.pathname;
-  const gestureEnabled = pathname === "/" || pathname.startsWith("/c/");
+  const gestureEnabled = pathname === "/" || pathname.startsWith("/c/") || pathname === "/imagine";
 
   useLayoutEffect(() => {
     applyDrawer(drawer.current, scrim.current, open ? 1 : 0, open ? ENTER : EXIT);
@@ -202,6 +204,19 @@ export function Sidebar() {
         </div>
         <button type="button" onClick={() => go("/")} className="ripple mb-2.5 flex items-center gap-2.5 rounded-md border border-line bg-surface px-3 py-2.5 text-[14.5px] font-semibold">
           <SquarePen size={18} /> Chat baru
+        </button>
+        {/* Imagine (docs/BLUEPRINT.md 15.W): gambar dan video Grok lewat kie.ai, halaman sendiri. */}
+        <button
+          type="button"
+          onClick={() => go("/imagine")}
+          className={`ripple mb-2.5 flex items-center gap-2.5 rounded-md border border-line px-3 py-2.5 text-[14.5px] font-semibold ${pathname.startsWith("/imagine") ? "bg-surface-2" : "bg-surface"}`}
+        >
+          <Aperture size={18} /> Imagine
+          {imagineRunning > 0 && (
+            <span className="ml-auto flex items-center gap-1.5 text-[12px] font-normal text-muted">
+              <i className="size-2 rounded-full bg-warn" /> {imagineRunning} diproses
+            </span>
+          )}
         </button>
         <label className="mb-2.5 flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-2.5 text-muted">
           <Search size={17} />

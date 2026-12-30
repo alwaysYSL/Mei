@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db";
-import type { Persona } from "../types";
+import type { ImagineKind, ImagineOptions, Persona } from "../types";
 import type { AccentPart } from "../../theme/accent";
 
 // Pengaturan aplikasi sebagai key-value (blueprint 7.F).
@@ -63,6 +63,23 @@ export interface Settings {
   recentModels: string[];
   /** Provider terakhir yang dipilih di layar Model (`null` = semua). */
   modelsProvider: string | null;
+  /** Imagine (docs/BLUEPRINT.md 15.W): hasil disimpan ke Pictures/Mei/Imagine. Jika mati, hanya di folder Mei. */
+  imagineGallery: boolean;
+  /** Notifikasi saat hasil Imagine selesai dan Mei di latar belakang. */
+  imagineNotify: boolean;
+  /** Model chat untuk Bantu prompt. `null` = model default. */
+  imagineHelperModel: string | null;
+  /** Pilihan terakhir di composer Imagine. */
+  imagineChoice: ImagineChoice;
+}
+
+export interface ImagineChoice {
+  kind: ImagineKind;
+  /** Model terpilih per jenis (id di features/imagine/models.ts). */
+  image: string;
+  video: string;
+  /** Pengaturan terakhir per model. */
+  options: Record<string, ImagineOptions>;
 }
 
 export type SearchProvider = "tavily" | "exa";
@@ -120,6 +137,10 @@ export const DEFAULT_SETTINGS: Settings = {
   modelsProvider: null,
   accent: null,
   accentOff: [],
+  imagineGallery: true,
+  imagineNotify: true,
+  imagineHelperModel: null,
+  imagineChoice: { kind: "image", image: "grok-image", video: "grok-video-15", options: {} },
 };
 
 export async function getSettings(): Promise<Settings> {
