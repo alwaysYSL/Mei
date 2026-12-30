@@ -71,6 +71,31 @@ export interface Model {
   favorite: boolean;
   hidden: boolean;
   syncedAt: number;
+  /**
+   * Model gambar atau video (v1.11, docs/BLUEPRINT.md 15.W.10). `null` untuk model chat biasa;
+   * `undefined` pada model yang disinkronkan sebelum v1.11 (belum diketahui).
+   */
+  media?: ModelMedia | null;
+}
+
+/** Kemampuan model gambar/video dari daftar model provider (Kenari: `endpoints`, `video_*`, `pricing_lines`). */
+export interface ModelMedia {
+  /** API yang dilayani model, misalnya ["images"], ["videos"], atau ["chat"]. */
+  endpoints: string[];
+  /** Menerima gambar sebagai input (edit gambar, image to video). `null` = tidak diketahui. */
+  imageInput: boolean | null;
+  /** Gambar per request lewat `n`. */
+  imageMaxCount?: number;
+  videoDurations?: number[];
+  videoResolutions?: string[];
+  videoAspects?: string[];
+  /** 0 = tidak menerima `input_images`. Tidak ada = tidak diketahui. */
+  maxReferenceImages?: number;
+  videoExtensions?: boolean;
+  /** Model khusus untuk satu operasi (lipsync, upscale, ...), bukan pembuatan dari prompt. */
+  operation?: string;
+  /** Harga per unit dalam micro-Rupiah. */
+  prices: { unit: string; variant: string | null; microIdr: number }[];
 }
 
 export type Persona = "mei" | "neutral";
@@ -604,7 +629,10 @@ export interface ImagineOptions {
   aspectRatio?: string;
   /** Detik. */
   duration?: number;
-  resolution?: "480p" | "720p" | "1080p";
+  /** "480p", "720p", "1080p" (kie.ai), atau tingkat lain dari provider ("360p", "4k"). */
+  resolution?: string;
+  /** Jumlah gambar per request (provider dengan `n`). */
+  count?: number;
   mode?: "normal" | "fun" | "spicy";
   /** Mode kualitas Grok Imagine text to image (`enable_pro`). */
   pro?: boolean;
@@ -636,8 +664,12 @@ export interface ImagineJob {
   taskId: string | null;
   /** Nama model kie.ai, misalnya "grok-imagine/text-to-image". */
   model: string;
-  /** Pilihan model di Mei (models.ts), misalnya "grok-video". */
+  /** Pilihan model di Mei (models.ts), misalnya "grok-video", atau "p:<models.id>" untuk model provider. */
   family: string;
+  /** Provider chat yang dipakai (v1.11, 15.W.10). `null`/tidak ada = kie.ai. */
+  providerId?: string | null;
+  /** Nama model untuk ditampilkan, untuk model provider. */
+  modelName?: string;
   kind: ImagineKind;
   action: ImagineAction;
   prompt: string;

@@ -10,7 +10,7 @@ import type { ImagineJob } from "../../core/db/types";
 import { copyText, haptic } from "../../core/platform/native";
 import { isNative } from "../../core/platform";
 import { useUi } from "../../stores/ui";
-import { setFamily, setKind, setOptions, useImagineDraft } from "./draft";
+import { setFamily, setKind, setOptions, useFamilies, useImagineDraft } from "./draft";
 import { displaySrc, shareOutput } from "./media";
 import {
   buildExtend,
@@ -20,6 +20,8 @@ import {
   extendEstimate,
   FAMILY,
   familyName,
+  findFamily,
+  fmtCost,
   fmtCredits,
   isGrokT2I,
   summary,
@@ -28,7 +30,7 @@ import {
   type Resolution,
 } from "./models";
 import { RUNNING, stateLabel, useElapsed } from "./job-utils";
-import { deleteJob, retryJob, submit } from "./runner";
+import { canRetry, deleteJob, retryJob, submit } from "./runner";
 
 // Detail hasil Imagine (docs/BLUEPRINT.md 15.W; mockup Imagine nomor 7 dan 8).
 
@@ -57,6 +59,7 @@ export function ImagineDetailScreen() {
   const [confirm, setConfirm] = useState(false);
   const [sheet, setSheet] = useState<"none" | "extend" | "upscale">("none");
   const running = !!job && RUNNING.has(job.state);
+  const families = useFamilies();
   const now = useElapsed(running);
 
   if (job === null) return null;
@@ -73,8 +76,10 @@ export function ImagineDetailScreen() {
   // Kembali ke halaman Imagine (biasanya layar sebelumnya) dengan composer terisi.
   const goCompose = () => (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0 ? navigate(-1) : navigate("/imagine", { replace: true }));
 
+  const fam = findFamily(job.family, families);
+  const currency = job.providerId ? "idr" : "credit";
   const reusePrompt = () => {
-    const f = FAMILY[job.family];
+    const f = fam;
     if (f) void setFamily(f).then(() => setOptions(f, job.options));
     useImagineDraft.getState().load({ prompt: job.prompt });
     goCompose();
@@ -92,7 +97,7 @@ export function ImagineDetailScreen() {
     goCompose();
   };
   const edit = () => {
-    const f = FAMILY[job.family]?.kind === "image" ? FAMILY[job.family] : FAMILY["grok-image-2"];
+    const f = fam?.kind === "image" && fam.maxRefs > 0 ? fam : FAMILY["grok-image-2"];
     void setFamily(f);
     useImagineDraft.getState().load({ prompt: "", refs: [{ preview: displaySrc(out) ?? out.url, url: out.url }], action: "edit", parentId: job.id });
     goCompose();
@@ -175,7 +180,7 @@ export function ImagineDetailScreen() {
             </div>
           )}
           <p className="mt-2 text-[12.5px] leading-[1.6] text-muted">
-            {[familyName(job), FAMILY[job.family] ? summary(FAMILY[job.family], job.options) : "", job.credits !== null ? `${fmtCredits(job.credits)} kredit` : job.estimate !== null ? `± ${fmtCredits(job.estimate)} kredit` : ""]
+            {[familyName(job), fam ? summary(fam, job.options) : "", job.credits !== null ? fmtCost(job.credits, currency) : job.estimate !== null ? `± ${fmtCost(job.estimate, currency)}` : ""]
               .filter(Boolean)
               .join(" · ")}
             {parent && (
@@ -219,7 +224,7 @@ export function ImagineDetailScreen() {
           {job.state === "fail" && (
             <>
               <Action icon={Pencil} label="Ubah prompt" primary onClick={reusePrompt} />
-              {Object.keys(job.input).length > 0 && (
+              {canRetry(job) && (
                 <Action
                   icon={RefreshCw}
                   label="Coba lagi"

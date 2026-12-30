@@ -23,6 +23,15 @@ Butuh kunci API kie.ai dengan kredit (akun baru dapat 80 kredit).
 - [ ] Geser posisi di video (seek) berjalan.
 - [ ] File ada di Pictures/Mei/Imagine/Video.
 
+## Model provider (Kenari)
+- [ ] Buka Imagine dengan Kenari terpasang: model gambar dan video Kenari muncul di sheet pengaturan, dikelompokkan "Kenari".
+- [ ] Pemilih model chat tidak lagi menampilkan GPT Image, Seedance, dan sejenisnya.
+- [ ] GPT Image 2, 1:1, 2 gambar: dua gambar tersimpan di galeri, biaya Rp di riwayat Kenari sesuai perkiraan.
+- [ ] Edit gambar dengan gambar referensi (GPT Image 2 atau Nano Banana).
+- [ ] Seedance 2.0 Mini 5 dtk 480p: video selesai, berputar, tersimpan di Pictures/Mei/Imagine/Video.
+- [ ] Video dari gambar HP dengan model tanpa referensi (PixVerse V6): dengan dan tanpa kunci kie.ai.
+- [ ] Prompt yang ditolak (model Muse/GPT): alasan tampil.
+
 ## Latar belakang
 - [ ] Buat video, tutup Mei: notifikasi "Mei sedang membuat…", lalu "Video Imagine selesai"; ketuk membuka detailnya.
 - [ ] Paksa tutup Mei saat video dibuat, buka lagi: tugas dilanjutkan dan hasilnya tersimpan.

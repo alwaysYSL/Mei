@@ -1,9 +1,12 @@
+import { useLiveQuery } from "dexie-react-hooks";
+import { useMemo } from "react";
 import { create } from "zustand";
-import { newId } from "../../core/db/db";
+import { db, newId } from "../../core/db/db";
 import { getSettings, setSetting, useSettings } from "../../core/db/repositories/settings";
 import type { ImagineAction, ImagineKind, ImagineOptions } from "../../core/db/types";
 import { processFile } from "../attachments/process";
-import { familyOf, normalizeOptions, type Family } from "./models";
+import { FAMILIES, familyOf, normalizeOptions, type Family } from "./models";
+import { providerFamily } from "./provider";
 
 // Draf composer Imagine (tidak disimpan; pilihan model dan pengaturan disimpan di settings.imagineChoice).
 
@@ -100,14 +103,33 @@ export const useImagineDraft = create<DraftState>((set, get) => ({
     }),
 }));
 
+/**
+ * Model kie.ai ditambah model gambar/video dari provider chat yang aktif (docs/BLUEPRINT.md 15.W.10),
+ * misalnya model `images`/`videos` di Kenari.
+ */
+export function useFamilies(): Family[] {
+  const rows = useLiveQuery(async () => {
+    const providers = (await db.providers.toArray()).filter((p) => p.enabled);
+    const byId = new Map(providers.map((p) => [p.id, p]));
+    const models = await db.models.where("providerId").anyOf([...byId.keys()]).toArray();
+    return models
+      .filter((m) => m.available && !m.hidden && m.media)
+      .map((m) => providerFamily(m, byId.get(m.providerId)!))
+      .filter((f): f is Family => !!f)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [], [] as Family[]);
+  return useMemo(() => [...FAMILIES, ...rows], [rows]);
+}
+
 /** Jenis, model, dan pengaturan terpilih (disimpan di settings.imagineChoice). */
 export function useImagineChoice(refCount: number) {
   const settings = useSettings();
+  const families = useFamilies();
   const choice = settings?.imagineChoice ?? null;
   const kind: ImagineKind = choice?.kind ?? "image";
-  const family = familyOf(choice ? choice[kind] : null, kind);
+  const family = familyOf(choice ? choice[kind] : null, kind, families);
   const options = normalizeOptions(family, choice?.options[family.id], refCount);
-  return { ready: !!settings, kind, family, options };
+  return { ready: !!settings, kind, family, options, families };
 }
 
 export async function updateChoice(fn: (c: { kind: ImagineKind; image: string; video: string; options: Record<string, ImagineOptions> }) => void) {

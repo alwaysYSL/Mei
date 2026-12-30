@@ -97,7 +97,7 @@ export function SettingsScreen() {
             sub={hasKey === null ? "…" : hasKey ? SEARCH_PROVIDERS[searchProvider].name : "Belum ada kunci"}
             onClick={() => navigate("/settings/tools/web")}
           />
-          <Row icon={<Aperture size={20} />} label="Imagine" sub="Gambar dan video lewat kie.ai" onClick={() => navigate("/settings/tools/imagine")} />
+          <Row icon={<Aperture size={20} />} label="Imagine" sub="Gambar dan video: kie.ai dan model provider" onClick={() => navigate("/settings/tools/imagine")} />
           <Row icon={<Smartphone size={20} />} label="Akses HP" sub={!isNative ? "Hanya di Android" : phoneOn.length ? phoneOn.join(", ") : "Mati"} onClick={() => navigate("/settings/tools")} />
           <Row
             icon={<GithubIcon size={20} />}

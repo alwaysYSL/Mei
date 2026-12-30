@@ -4,7 +4,7 @@ import { Segmented, Toggle } from "../../components/ui/controls";
 import { Sheet } from "../../components/ui/overlay";
 import { haptic } from "../../core/platform/native";
 import { setFamily, setOptions, useImagineChoice, useImagineDraft } from "./draft";
-import { estimate, FAMILIES, fmtCredits, maxDuration, VIDEO_RATE, type Resolution } from "./models";
+import { estimate, fmtCost, fmtCredits, maxDuration, nearest, providerUnitPrice, VIDEO_RATE, type Resolution } from "./models";
 
 // Pengaturan pembuatan (docs/BLUEPRINT.md 15.W; mockup Imagine nomor 5). Pilihan menyesuaikan model.
 
@@ -20,7 +20,7 @@ function Label({ children }: { children: React.ReactNode }) {
 }
 
 export function ImagineOptionsSheet({ open, onClose, refCount, hasUploads }: { open: boolean; onClose: () => void; refCount: number; hasUploads: boolean }) {
-  const { kind, family: f, options: o } = useImagineChoice(refCount);
+  const { kind, family: f, options: o, families } = useImagineChoice(refCount);
   const d = useImagineDraft();
   const firstInput = useRef<HTMLInputElement>(null);
   const lastInput = useRef<HTMLInputElement>(null);
@@ -30,12 +30,22 @@ export function ImagineOptionsSheet({ open, onClose, refCount, hasUploads }: { o
   const ratioIgnored = (f.id === "grok-video" && refCount === 1) || (f.id === "grok-image" && refCount > 0);
   const max = maxDuration(f, o);
   const est = estimate(f, o, refCount);
+  // Kelompok: kie.ai lalu per provider (docs/BLUEPRINT.md 15.W.10).
+  const groups = new Map<string, typeof families>();
+  for (const x of families.filter((y) => y.kind === kind)) {
+    const g = x.provider?.providerName ?? "kie.ai";
+    groups.set(g, [...(groups.get(g) ?? []), x]);
+  }
+  const unitPrice = (r?: string) => (f.provider ? providerUnitPrice(f.provider.media, r) : r ? (VIDEO_RATE[r] ?? null) : null);
+  const fmtUnit = (n: number | null) => (n === null ? "" : f.currency === "idr" ? `Rp ${Math.round(n).toLocaleString("id-ID")}` : `${fmtCredits(n)}`);
 
   return (
     <Sheet open={open} onClose={onClose} title={kind === "video" ? "Pengaturan video" : "Pengaturan gambar"} tall>
       <div className="-mx-5 min-h-0 flex-1 overflow-y-auto px-5 pb-2">
-        <div className="flex flex-col gap-1">
-          {FAMILIES.filter((x) => x.kind === kind).map((x) => {
+        {[...groups.entries()].map(([g, list]) => (
+        <div key={g} className="flex flex-col gap-1">
+          {groups.size > 1 && <h3 className="mt-2 mb-1 px-1 text-[12px] font-semibold tracking-[0.06em] text-muted uppercase">{g}</h3>}
+          {list.map((x) => {
             const on = x.id === f.id;
             return (
               <button
@@ -59,6 +69,7 @@ export function ImagineOptionsSheet({ open, onClose, refCount, hasUploads }: { o
             );
           })}
         </div>
+        ))}
 
         <Label>Rasio</Label>
         <div role="radiogroup" aria-label="Rasio" className="flex flex-wrap gap-1.5">
@@ -86,6 +97,9 @@ export function ImagineOptionsSheet({ open, onClose, refCount, hasUploads }: { o
         {f.duration && (
           <>
             <Label>Durasi · {o.duration} dtk</Label>
+            {f.durations && f.durations.length <= 1 ? (
+              <p className="text-[12.5px] text-muted">Model ini hanya membuat video {f.durations[0]} detik.</p>
+            ) : (
             <input
               type="range"
               aria-label="Durasi"
@@ -93,9 +107,10 @@ export function ImagineOptionsSheet({ open, onClose, refCount, hasUploads }: { o
               max={max}
               step={1}
               value={o.duration}
-              onChange={(e) => set({ duration: Number(e.target.value) })}
+              onChange={(e) => set({ duration: f.durations ? nearest(f.durations, Number(e.target.value)) : Number(e.target.value) })}
               className="w-full accent-[var(--ac-ctrl)]"
             />
+            )}
             <div className="flex justify-between text-[11.5px] text-muted">
               <span>{f.duration.min} dtk</span>
               <span>{max} dtk</span>
@@ -111,7 +126,20 @@ export function ImagineOptionsSheet({ open, onClose, refCount, hasUploads }: { o
               label="Resolusi"
               value={o.resolution ?? "480p"}
               onChange={(v) => set({ resolution: v, ...(f.id === "grok-video" && v === "1080p" && (o.duration ?? 0) > 15 ? { duration: 15 } : {}) })}
-              options={f.resolutions.map((r) => ({ value: r, label: `${r} · ${VIDEO_RATE[r]}/dtk` }))}
+              options={f.resolutions.map((r) => ({ value: r, label: unitPrice(r) === null ? r : `${r} · ${fmtUnit(unitPrice(r))}/dtk` }))}
+            />
+          </>
+        )}
+
+        {f.maxCount && f.maxCount > 1 && (
+          <>
+            <Label>Jumlah gambar</Label>
+            <Segmented<number>
+              full
+              label="Jumlah gambar"
+              value={o.count ?? 1}
+              onChange={(v) => set({ count: v })}
+              options={Array.from({ length: f.maxCount }, (_, i) => ({ value: i + 1, label: String(i + 1) }))}
             />
           </>
         )}
@@ -161,6 +189,7 @@ export function ImagineOptionsSheet({ open, onClose, refCount, hasUploads }: { o
                 );
               })}
             </div>
+            {!f.provider && (
             <div className="mt-3 flex items-center justify-between gap-3">
               <div>
                 <div className="text-[15px] font-medium">Loop</div>
@@ -168,6 +197,7 @@ export function ImagineOptionsSheet({ open, onClose, refCount, hasUploads }: { o
               </div>
               <Toggle label="Loop" checked={!!o.loop} onChange={(v) => set({ loop: v })} />
             </div>
+            )}
           </>
         )}
 
@@ -194,8 +224,16 @@ export function ImagineOptionsSheet({ open, onClose, refCount, hasUploads }: { o
       </div>
 
       <div className="mt-2 flex items-center justify-between rounded-[18px] bg-surface px-4 py-3 text-[14px]">
-        <span className="text-muted">{kind === "video" ? `${VIDEO_RATE[o.resolution ?? "480p"]} kredit × ${o.duration} dtk` : f.id === "grok-image" && refCount === 0 ? "Per tugas (2 gambar)" : "Per gambar"}</span>
-        <b className="text-[15px]">± {fmtCredits(est)} kredit</b>
+        <span className="text-muted">
+          {kind === "video"
+            ? `${fmtUnit(unitPrice(o.resolution))}${f.currency === "credit" ? " kredit" : ""} × ${o.duration} dtk`
+            : f.provider
+              ? `${fmtUnit(unitPrice())} × ${o.count ?? 1} gambar`
+              : f.id === "grok-image" && refCount === 0
+                ? "Per tugas (2 gambar)"
+                : "Per gambar"}
+        </span>
+        <b className="text-[15px]">{est === null ? "Harga belum diketahui" : `± ${fmtCost(est, f.currency)}`}</b>
       </div>
 
       <input ref={firstInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => (e.target.files?.[0] && void d.setFrame("first", e.target.files[0]), (e.target.value = ""))} />

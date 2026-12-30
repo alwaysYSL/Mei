@@ -88,6 +88,10 @@ export function ImagineSettingsScreen() {
           )}
         </Group>
 
+        <Section>
+          <p className="mx-1.5 text-[12.5px] leading-[1.5] text-muted">Model gambar dan video dari provider yang terpasang (misalnya Kenari) muncul sendiri di Imagine dan memakai API key provider itu, tanpa kunci kie.ai.</p>
+        </Section>
+
         <Group label="Simpan">
           <Row icon={<Folder size={20} />} label="Simpan ke galeri" sub={settings.imagineGallery ? "Pictures/Mei/Imagine/Image dan /Video" : "Hanya di folder Mei"}>
             <Toggle label="Simpan ke galeri" checked={settings.imagineGallery} onChange={(v) => void setSetting("imagineGallery", v)} />

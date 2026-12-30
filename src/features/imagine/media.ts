@@ -8,7 +8,8 @@ import { MeiSystem } from "../../core/platform/mei-system";
 // galeri dimatikan. Di browser (pengembangan) file tidak diunduh; URL kie.ai dipakai langsung.
 
 interface Native {
-  imagineSave(o: { url: string; name: string; mimeType: string; video: boolean; gallery: boolean }): Promise<{ uri: string; path?: string; size: number; gallery: boolean }>;
+  imagineSave(o: { url: string; authorization?: string; name: string; mimeType: string; video: boolean; gallery: boolean }): Promise<{ uri: string; path?: string; size: number; gallery: boolean }>;
+  imagineSaveData(o: { data: string; name: string; mimeType: string; video: boolean; gallery: boolean }): Promise<{ uri: string; path?: string; size: number; gallery: boolean }>;
   imagineDelete(o: { uri: string }): Promise<void>;
   imagineShare(o: { uri: string; mimeType: string }): Promise<void>;
 }
@@ -37,9 +38,17 @@ export function fileName(createdAt: number, index: number, mime: string, taskId:
   return `Mei_Imagine_${stamp}${tag ? `_${tag}` : ""}_${index + 1}.${EXT[mime] ?? "bin"}`;
 }
 
-export async function saveOutput(url: string, name: string, mimeType: string, kind: ImagineKind, gallery: boolean): Promise<Pick<ImagineOutput, "uri" | "path" | "size">> {
+/** `authorization` hanya untuk file hasil provider yang butuh API key (video Kenari). */
+export async function saveOutput(url: string, name: string, mimeType: string, kind: ImagineKind, gallery: boolean, authorization?: string): Promise<Pick<ImagineOutput, "uri" | "path" | "size">> {
   if (!isNative) return { uri: null, path: null, size: null };
-  const r = await N.imagineSave({ url, name, mimeType, video: kind === "video", gallery });
+  const r = await N.imagineSave({ url, authorization, name, mimeType, video: kind === "video", gallery });
+  return { uri: r.uri, path: r.gallery ? (r.path ?? null) : null, size: r.size };
+}
+
+/** Gambar dari provider berupa base64 (data URL), bukan link. */
+export async function saveOutputData(base64: string, name: string, mimeType: string, kind: ImagineKind, gallery: boolean): Promise<Pick<ImagineOutput, "uri" | "path" | "size">> {
+  if (!isNative) return { uri: null, path: null, size: null };
+  const r = await N.imagineSaveData({ data: base64, name, mimeType, video: kind === "video", gallery });
   return { uri: r.uri, path: r.gallery ? (r.path ?? null) : null, size: r.size };
 }
 

@@ -1,4 +1,4 @@
-import type { Model, ModelPricing, ProviderPreset } from "../../core/db/types";
+import type { Model, ModelMedia, ModelPricing, ProviderPreset } from "../../core/db/types";
 import { presetOf } from "../providers/presets";
 
 // Pemetaan respons /models ke tabel models (docs/BLUEPRINT.md 4.E, 8.A).
@@ -35,7 +35,45 @@ function base(providerId: string, id: string, now: number): Model {
     favorite: false,
     hidden: false,
     syncedAt: now,
+    media: null,
   };
+}
+
+const ints = (v: unknown) => (Array.isArray(v) ? v.map(num).filter((x): x is number => x !== null) : undefined);
+const strs = (v: unknown) => (Array.isArray(v) ? arr(v) : undefined);
+
+/**
+ * Model gambar/video (v1.11, docs/BLUEPRINT.md 15.W.10). Kenari menulis `endpoints` ("images",
+ * "videos"), batas video, dan `pricing_lines`. Provider lain tanpa `endpoints`: hanya id model
+ * gambar OpenAI yang dikenali (gpt-image, dall-e), karena tidak ada metadata lain yang bisa dipercaya.
+ */
+export function mapMedia(m: Raw, id: string): ModelMedia | null {
+  let endpoints = arr(m.endpoints);
+  if (!endpoints.length && /^(openai\/)?(gpt-image|dall-e)/i.test(id)) endpoints = ["images"];
+  if (!endpoints.includes("images") && !endpoints.includes("videos")) return endpoints.length ? { endpoints, imageInput: null, prices: [] } : null;
+  const input = arr((m.modalities as Raw | undefined)?.input);
+  const prices = (Array.isArray(m.pricing_lines) ? (m.pricing_lines as Raw[]) : [])
+    .filter((p) => p.endpoint === "images" || p.endpoint === "videos" || /output_(image|video)/.test(String(p.billable)))
+    .flatMap((p) => {
+      const microIdr = num(p.micro_idr);
+      const unit = str(p.unit);
+      return microIdr === null || !unit ? [] : [{ unit, variant: str(p.variant), microIdr }];
+    });
+  const media: ModelMedia = { endpoints, imageInput: input.length ? input.includes("image") : null, prices };
+  const maxCount = num(m.image_max_count);
+  if (maxCount) media.imageMaxCount = maxCount;
+  const durations = ints(m.video_durations);
+  if (durations?.length) media.videoDurations = durations;
+  const res = strs(m.video_resolutions);
+  if (res?.length) media.videoResolutions = res;
+  const aspects = strs(m.video_aspects);
+  if (aspects?.length) media.videoAspects = aspects;
+  const refs = num(m.max_reference_images);
+  if (refs !== null) media.maxReferenceImages = refs;
+  if (m.video_extensions === true) media.videoExtensions = true;
+  const op = str(m.video_operation);
+  if (op) media.operation = op;
+  return media;
 }
 
 /** Kenari: metadata lengkap (lihat docs/phase-0-findings.md). */
@@ -62,6 +100,7 @@ export function mapKenari(raw: unknown, providerId: string, now = Date.now()): M
     out.reasoningLevels = arr(m.supported_reasoning_levels);
     out.pricing = pricing;
     out.sunsetAt = sunset === null ? null : sunset < 1e12 ? sunset * 1000 : sunset;
+    out.media = mapMedia(m, id);
     return [out];
   });
 }
@@ -95,6 +134,7 @@ export function mapGeneric(raw: unknown, providerId: string, now = Date.now()): 
     } else if (/:free$/.test(id)) {
       out.pricing = { free: true, currency: null, input: null, output: null, unit: null };
     }
+    out.media = mapMedia(m, id);
     return [out];
   });
 }
@@ -110,4 +150,9 @@ export function effectiveCapabilities(m: Model) {
 
 export function isFree(m: Model): boolean {
   return m.pricing?.free === true;
+}
+
+/** Model yang hanya membuat gambar/video (tidak melayani chat): tidak tampil di pemilih model chat. */
+export function isMediaOnly(m: Model): boolean {
+  return !!m.media && m.media.endpoints.length > 0 && !m.media.endpoints.includes("chat");
 }

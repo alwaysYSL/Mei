@@ -30,7 +30,7 @@ export function helperSystemPrompt(c: HelperContext): string {
   if (o.aspectRatio) lines.push(`Aspect ratio: ${o.aspectRatio}.`);
   if (f.kind === "video") {
     lines.push(`Video length: ${o.duration ?? 6} seconds. Describe motion over time, camera movement, and pacing that fits this length.`);
-    if (f.id === "grok-video-15" ? o.audio !== false : true) lines.push("The video has generated audio: describe sounds, and write any spoken dialogue in quotes with who says it.");
+    if (f.id === "grok-video-15" ? o.audio !== false : f.id === "grok-video") lines.push("The video has generated audio: describe sounds, and write any spoken dialogue in quotes with who says it.");
   }
   if (c.refCount > 0) lines.push(`The user attached ${c.refCount} reference image(s). Refer to them as @image1, @image2, … in the prompt where relevant, followed by a space.`);
   if (c.action === "edit") lines.push("This is an edit of an existing image: describe the change to make and what must stay the same.");

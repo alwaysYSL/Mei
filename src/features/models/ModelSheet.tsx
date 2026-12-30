@@ -10,7 +10,7 @@ import type { Model } from "../../core/db/types";
 import { currentQuota, useLive } from "../../stores/live";
 import { useUi } from "../../stores/ui";
 import { COPY } from "../persona/microcopy";
-import { isFree } from "./mappers";
+import { isFree, isMediaOnly } from "./mappers";
 import { haptic } from "../../core/platform/native";
 import { chooseModel, formatSunset, modelMeta, noteRecentModel, sortModels } from "./model-utils";
 import { regenerateMessage } from "../chat/chat.service";
@@ -59,7 +59,8 @@ export function ModelSheet() {
   const enabledProviders = useMemo(() => (providers ?? []).filter((p) => p.enabled), [providers]);
   const usable = useMemo(() => {
     const enabled = new Set(enabledProviders.map((p) => p.id));
-    return (models ?? []).filter((m) => enabled.has(m.providerId) && m.available && !m.hidden);
+    // Model khusus gambar/video dipakai di Imagine, bukan di chat (docs/BLUEPRINT.md 15.W.10).
+    return (models ?? []).filter((m) => enabled.has(m.providerId) && m.available && !m.hidden && !isMediaOnly(m));
   }, [models, enabledProviders]);
 
   const favorites = useMemo(() => sortModels(usable.filter((m) => m.favorite)), [usable]);

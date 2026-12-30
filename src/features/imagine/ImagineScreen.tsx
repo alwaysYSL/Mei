@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { Coins, Image as ImageIcon, KeyRound, LoaderCircle, Menu, Play, TriangleAlert, Video } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { Chips } from "../../components/ui/list";
 import { IconButton } from "../../components/ui/controls";
@@ -10,10 +10,11 @@ import { useSettings } from "../../core/db/repositories/settings";
 import type { ImagineJob } from "../../core/db/types";
 import { GROUP_ORDER, dateGroup } from "../../core/utils/date-groups";
 import { useUi } from "../../stores/ui";
-import { setFamily, useImagineDraft } from "./draft";
+import { setFamily, useFamilies, useImagineDraft } from "./draft";
 import { ImagineComposer } from "./ImagineComposer";
 import { displaySrc } from "./media";
 import { FAMILY, fmtCredits } from "./models";
+import { syncModels } from "../models/sync";
 import { useKie } from "./useKie";
 import { RUNNING, ratioOf, stateLabel, useElapsed } from "./job-utils";
 
@@ -45,7 +46,7 @@ function Tile({ job, now, onOpen }: { job: ImagineJob; now: number; onOpen: () =
             <LoaderCircle size={30} className="animate-spin" />
           </span>
           <span className="relative text-[13px] font-semibold">{stateLabel(job, now)}</span>
-          <span className="relative mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-muted">{job.prompt || FAMILY[job.family]?.name}</span>
+          <span className="relative mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-muted">{job.prompt || job.modelName || FAMILY[job.family]?.name}</span>
         </span>
       ) : (
         <span className="flex size-full flex-col gap-1.5 p-3">
@@ -75,6 +76,25 @@ const IDEAS: { family: string; title: string; sub: string; prompt: string; icon:
   { family: "grok-video", title: "Video 9:16", sub: "Grok Imagine · Reels", prompt: "Kucing oranye naik vespa di Jakarta saat hujan malam, gaya film", icon: Video },
 ];
 
+let resynced = false;
+
+/**
+ * Daftar model yang disinkronkan sebelum v1.11 belum punya info gambar/video (`media` undefined).
+ * Sekali per sesi, provider aktif seperti itu disinkronkan ulang di latar agar modelnya muncul di Imagine.
+ */
+function useResyncOldModels() {
+  useEffect(() => {
+    if (resynced) return;
+    resynced = true;
+    void (async () => {
+      for (const p of (await db.providers.toArray()).filter((x) => x.enabled)) {
+        const models = await db.models.where("providerId").equals(p.id).toArray();
+        if (models.some((m) => m.source === "api" && m.media === undefined)) await syncModels(p).catch(() => {});
+      }
+    })();
+  }, []);
+}
+
 export function ImagineScreen() {
   const navigate = useNavigate();
   const setSidebar = useUi((s) => s.setSidebar);
@@ -85,6 +105,8 @@ export function ImagineScreen() {
   const anyRunning = !!jobs?.some((j) => RUNNING.has(j.state));
   const now = useElapsed(anyRunning);
   const typing = useImagineDraft((s) => !!s.prompt || s.refs.length > 0);
+  useResyncOldModels();
+  const providerModels = useFamilies().filter((f) => f.provider).length;
 
   const sections = useMemo(() => {
     const list = (jobs ?? []).filter((j) => filter === "all" || j.kind === filter);
@@ -135,8 +157,8 @@ export function ImagineScreen() {
           <div className="flex min-h-full flex-col px-5 pt-10 pb-3">
             <MeiMark size={44} state={typing ? "listening" : "idle"} className="mb-[18px]" />
             <h2 className="text-[28px] leading-[1.15] font-semibold tracking-[-0.02em]">Mau bikin apa, {settings?.address || "Bos"}?</h2>
-            <p className="mt-2 text-[15px] leading-[1.45] text-muted">Gambar dan video dari Grok Imagine lewat kie.ai. Tulis dalam bahasa apa saja; tombol Bantu menjadikannya prompt bahasa Inggris.</p>
-            {hasKey === false && (
+            <p className="mt-2 text-[15px] leading-[1.45] text-muted">Gambar dan video dari Grok Imagine lewat kie.ai{providerModels ? ", atau model gambar dan video di provider-mu" : ""}. Tulis dalam bahasa apa saja; tombol Bantu menjadikannya prompt bahasa Inggris.</p>
+            {hasKey === false && providerModels === 0 && (
               <button type="button" onClick={() => navigate("/settings/tools/imagine")} className="ripple mt-5 flex items-center gap-3 rounded-[18px] bg-surface px-4 py-3.5 text-left">
                 <KeyRound size={20} className="shrink-0 text-muted" />
                 <span className="flex-1 text-[14.5px] font-medium">

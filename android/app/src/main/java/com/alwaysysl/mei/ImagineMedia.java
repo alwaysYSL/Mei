@@ -36,31 +36,47 @@ final class ImagineMedia {
 
     private ImagineMedia() {}
 
-    static JSObject download(Context ctx, String url, String name, String mime, boolean video, boolean gallery) throws Exception {
+    /**
+     * `authorization` hanya dikirim ke alamat awal (hasil video provider, misalnya Kenari, butuh API key);
+     * redirect ke host lain diikuti tanpa header itu.
+     */
+    static JSObject download(Context ctx, String url, String authorization, String name, String mime, boolean video, boolean gallery) throws Exception {
         if (url == null || !url.startsWith("https://")) throw new IOException("Alamat file tidak valid.");
-        if (name == null || name.isEmpty() || name.contains("/") || name.contains("..")) throw new IOException("Nama file tidak valid.");
-        String folder = "Mei/Imagine/" + (video ? "Video" : "Image");
-        HttpURLConnection conn = open(url);
+        HttpURLConnection conn = open(url, authorization);
         try (InputStream in = conn.getInputStream()) {
-            if (gallery && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return toMediaStore(ctx, in, name, mime, video, folder);
-            if (gallery && ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), folder);
-                File f = toFile(in, dir, name);
-                MediaScannerConnection.scanFile(ctx, new String[] { f.getAbsolutePath() }, new String[] { mime }, null);
-                return result(Uri.fromFile(f).toString(), "Pictures/" + folder + "/" + f.getName(), f.length(), true);
-            }
-            File f = toFile(in, new File(ctx.getFilesDir(), "imagine"), name);
-            return result(Uri.fromFile(f).toString(), null, f.length(), false);
+            return store(ctx, in, name, mime, video, gallery);
         } finally {
             conn.disconnect();
         }
     }
 
+    static JSObject saveData(Context ctx, String base64, String name, String mime, boolean video, boolean gallery) throws Exception {
+        byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+        if (bytes.length == 0) throw new IOException("File kosong.");
+        return store(ctx, new java.io.ByteArrayInputStream(bytes), name, mime, video, gallery);
+    }
+
+    private static JSObject store(Context ctx, InputStream in, String name, String mime, boolean video, boolean gallery) throws Exception {
+        if (name == null || name.isEmpty() || name.contains("/") || name.contains("..")) throw new IOException("Nama file tidak valid.");
+        String folder = "Mei/Imagine/" + (video ? "Video" : "Image");
+        if (gallery && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return toMediaStore(ctx, in, name, mime, video, folder);
+        if (gallery && ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+            File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), folder);
+            File f = toFile(in, dir, name);
+            MediaScannerConnection.scanFile(ctx, new String[] { f.getAbsolutePath() }, new String[] { mime }, null);
+            return result(Uri.fromFile(f).toString(), "Pictures/" + folder + "/" + f.getName(), f.length(), true);
+        }
+        File f = toFile(in, new File(ctx.getFilesDir(), "imagine"), name);
+        return result(Uri.fromFile(f).toString(), null, f.length(), false);
+    }
+
     /** Hanya mengikuti redirect ke https. */
-    private static HttpURLConnection open(String url) throws IOException {
+    private static HttpURLConnection open(String url, String authorization) throws IOException {
         String cur = url;
+        String host = new URL(url).getHost();
         for (int i = 0; i < 5; i++) {
             HttpURLConnection c = (HttpURLConnection) new URL(cur).openConnection();
+            if (authorization != null && !authorization.isEmpty() && host.equals(new URL(cur).getHost())) c.setRequestProperty("Authorization", authorization);
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(30000);
             c.setReadTimeout(120000);

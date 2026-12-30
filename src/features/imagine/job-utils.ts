@@ -52,7 +52,7 @@ export function ratioOf(j: ImagineJob): number {
 /** Referensi untuk model: gambar Grok dipakai lewat task_id hanya jika modelnya mendukung dan hanya ada satu. */
 export function refInputs(refs: DraftRef[], taskRef: boolean): RefInput[] {
   const useTask = taskRef && refs.length === 1 && !!refs[0].task;
-  return refs.map((r) => (useTask ? { task: r.task } : r.blob ? { blob: r.blob } : { url: r.url }));
+  return refs.map((r) => (useTask ? { task: r.task } : r.blob ? { blob: r.blob } : { url: r.url, src: r.preview }));
 }
 
 export function probeRefs(refs: RefInput[], first: boolean, last: boolean): BuildRefs {

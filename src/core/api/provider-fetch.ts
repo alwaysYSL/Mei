@@ -14,7 +14,7 @@ type HttpEvent =
   | { id: string; type: "error"; message: string; timeout?: boolean };
 
 interface Plugin {
-  httpStart(o: { id: string; url: string; method: string; headers: Record<string, string>; body?: string; connectTimeoutMs?: number; followRedirects?: boolean }): Promise<void>;
+  httpStart(o: { id: string; url: string; method: string; headers: Record<string, string>; body?: string; bodyBase64?: boolean; connectTimeoutMs?: number; followRedirects?: boolean }): Promise<void>;
   httpCancel(o: { id: string }): Promise<void>;
   addListener(e: "http", cb: (ev: HttpEvent) => void): Promise<PluginListenerHandle>;
 }
@@ -49,6 +49,12 @@ function decode(b64: string): Uint8Array {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }
 
 const abortError = () => new DOMException("Dihentikan", "AbortError");
@@ -137,7 +143,8 @@ async function nativeFetch(url: string, init?: RequestInit): Promise<Response> {
       url,
       method: (init?.method ?? "GET").toUpperCase(),
       headers: headersOf(init),
-      body: typeof init?.body === "string" ? init.body : undefined,
+      // Body biner (Uint8Array, misalnya multipart edit gambar Imagine) dikirim sebagai base64.
+      ...(init?.body instanceof Uint8Array ? { body: toBase64(init.body), bodyBase64: true } : { body: typeof init?.body === "string" ? init.body : undefined }),
       followRedirects: init?.redirect !== "manual",
     }).catch((e) => {
       cleanup();

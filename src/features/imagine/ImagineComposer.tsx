@@ -5,7 +5,7 @@ import { IconButton } from "../../components/ui/controls";
 import { haptic } from "../../core/platform/native";
 import { useUi } from "../../stores/ui";
 import { setKind, useImagineChoice, useImagineDraft } from "./draft";
-import { buildInput, estimate, fmtCredits, refLimit, summary } from "./models";
+import { buildInput, estimate, fmtCost, fmtCredits, refLimit, summary } from "./models";
 import { probeRefs, refInputs } from "./job-utils";
 import { ImagineOptionsSheet } from "./ImagineOptionsSheet";
 import { PromptHelperSheet } from "./PromptHelperSheet";
@@ -37,13 +37,17 @@ export function ImagineComposer({ hasKey, credits, onSent }: { hasKey: boolean |
   }, [d.prompt]);
 
   const send = async () => {
-    if (!hasKey) return navigate("/settings/tools/imagine");
+    // Kunci kie.ai hanya dibutuhkan untuk model kie.ai; model provider memakai API key provider.
+    if (!family.provider && !hasKey) return navigate("/settings/tools/imagine");
     const refs = refInputs(ready, !!family.taskRef);
     const first = family.frames ? d.firstFrame : null;
     const last = family.frames && !options.loop ? d.lastFrame : null;
     const prompt = d.prompt;
     try {
-      buildInput(family, prompt, options, probeRefs(refs, !!first, !!last));
+      if (family.provider) {
+        if (!prompt.trim()) throw new Error("Tulis prompt dulu.");
+        if (refs.length > family.maxRefs) throw new Error(family.maxRefs ? `Model ini menerima paling banyak ${family.maxRefs} gambar.` : "Model ini tidak menerima gambar.");
+      } else buildInput(family, prompt, options, probeRefs(refs, !!first, !!last));
     } catch (e) {
       return showToast((e as Error).message);
     }
@@ -62,6 +66,7 @@ export function ImagineComposer({ hasKey, credits, onSent }: { hasKey: boolean |
         firstFrame: first ? { blob: first.blob } : null,
         lastFrame: last ? { blob: last.blob } : null,
         build: (u) => buildInput(family, prompt, options, { urls: u.refs, task: u.task, firstFrame: u.first, lastFrame: u.last }),
+        provider: family.provider ? family : undefined,
       });
       d.reset();
       onSent?.();
@@ -78,10 +83,17 @@ export function ImagineComposer({ hasKey, credits, onSent }: { hasKey: boolean |
         <span className="truncate">
           {family.name}
           {family.id === "grok-image" && ready.length === 0 ? " · 2 gambar" : ""}
+          {family.provider ? ` · ${family.provider.providerName}` : ""}
         </span>
         <span className="shrink-0">
-          ± <b className="font-semibold text-fg">{fmtCredits(est)} kredit</b>
-          {credits !== null && ` · sisa ${fmtCredits(credits)}`}
+          {est === null ? (
+            "harga belum diketahui"
+          ) : (
+            <>
+              ± <b className="font-semibold text-fg">{fmtCost(est, family.currency)}</b>
+            </>
+          )}
+          {!family.provider && credits !== null && ` · sisa ${fmtCredits(credits)}`}
         </span>
       </div>
       <div className="mb-3.5 rounded-[26px] border border-line bg-surface px-2 pt-2 pb-2 transition-colors duration-200 focus-within:border-muted">

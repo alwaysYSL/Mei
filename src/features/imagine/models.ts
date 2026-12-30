@@ -1,4 +1,4 @@
-import type { ImagineJob, ImagineKind, ImagineOptions } from "../../core/db/types";
+import type { ImagineJob, ImagineKind, ImagineOptions, ModelMedia } from "../../core/db/types";
 
 // Model Imagine (docs/BLUEPRINT.md 15.W). Satu "family" adalah pilihan di Mei; model kie.ai yang
 // dipakai bergantung pada ada tidaknya gambar referensi (text to … atau image to …).
@@ -6,7 +6,7 @@ import type { ImagineJob, ImagineKind, ImagineOptions } from "../../core/db/type
 // kredit kie.ai (1 kredit ≈ $0,005) dan hanya perkiraan; angka pasti dari `creditsConsumed`.
 // `nsfw_checker` sengaja tidak dikirim (bawaannya false): Mei tidak menambah filter apa pun.
 
-export type Resolution = NonNullable<ImagineOptions["resolution"]>;
+export type Resolution = string;
 
 /** Gambar referensi yang sudah punya URL publik, atau gambar Grok dari tugas sebelumnya. */
 export interface BuildRefs {
@@ -39,14 +39,32 @@ export interface Family {
   frames?: boolean;
   /** Bisa memakai gambar Grok dari tugas sebelumnya lewat task_id. */
   taskRef?: boolean;
+  /** Durasi yang boleh dipilih, jika model hanya menerima nilai tertentu (provider). */
+  durations?: number[];
+  /** Jumlah gambar per request (`n`) maksimal (provider). */
+  maxCount?: number;
+  /** Mata uang perkiraan biaya: kredit kie.ai atau Rupiah (Kenari). */
+  currency: "credit" | "idr";
+  /** Model dari provider chat yang terpasang (docs/BLUEPRINT.md 15.W.10). Tidak ada = kie.ai. */
+  provider?: ProviderRef;
 }
 
-export const VIDEO_RATE: Record<Resolution, number> = { "480p": 2.4, "720p": 4.5, "1080p": 8 };
+export interface ProviderRef {
+  providerId: string;
+  providerName: string;
+  /** models.id */
+  modelRef: string;
+  modelId: string;
+  media: ModelMedia;
+}
+
+export const VIDEO_RATE: Record<string, number> = { "480p": 2.4, "720p": 4.5, "1080p": 8 };
 
 export const FAMILIES: Family[] = [
   {
     id: "grok-image",
     kind: "image",
+    currency: "credit",
     name: "Grok Imagine",
     sub: "2 gambar per tugas · mode kualitas",
     ratios: ["2:3", "3:2", "1:1", "16:9", "9:16"],
@@ -58,6 +76,7 @@ export const FAMILIES: Family[] = [
   {
     id: "grok-image-2",
     kind: "image",
+    currency: "credit",
     name: "Grok Imagine Image 2.0",
     sub: "Teks di gambar lebih rapi · edit dari 1–5 gambar",
     ratios: ["1:1", "2:3", "3:2", "16:9", "9:16"],
@@ -69,6 +88,7 @@ export const FAMILIES: Family[] = [
   {
     id: "grok-video-15",
     kind: "video",
+    currency: "credit",
     name: "Grok Imagine Video 1.5",
     sub: "1–15 dtk · frame awal dan akhir",
     ratios: ["auto", "9:16", "16:9", "1:1", "3:4", "4:3", "2:3", "3:2"],
@@ -83,6 +103,7 @@ export const FAMILIES: Family[] = [
   {
     id: "grok-video",
     kind: "video",
+    currency: "credit",
     name: "Grok Imagine",
     sub: "6–30 dtk · mode Spicy · bisa diperpanjang",
     ratios: ["9:16", "16:9", "1:1", "2:3", "3:2"],
@@ -98,9 +119,19 @@ export const FAMILIES: Family[] = [
 
 export const FAMILY: Record<string, Family> = Object.fromEntries(FAMILIES.map((f) => [f.id, f]));
 
-export function familyOf(id: string | null | undefined, kind: ImagineKind): Family {
-  const f = id ? FAMILY[id] : undefined;
-  return f && f.kind === kind ? f : FAMILIES.find((x) => x.kind === kind)!;
+/** `list` berisi model kie.ai ditambah model provider yang terdeteksi. */
+export function familyOf(id: string | null | undefined, kind: ImagineKind, list: Family[] = FAMILIES): Family {
+  const f = id ? list.find((x) => x.id === id) : undefined;
+  return f && f.kind === kind ? f : list.find((x) => x.kind === kind) ?? FAMILIES.find((x) => x.kind === kind)!;
+}
+
+export function findFamily(id: string, list: Family[] = FAMILIES): Family | undefined {
+  return list.find((x) => x.id === id) ?? FAMILY[id];
+}
+
+/** Nilai terdekat dari daftar. */
+export function nearest(list: number[], v: number): number {
+  return list.reduce((best, x) => (Math.abs(x - v) < Math.abs(best - v) ? x : best), list[0]);
 }
 
 /** Durasi maksimal: Grok Imagine hanya sampai 15 detik di 1080p. */
@@ -117,18 +148,22 @@ export function normalizeOptions(f: Family, saved: ImagineOptions | undefined, r
   if (f.duration) {
     const d = Math.round(o.duration ?? f.defaults.duration ?? f.duration.min);
     o.duration = Math.min(maxDuration(f, o), Math.max(f.duration.min, d));
+    if (f.durations?.length) o.duration = nearest(f.durations, o.duration);
   } else delete o.duration;
+  if (!f.maxCount) delete o.count;
+  else o.count = Math.min(f.maxCount, Math.max(1, Math.round(o.count ?? 1)));
   if (!f.resolutions) delete o.resolution;
   else if (!o.resolution || !f.resolutions.includes(o.resolution)) o.resolution = f.defaults.resolution;
   if (!f.modes) delete o.mode;
   if (!f.pro) delete o.pro;
   if (!f.audio) delete o.audio;
-  if (!f.frames) delete o.loop;
+  if (!f.frames || f.provider) delete o.loop;
   return o;
 }
 
 /** Batas gambar referensi untuk pilihan saat ini (video hanya 1 di 1080p). */
 export function refLimit(f: Family, o: ImagineOptions): number {
+  if (f.provider) return f.maxRefs;
   return f.kind === "video" && o.resolution === "1080p" ? 1 : f.maxRefs;
 }
 
@@ -137,7 +172,21 @@ export function spicyAllowed(refs: BuildRefs): boolean {
   return refs.urls.length === 0;
 }
 
-export function estimate(f: Family, o: ImagineOptions, refCount = 0): number {
+/** Harga per detik (video) atau per gambar dari `pricing_lines` provider, dalam Rupiah. */
+export function providerUnitPrice(media: ModelMedia, resolution?: string): number | null {
+  const unit = media.endpoints.includes("videos") ? "second" : "image";
+  const lines = media.prices.filter((p) => p.unit === unit);
+  const line = lines.find((p) => (p.variant ?? "").toLowerCase() === (resolution ?? "").toLowerCase()) ?? lines.find((p) => !p.variant) ?? (lines.length === 1 ? lines[0] : undefined);
+  return line ? line.microIdr / 1_000_000 : null;
+}
+
+/** `null` = harga tidak diketahui (provider tanpa daftar harga). */
+export function estimate(f: Family, o: ImagineOptions, refCount = 0): number | null {
+  if (f.provider) {
+    const unit = providerUnitPrice(f.provider.media, o.resolution);
+    if (unit === null) return null;
+    return Math.round(unit * (f.kind === "video" ? (o.duration ?? 0) : (o.count ?? 1)));
+  }
   if (f.kind === "video") return round1(VIDEO_RATE[o.resolution ?? "480p"] * (o.duration ?? 0));
   if (f.id === "grok-image") return refCount ? 4 : o.pro ? 5 : 4;
   return 4;
@@ -251,7 +300,9 @@ export function upscaleEstimate(source: ImagineJob, to: Resolution): number {
 /** Ringkasan pengaturan: "9:16 · 8s · 480p". */
 export function summary(f: Family, o: ImagineOptions): string {
   const parts = [o.aspectRatio === "auto" ? "Auto" : o.aspectRatio];
+  if (f.provider && !f.ratios.length) parts.length = 0;
   if (f.kind === "video") parts.push(`${o.duration}s`, o.resolution);
+  if (o.count && o.count > 1) parts.push(`${o.count} gambar`);
   if (o.mode && o.mode !== "normal") parts.push(o.mode === "spicy" ? "Spicy" : "Fun");
   if (o.pro) parts.push("Kualitas");
   return parts.filter(Boolean).join(" · ");
@@ -263,8 +314,15 @@ export function fmtCredits(n: number | null | undefined): string {
   return n.toLocaleString("id-ID", { maximumFractionDigits: 1 });
 }
 
+/** "19,2 kredit" atau "Rp 1.250". */
+export function fmtCost(n: number | null | undefined, currency: "credit" | "idr"): string {
+  if (n === null || n === undefined) return currency === "idr" ? "harga belum diketahui" : "–";
+  return currency === "idr" ? `Rp ${Math.round(n).toLocaleString("id-ID")}` : `${fmtCredits(n)} kredit`;
+}
+
 /** Nama family dari job lama (fallback ke nama model kie.ai). */
-export function familyName(job: Pick<ImagineJob, "family" | "model">): string {
+export function familyName(job: Pick<ImagineJob, "family" | "model" | "modelName">): string {
+  if (job.modelName) return job.modelName;
   if (job.model === "grok-imagine/extend") return "Grok Imagine · perpanjang";
   if (job.model === "grok-imagine/upscale") return "Grok Imagine · upscale";
   return FAMILY[job.family]?.name ?? job.model;
