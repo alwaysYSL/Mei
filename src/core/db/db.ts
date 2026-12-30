@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { ActionLogEntry, AppSetting, Attachment, ContentIndexEntry, Conversation, FaviconEntry, GhBlobEntry, GhWorkspace, ImageCacheEntry, Memory, Message, Model, PromptLogEntry, Provider, Reminder, TrashEntry } from "./types";
+import type { ActionLogEntry, AppSetting, Attachment, ContentIndexEntry, Conversation, FaviconEntry, GhBlobEntry, GhWorkspace, ImageCacheEntry, ImagineJob, Memory, Message, Model, PromptLogEntry, Provider, Reminder, TrashEntry } from "./types";
 
 // Schema database lokal (docs/BLUEPRINT.md 7). API key TIDAK disimpan di sini,
 // melainkan di secure storage lewat core/platform/secrets.ts.
@@ -24,6 +24,7 @@ export class MeiDatabase extends Dexie {
   ghWorkspaces!: EntityTable<GhWorkspace, "conversationId">;
   ghBlobs!: EntityTable<GhBlobEntry, "sha">;
   promptLog!: EntityTable<PromptLogEntry, "messageId">;
+  imagine!: EntityTable<ImagineJob, "id">;
 
   constructor() {
     super("mei");
@@ -65,6 +66,10 @@ export class MeiDatabase extends Dexie {
     // v1.9.1: isi yang persis dikirim per pesan, untuk cache prompt antar-pesan. Hanya di HP, tidak ikut cadangan.
     this.version(8).stores({
       promptLog: "messageId, conversationId",
+    });
+    // v1.11: riwayat Imagine (docs/BLUEPRINT.md 15.W). Hanya di HP, tidak ikut cadangan; file hasilnya di galeri.
+    this.version(9).stores({
+      imagine: "id, createdAt, state",
     });
   }
 }

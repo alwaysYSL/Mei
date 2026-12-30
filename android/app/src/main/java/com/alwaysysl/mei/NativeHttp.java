@@ -29,8 +29,8 @@ final class NativeHttp {
 
     private NativeHttp() {}
 
-    static void start(String id, String url, String method, JSObject headers, String body, int connectTimeoutMs, boolean followRedirects, Sink sink) {
-        new Thread(() -> run(id, url, method, headers, body, connectTimeoutMs, followRedirects, sink), "mei-http-" + id).start();
+    static void start(String id, String url, String method, JSObject headers, String body, boolean bodyBase64, int connectTimeoutMs, boolean followRedirects, Sink sink) {
+        new Thread(() -> run(id, url, method, headers, body, bodyBase64, connectTimeoutMs, followRedirects, sink), "mei-http-" + id).start();
     }
 
     static void cancel(String id) {
@@ -50,7 +50,7 @@ final class NativeHttp {
         return o;
     }
 
-    private static void run(String id, String url, String method, JSObject headers, String body, int connectTimeoutMs, boolean followRedirects, Sink sink) {
+    private static void run(String id, String url, String method, JSObject headers, String body, boolean bodyBase64, int connectTimeoutMs, boolean followRedirects, Sink sink) {
         HttpURLConnection c = null;
         try {
             if (!url.startsWith("https://") && !url.startsWith("http://")) throw new Exception("Alamat harus diawali http:// atau https://");
@@ -72,7 +72,8 @@ final class NativeHttp {
             }
             if (body != null) {
                 c.setDoOutput(true);
-                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                // Body biner (multipart edit gambar, v1.11) dikirim dari JS sebagai base64.
+                byte[] bytes = bodyBase64 ? android.util.Base64.decode(body, android.util.Base64.DEFAULT) : body.getBytes(StandardCharsets.UTF_8);
                 c.setFixedLengthStreamingMode(bytes.length);
                 try (OutputStream out = c.getOutputStream()) {
                     out.write(bytes);

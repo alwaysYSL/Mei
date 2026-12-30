@@ -14,6 +14,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <HomeScreen /> },
       { path: "c/:id", lazy: () => loadChat().then((m) => ({ Component: m.ChatRoute })) },
+      { path: "imagine", lazy: () => import("../features/imagine/ImagineScreen").then((m) => ({ Component: m.ImagineScreen })) },
+      { path: "imagine/:id", lazy: () => import("../features/imagine/ImagineDetailScreen").then((m) => ({ Component: m.ImagineDetailScreen })) },
       { path: "settings", lazy: () => import("../features/settings/SettingsScreen").then((m) => ({ Component: m.SettingsScreen })) },
       { path: "settings/appearance", lazy: () => import("../features/settings/PreferenceScreens").then((m) => ({ Component: m.AppearanceScreen })) },
       { path: "settings/appearance/accent", lazy: () => import("../features/settings/AccentScreens").then((m) => ({ Component: m.AccentPartsScreen })) },
@@ -27,6 +29,7 @@ export const router = createBrowserRouter([
       { path: "settings/memory", lazy: () => import("../features/settings/MemoryScreen").then((m) => ({ Component: m.MemoryScreen })) },
       { path: "settings/reminders", lazy: () => import("../features/settings/RemindersScreen").then((m) => ({ Component: m.RemindersScreen })) },
       { path: "settings/tools/github", lazy: () => import("../features/github/GitHubScreen").then((m) => ({ Component: m.GitHubScreen })) },
+      { path: "settings/tools/imagine", lazy: () => import("../features/imagine/ImagineSettingsScreen").then((m) => ({ Component: m.ImagineSettingsScreen })) },
       { path: "settings/tools/web", lazy: () => import("../features/settings/WebSearchScreen").then((m) => ({ Component: m.WebSearchScreen })) },
       { path: "settings/tools/excluded", lazy: () => import("../features/settings/PhoneManageScreens").then((m) => ({ Component: m.ExcludedFoldersScreen })) },
       { path: "settings/tools/photos", lazy: () => import("../features/settings/PhotoIndexScreen").then((m) => ({ Component: m.PhotoIndexScreen })) },

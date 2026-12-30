@@ -232,7 +232,7 @@ export async function applyBackup(b: Backup, mode: ImportMode, hasKey: (provider
  * dikembalikan dan tidak pernah dibersihkan otomatis.
  */
 export async function wipeDatabase() {
-  const tables = [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.imageCache, db.actions, db.memories, db.reminders, db.contentIndex, db.favicons, db.ghWorkspaces, db.ghBlobs, db.promptLog];
+  const tables = [db.providers, db.models, db.conversations, db.messages, db.settings, db.attachments, db.imageCache, db.actions, db.memories, db.reminders, db.contentIndex, db.favicons, db.ghWorkspaces, db.ghBlobs, db.promptLog, db.imagine];
   await db.transaction("rw", tables, async () => {
     await Promise.all(tables.map((t) => t.clear()));
   });

@@ -7,6 +7,7 @@ import { installBackButton } from "../core/platform/back-button";
 import { installRipple } from "../core/platform/ripple";
 import { installBackgroundWork } from "../features/chat/background";
 import { installAutoRetry } from "../features/chat/chat.service";
+import { installImagine } from "../features/imagine/runner";
 import { offerBatteryException } from "./battery";
 import { BatteryPrompt } from "./BatteryPrompt";
 import { ChatSettingsSheet } from "../features/chat/ChatSettingsSheet";
@@ -81,7 +82,9 @@ export function AppShell() {
   useEffect(() => {
     if (autoUpdate !== null) void updater.policy(autoUpdate).catch(() => {});
   }, [autoUpdate]);
-  useEffect(() => installBackgroundWork((id) => navigate(`/c/${id}`), () => void offerBatteryException()), [navigate]);
+  useEffect(() => installBackgroundWork((id) => navigate(`/c/${id}`), () => void offerBatteryException(), (id) => navigate(`/imagine/${id}`)), [navigate]);
+  // Tugas Imagine yang belum selesai dilanjutkan (docs/BLUEPRINT.md 15.W).
+  useEffect(() => installImagine(), []);
 
   // Layar chat, KaTeX, dan highlighter kode dimuat setelah intro selesai dan aplikasi tenang,
   // agar membuka aplikasi tidak tersendat dan jawaban pertama tetap cepat (blueprint 9.A).

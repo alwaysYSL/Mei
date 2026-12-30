@@ -146,6 +146,7 @@ export function appGuide(v: AppGuideVars): string {
       ? [`- Voice: when the message box is empty, the send button is a mic.
   Hold it to talk, slide up to lock, slide left to cancel.`]
       : []),
+    `- Images and videos are made in "Imagine" (sidebar), not in chat.`,
     `- Not available yet: alarms that ring, calls or SMS (contact cards
   only open the Phone/Messages app), deleting contacts, scheduled or
   background tasks, and

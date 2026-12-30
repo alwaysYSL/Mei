@@ -2,6 +2,7 @@ import { App } from "@capacitor/app";
 import { ForegroundService, Importance } from "@capawesome-team/capacitor-android-foreground-service";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { db } from "../../core/db/db";
+import type { ImagineJob } from "../../core/db/types";
 import { isNative } from "../../core/platform";
 import { useLive } from "../../stores/live";
 import { stopAll } from "./chat.service";
@@ -57,27 +58,30 @@ export async function ensureNotificationPermission() {
   }
 }
 
-async function syncService(active: Record<string, string>) {
+async function syncService(active: Record<string, string>, imagine: number) {
   const count = Object.keys(active).length;
-  if (count === 0) {
+  if (count === 0 && imagine === 0) {
     if (!fgsRunning) return;
     fgsRunning = false;
     fgsBody = "";
     await ForegroundService.stopForegroundService().catch(() => {});
     return;
   }
-  const body = count > 1 ? `${count} percakapan sedang diproses` : "Ketuk untuk membuka Mei";
-  if (fgsRunning && body === fgsBody) return;
+  // Imagine (docs/BLUEPRINT.md 15.W) memakai layanan yang sama selama tugas dibuat atau diunduh.
+  const parts = [count > 1 ? `${count} percakapan sedang diproses` : "", imagine ? `${imagine} hasil Imagine sedang dibuat` : ""].filter(Boolean);
+  const body = parts.join(" · ") || "Ketuk untuk membuka Mei";
+  const title = count === 0 ? "Mei sedang membuat…" : "Mei sedang menjawab…";
+  if (fgsRunning && `${title}|${body}` === fgsBody) return;
   const opts = {
     id: FGS_ID,
-    title: "Mei sedang menjawab…",
+    title,
     body,
     smallIcon: "ic_stat_mei",
     notificationChannelId: FGS_CHANNEL,
     buttons: [{ id: STOP_BUTTON, title: "Hentikan" }],
     silent: true,
   };
-  fgsBody = body;
+  fgsBody = `${title}|${body}`;
   if (fgsRunning) await ForegroundService.updateForegroundService(opts).catch(() => {});
   else {
     fgsRunning = true;
@@ -119,11 +123,32 @@ async function onJobFinished(conversationId: string, messageId: string) {
   }).catch(() => {});
 }
 
+/** Notifikasi hasil Imagine yang selesai saat Mei di latar belakang. */
+export async function notifyImagineDone(job: ImagineJob) {
+  if (!isNative || appActive) return;
+  const ok = job.state === "success";
+  const what = job.kind === "video" ? "Video" : "Gambar";
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: Math.floor(Math.random() * 1_000_000_000),
+        title: ok ? `${what} Imagine selesai` : `${what} Imagine gagal`,
+        body: ok ? preview(job.prompt) || "Ketuk untuk melihat" : job.failMsg || preview(job.prompt),
+        smallIcon: "ic_stat_mei",
+        channelId: DONE_CHANNEL,
+        autoCancel: true,
+        isExactNotification: false,
+        extra: { imagineId: job.id },
+      },
+    ],
+  }).catch(() => {});
+}
+
 /**
  * Dipasang sekali di AppShell. `open` membuka percakapan; `onFailure` dipanggil saat jawaban
  * terputus di latar belakang (untuk menawarkan pengecualian optimasi baterai).
  */
-export function installBackgroundWork(open: (conversationId: string) => void, onFailure: () => void): () => void {
+export function installBackgroundWork(open: (conversationId: string) => void, onFailure: () => void, openImagine: (jobId: string) => void = () => {}): () => void {
   if (!isNative) return () => {};
   onBackgroundFailure = onFailure;
   const handles: Promise<{ remove: () => Promise<void> }>[] = [];
@@ -142,7 +167,8 @@ export function installBackgroundWork(open: (conversationId: string) => void, on
   );
   handles.push(
     LocalNotifications.addListener("localNotificationActionPerformed", ({ actionId, notification }) => {
-      const extra = (notification.extra ?? {}) as { conversationId?: string | null; reminderId?: string };
+      const extra = (notification.extra ?? {}) as { conversationId?: string | null; reminderId?: string; imagineId?: string };
+      if (extra.imagineId) return void openImagine(extra.imagineId);
       // Pengingat (docs/BLUEPRINT.md 15.M): tombol Selesai/Tunda/Besok tidak membuka chat.
       if (extra.reminderId) {
         void handleReminderAction(actionId, extra).then((id) => id && open(id));
@@ -153,11 +179,16 @@ export function installBackgroundWork(open: (conversationId: string) => void, on
   );
 
   let prev = useLive.getState().active;
+  let prevImagine = useLive.getState().imagine;
   const unsub = useLive.subscribe((s) => {
+    if (s.imagine !== prevImagine) {
+      prevImagine = s.imagine;
+      if (s.active === prev) return void syncService(s.active, s.imagine);
+    }
     if (s.active === prev) return;
     const before = prev;
     prev = s.active;
-    void syncService(s.active);
+    void syncService(s.active, s.imagine);
     for (const [conversationId, messageId] of Object.entries(before)) {
       if (!(conversationId in s.active)) void onJobFinished(conversationId, messageId);
     }

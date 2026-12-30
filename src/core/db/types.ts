@@ -71,6 +71,31 @@ export interface Model {
   favorite: boolean;
   hidden: boolean;
   syncedAt: number;
+  /**
+   * Model gambar atau video (v1.11, docs/BLUEPRINT.md 15.W.10). `null` untuk model chat biasa;
+   * `undefined` pada model yang disinkronkan sebelum v1.11 (belum diketahui).
+   */
+  media?: ModelMedia | null;
+}
+
+/** Kemampuan model gambar/video dari daftar model provider (Kenari: `endpoints`, `video_*`, `pricing_lines`). */
+export interface ModelMedia {
+  /** API yang dilayani model, misalnya ["images"], ["videos"], atau ["chat"]. */
+  endpoints: string[];
+  /** Menerima gambar sebagai input (edit gambar, image to video). `null` = tidak diketahui. */
+  imageInput: boolean | null;
+  /** Gambar per request lewat `n`. */
+  imageMaxCount?: number;
+  videoDurations?: number[];
+  videoResolutions?: string[];
+  videoAspects?: string[];
+  /** 0 = tidak menerima `input_images`. Tidak ada = tidak diketahui. */
+  maxReferenceImages?: number;
+  videoExtensions?: boolean;
+  /** Model khusus untuk satu operasi (lipsync, upscale, ...), bukan pembuatan dari prompt. */
+  operation?: string;
+  /** Harga per unit dalam micro-Rupiah. */
+  prices: { unit: string; variant: string | null; microIdr: number }[];
 }
 
 export type Persona = "mei" | "neutral";
@@ -590,4 +615,77 @@ export interface AppSetting<T = unknown> {
   key: string;
   value: T;
   updatedAt: number;
+}
+
+// ---- Imagine (docs/BLUEPRINT.md 15.W) ----
+
+export type ImagineKind = "image" | "video";
+/** `uploading` dan `saving` hanya di HP; sisanya sama dengan `state` tugas kie.ai. */
+export type ImagineState = "uploading" | "waiting" | "queuing" | "generating" | "saving" | "success" | "fail";
+export type ImagineAction = "create" | "animate" | "edit" | "extend" | "upscale";
+
+/** Pengaturan pembuatan. Hanya yang didukung model yang dipakai. */
+export interface ImagineOptions {
+  aspectRatio?: string;
+  /** Detik. */
+  duration?: number;
+  /** "480p", "720p", "1080p" (kie.ai), atau tingkat lain dari provider ("360p", "4k"). */
+  resolution?: string;
+  /** Jumlah gambar per request (provider dengan `n`). */
+  count?: number;
+  mode?: "normal" | "fun" | "spicy";
+  /** Mode kualitas Grok Imagine text to image (`enable_pro`). */
+  pro?: boolean;
+  /** Video 1.5. */
+  audio?: boolean;
+  /** Video 1.5: frame awal dipakai sebagai awal dan akhir video. */
+  loop?: boolean;
+  /** Perpanjang: tambahan 6 atau 10 detik, mulai dari detik ke-`extendAt`. */
+  extendSeconds?: 6 | 10;
+  extendAt?: number;
+}
+
+export interface ImagineOutput {
+  /** URL hasil di kie.ai (berlaku 14 hari). */
+  url: string;
+  mimeType: string;
+  /** content:// (galeri) atau file:// (folder aplikasi). `null` selama belum diunduh atau di browser. */
+  uri: string | null;
+  /** Lokasi yang ditampilkan, misalnya "Pictures/Mei/Imagine/Image/…". */
+  path: string | null;
+  size: number | null;
+  /** Unduhan gagal; URL kie.ai tetap dipakai untuk tampilan. */
+  error?: string;
+}
+
+export interface ImagineJob {
+  id: string;
+  /** taskId kie.ai, ada setelah tugas dibuat. */
+  taskId: string | null;
+  /** Nama model kie.ai, misalnya "grok-imagine/text-to-image". */
+  model: string;
+  /** Pilihan model di Mei (models.ts), misalnya "grok-video", atau "p:<models.id>" untuk model provider. */
+  family: string;
+  /** Provider chat yang dipakai (v1.11, 15.W.10). `null`/tidak ada = kie.ai. */
+  providerId?: string | null;
+  /** Nama model untuk ditampilkan, untuk model provider. */
+  modelName?: string;
+  kind: ImagineKind;
+  action: ImagineAction;
+  prompt: string;
+  options: ImagineOptions;
+  /** Input persis yang dikirim ke createTask. */
+  input: Record<string, unknown>;
+  /** Tugas sumber untuk animasi, edit, perpanjang, atau upscale. */
+  parentId: string | null;
+  state: ImagineState;
+  failCode: string | null;
+  failMsg: string | null;
+  /** Perkiraan sebelum membuat dan kredit yang benar-benar terpakai. */
+  estimate: number | null;
+  credits: number | null;
+  outputs: ImagineOutput[];
+  createdAt: number;
+  updatedAt: number;
+  completedAt: number | null;
 }
